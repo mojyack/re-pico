@@ -1,4 +1,6 @@
 #if !defined(NOXX_DEFER_H)
+
+#define NOXX_DEFER_H
 // only once per TU
 #include "utility.hpp"
 
@@ -15,7 +17,6 @@ struct Defer {
 };
 } // namespace noxx
 
-#define NOXX_DEFER_H
 #endif
 
 #if !defined(NOXX_DEFER_MACROS_DEFINED)

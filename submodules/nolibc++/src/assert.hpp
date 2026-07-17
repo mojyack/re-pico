@@ -1,8 +1,26 @@
-#include "platform.hpp"
-
 #if !defined(NOXX_ASSERT_H)
 
 #define NOXX_ASSERT_H
+// only once per TU
+#include "platform.hpp"
+
+inline auto print_error(const char* const file, const char* const line, const char* const message = nullptr) -> void {
+    noxx::console_out("assertion failed at ");
+    noxx::console_out(file);
+    noxx::console_out(":");
+    noxx::console_out(line);
+    if(message != nullptr) {
+        noxx::console_out(": ");
+        noxx::console_out(message);
+    }
+    noxx::console_out("\n");
+}
+
+#endif
+
+#if !defined(NOXX_ASSERT_MACROS_DEFINED)
+
+#define NOXX_ASSERT_MACROS_DEFINED
 #pragma push_macro("STRINGIFY")
 #pragma push_macro("TOSTRING")
 #pragma push_macro("generic_ensure")
@@ -22,15 +40,10 @@
 
 #pragma push_macro("generic_ensure")
 #undef generic_ensure
-#define generic_ensure(act, cond, ...)                   \
-    if(!(cond)) {                                        \
-        noxx::console_out("assertion failed at ");       \
-        noxx::console_out(__FILE__);                     \
-        noxx::console_out(":");                          \
-        noxx::console_out(TOSTRING(__LINE__));           \
-        __VA_OPT__(noxx::console_out(": " __VA_ARGS__);) \
-        noxx::console_out("\n");                         \
-        act;                                             \
+#define generic_ensure(act, cond, ...)                                       \
+    if(!(cond)) {                                                            \
+        print_error(__FILE__, TOSTRING(__LINE__) __VA_OPT__(, __VA_ARGS__)); \
+        act;                                                                 \
     }
 
 #pragma push_macro("generic_unwrap")
@@ -56,7 +69,7 @@
 
 #else
 
-#undef NOXX_ASSERT_H
+#undef NOXX_ASSERT_MACROS_DEFINED
 #pragma pop_macro("STRINGIFY")
 #pragma pop_macro("TOSTRING")
 #pragma pop_macro("generic_ensure")
