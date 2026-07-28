@@ -15,7 +15,7 @@
 
 namespace uart {
 namespace {
-constexpr auto uart0_irq   = u32(nvic::IRQ::Uart0);
+constexpr auto uart0_irq   = u32(hw::nvic::IRQ::Uart0);
 constexpr auto rx_buf_size = usize(256); // must be a power of two
 
 // single-producer (ISR) / single-consumer (read()) ring buffer.
@@ -39,20 +39,20 @@ auto calc_baud_rate_divisor(const u32 clk_peri, const u32 baud) -> Div {
 
 auto init(const uint baud_rate) -> void {
     // GPIO0 = TX, GPIO1 = RX
-    IO_BANK0_REGS.status_control[0].control = BF(iobank0::GPIOControl::FuncSelect, iobank0::GPIOControlFuncSelect::UART);
-    IO_BANK0_REGS.status_control[1].control = BF(iobank0::GPIOControl::FuncSelect, iobank0::GPIOControlFuncSelect::UART);
-    CLOCKS_REGS_SET.clock_peri.control      = BF(clocks::PeriClockControl::Enable, 1);
-    unreset(resets::ResetNum::UART0);
+    IO_BANK0_REGS.status_control[0].control = BF(hw::iobank0::GPIOControl::FuncSelect, hw::iobank0::GPIOControlFuncSelect::UART);
+    IO_BANK0_REGS.status_control[1].control = BF(hw::iobank0::GPIOControl::FuncSelect, hw::iobank0::GPIOControlFuncSelect::UART);
+    CLOCKS_REGS_SET.clock_peri.control      = BF(hw::clocks::PeriClockControl::Enable, 1);
+    unreset(hw::resets::ResetNum::UART0);
     const auto div                  = calc_baud_rate_divisor(time::clk_peri_hz, baud_rate);
     UART0_REGS.integer_baud_rate    = div.i;
     UART0_REGS.fractional_baud_rate = div.f;
     UART0_REGS.line_control =
-        BF(uart::LineControl::WordLength, 8 - 5) |
-        BF(uart::LineControl::EnableFIFO, 1);
+        BF(hw::uart::LineControl::WordLength, 8 - 5) |
+        BF(hw::uart::LineControl::EnableFIFO, 1);
     rx_head                             = 0;
     rx_tail                             = 0;
-    UART0_REGS.interrupt_mask_set_clear = uart::InterruptMask::RX | uart::InterruptMask::ReceiveTimeout; // fill rx_buf from the ISR
-    UART0_REGS_SET.control              = BF(uart::Control::EnableUART, 1);                              // TX and RX are default enabled
+    UART0_REGS.interrupt_mask_set_clear = hw::uart::InterruptMask::RX | hw::uart::InterruptMask::ReceiveTimeout; // fill rx_buf from the ISR
+    UART0_REGS_SET.control              = BF(hw::uart::Control::EnableUART, 1);                              // TX and RX are default enabled
     // route the UART0 interrupt to uart0_handler
     M0PLUS_REGS.nvic_set_enable = 1 << uart0_irq;
 }
@@ -64,8 +64,8 @@ auto deinit() -> void {
 
 auto uart0_handler() -> void {
     const auto status = UART0_REGS.masked_interrupt_status;
-    if(status & (uart::InterruptMask::RX | uart::InterruptMask::ReceiveTimeout)) {
-        while(!(UART0_REGS.flag & uart::Flag::RXFIFOEmpty)) {
+    if(status & (hw::uart::InterruptMask::RX | hw::uart::InterruptMask::ReceiveTimeout)) {
+        while(!(UART0_REGS.flag & hw::uart::Flag::RXFIFOEmpty)) {
             const auto c    = u8(UART0_REGS.data);
             const auto next = (rx_head + 1) % rx_buf_size;
             if(next != rx_tail) {
@@ -75,15 +75,15 @@ auto uart0_handler() -> void {
                 // buffer full, drop the byte
             }
         }
-        UART0_REGS.interrupt_clear = uart::InterruptMask::ReceiveTimeout; // rx cleared by draining the fifo
+        UART0_REGS.interrupt_clear = hw::uart::InterruptMask::ReceiveTimeout; // rx cleared by draining the fifo
         read_event.notify();
     }
-    if(status & uart::InterruptMask::TX) {
-        UART0_REGS_CLEAR.interrupt_mask_set_clear = uart::InterruptMask::TX;
+    if(status & hw::uart::InterruptMask::TX) {
+        UART0_REGS_CLEAR.interrupt_mask_set_clear = hw::uart::InterruptMask::TX;
         write_event.notify();
     }
-    if(status & uart::InterruptMask::OverrunError) {
-        UART0_REGS.interrupt_clear = uart::InterruptMask::OverrunError;
+    if(status & hw::uart::InterruptMask::OverrunError) {
+        UART0_REGS.interrupt_clear = hw::uart::InterruptMask::OverrunError;
     }
 }
 
@@ -101,7 +101,7 @@ auto read(const noxx::Span<u8> buf) -> usize {
 
 auto write(const noxx::Span<const u8> buf) -> usize {
     auto n = usize(0);
-    while(!(UART0_REGS.flag & uart::Flag::TXFIFOFull) && n < buf.size()) {
+    while(!(UART0_REGS.flag & hw::uart::Flag::TXFIFOFull) && n < buf.size()) {
         UART0_REGS.data = buf[n];
         n += 1;
     }
@@ -114,9 +114,9 @@ auto read_available() -> bool {
 
 auto write_available() -> bool {
     __disable_irq();
-    const auto ready = !(UART0_REGS.flag & uart::Flag::TXFIFOFull);
+    const auto ready = !(UART0_REGS.flag & hw::uart::Flag::TXFIFOFull);
     if(!ready) {
-        UART0_REGS_SET.interrupt_mask_set_clear = uart::InterruptMask::TX;
+        UART0_REGS_SET.interrupt_mask_set_clear = hw::uart::InterruptMask::TX;
     }
     __enable_irq();
     return ready;

@@ -77,12 +77,12 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
         co_await print(help);
     } else if(elms[0] == "reboot") {
         M0PLUS_REGS.app_int_and_reset_control =
-            BF(m0plus::AppIntAndResetControl::VECTKey, 0x05fa) |
-            BF(m0plus::AppIntAndResetControl::SysResetReq, 1);
+            BF(hw::m0plus::AppIntAndResetControl::VECTKey, 0x05fa) |
+            BF(hw::m0plus::AppIntAndResetControl::SysResetReq, 1);
     } else if(elms[0] == "bootsel") {
-        ((rom::reset_to_usb_boot*)rom::lookup_func(rom::code::reset_to_usb_boot))(0, 0);
+        ((hw::rom::reset_to_usb_boot*)hw::rom::lookup_func(hw::rom::code::reset_to_usb_boot))(0, 0);
     } else if(elms[0] == "version") {
-        co_await print((const char*)rom::lookup_data(rom::code::copyright_string));
+        co_await print((const char*)hw::rom::lookup_data(hw::rom::code::copyright_string));
         co_await print("\n");
         co_ensure(co_await printf<"rom version {}\n">(ROM.version));
     } else if(elms[0] == "ps") {
@@ -116,7 +116,7 @@ loop:
 }
 
 // clang may optimize loops below to __aeabi_memclr/__aeabi_memcpy,
-// however rom::memcpy is not available yet.
+// however hw::rom::memcpy is not available yet.
 __attribute__((optnone)) auto init_memory() -> void {
     for(auto i = u32(0); i < &bss_end - &bss_start; i += 1) {
         (&bss_start)[i] = 0;
@@ -129,9 +129,9 @@ __attribute__((optnone)) auto init_memory() -> void {
 auto entry() -> void {
     init_memory();
     M0PLUS_REGS.vector_table_offset = u32(usize(&vector[0])); // flash (boot2) or SRAM (bootloader), per link script
-    rom::fops                       = (rom::FOps*)rom::lookup_data(rom::code::soft_float_table);
+    hw::rom::fops                   = (hw::rom::FOps*)hw::rom::lookup_data(hw::rom::code::soft_float_table);
     if(ROM.version >= 2) {
-        rom::dops = (rom::DOps*)rom::lookup_data(rom::code::soft_double_table);
+        hw::rom::dops = (hw::rom::DOps*)hw::rom::lookup_data(hw::rom::code::soft_double_table);
     }
     const auto heap_end = (usize)&stack_top - 8 * 1024; // 8KB for stack
     noxx::set_heap(&heap_start, heap_end - (usize)&heap_start);

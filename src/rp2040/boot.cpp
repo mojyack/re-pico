@@ -79,7 +79,7 @@ auto wait_for_magic() -> void {
 }
 
 // clang may optimize the loops below to __aeabi_memclr/__aeabi_memcpy,
-// however rom::memcpy is not available yet.
+// however hw::rom::memcpy is not available yet.
 __attribute__((optnone)) auto init_memory() -> void {
     for(auto i = u32(0); i < &bss_end - &bss_start; i += 1) {
         (&bss_start)[i] = 0;
@@ -121,7 +121,7 @@ __attribute__((optnone)) auto init_memory() -> void {
         ensure(inflate(comp, {(u8*)fw_load_base, orig_len}), "inflate failed");
         print_blocking("jumping to firmware\n");
         // drain the transmitter before tearing down the uart
-        while(!(UART0_REGS.flag & uart::Flag::TXFIFOEmpty) || (UART0_REGS.flag & uart::Flag::Busy)) {
+        while(!(UART0_REGS.flag & hw::uart::Flag::TXFIFOEmpty) || (UART0_REGS.flag & hw::uart::Flag::Busy)) {
         }
         uart::deinit();
         launch(fw_load_base);
@@ -150,7 +150,7 @@ __attribute__((weak, alias("default_int_handler"))) auto sv_call_handler() -> vo
 __attribute__((weak, alias("default_int_handler"))) auto pend_sv_call_handler() -> void;
 __attribute__((weak, alias("default_int_handler"))) auto systick_handler() -> void;
 
-__attribute__((section(".vector"))) void* vector[16 + u32(nvic::IRQ::Uart0) + 1] = {
+__attribute__((section(".vector"))) void* vector[16 + u32(hw::nvic::IRQ::Uart0) + 1] = {
     (void*)&stack_top,
     (void*)&entry,
     (void*)&nmi_handler,
@@ -167,6 +167,6 @@ __attribute__((section(".vector"))) void* vector[16 + u32(nvic::IRQ::Uart0) + 1]
     nullptr,
     (void*)&pend_sv_call_handler,
     (void*)&systick_handler,
-    [16 + u32(nvic::IRQ::Uart0)] = (void*)&uart::uart0_handler,
+    [16 + u32(hw::nvic::IRQ::Uart0)] = (void*)&uart::uart0_handler,
 };
 }

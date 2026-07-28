@@ -24,8 +24,8 @@ auto unreset(const u32 reset_num) -> void {
 }
 
 auto enable_led() -> void {
-    unreset(resets::ResetNum::IOBank0);
-    IO_BANK0_REGS.status_control[led_pin].control = BF(iobank0::GPIOControl::FuncSelect, iobank0::GPIOControlFuncSelect::SIO);
+    unreset(hw::resets::ResetNum::IOBank0);
+    IO_BANK0_REGS.status_control[led_pin].control = BF(hw::iobank0::GPIOControl::FuncSelect, hw::iobank0::GPIOControlFuncSelect::SIO);
     SIO_REGS.gpio_out_en_set                      = 1 << led_pin;
 }
 
@@ -40,26 +40,26 @@ auto led(const bool on) -> void {
 auto init_system() -> void {
     // enable xosc
     XOSC_REGS.control =
-        BF(xosc::Control::Enable, xosc::ControlEnable::Enable) |
-        BF(xosc::Control::FreqRange, xosc::ControlFreqRange::_1p15MHz);
-    wait_for_bit(XOSC_REGS.status, xosc::Status::Stable);
+        BF(hw::xosc::Control::Enable, hw::xosc::ControlEnable::Enable) |
+        BF(hw::xosc::Control::FreqRange, hw::xosc::ControlFreqRange::_1p15MHz);
+    wait_for_bit(XOSC_REGS.status, hw::xosc::Status::Stable);
     // enable system pll
-    unreset(resets::ResetNum::PLLSys);
+    unreset(hw::resets::ResetNum::PLLSys);
     PLL_SYS_REGS.feedback_div     = 100; // VCO clock = 12MHz * 100 = 1.2GHz
-    PLL_SYS_REGS_CLEAR.power_down = BF(pll::PowerDown::Core, 1) | BF(pll::PowerDown::VCO, 1);
-    wait_for_bit(PLL_SYS_REGS.control_and_status, pll::ControlAndStatus::Lock);
-    PLL_SYS_REGS.primary          = BF(pll::Primary::Postdiv1, 6) | BF(pll::Primary::Postdiv2, 2); // 1.2GHz / 6 / 2 = 100MHz
-    PLL_SYS_REGS_CLEAR.power_down = BF(pll::PowerDown::Postdiv, 1);
+    PLL_SYS_REGS_CLEAR.power_down = BF(hw::pll::PowerDown::Core, 1) | BF(hw::pll::PowerDown::VCO, 1);
+    wait_for_bit(PLL_SYS_REGS.control_and_status, hw::pll::ControlAndStatus::Lock);
+    PLL_SYS_REGS.primary          = BF(hw::pll::Primary::Postdiv1, 6) | BF(hw::pll::Primary::Postdiv2, 2); // 1.2GHz / 6 / 2 = 100MHz
+    PLL_SYS_REGS_CLEAR.power_down = BF(hw::pll::PowerDown::Postdiv, 1);
     // setup clock generators
-    CLOCKS_REGS_SET.clock_ref.control = BF(clocks::RefClockControl::Source, clocks::RefClockSource::XOSC);
-    wait_for_bit(CLOCKS_REGS.clock_ref.selected, 1 << clocks::RefClockSource::XOSC);
-    CLOCKS_REGS_SET.clock_sys.control = BF(clocks::SysClockControl::Source, clocks::SysClockSource::Aux);
-    wait_for_bit(CLOCKS_REGS.clock_sys.selected, 1 << clocks::SysClockSource::Aux);
+    CLOCKS_REGS_SET.clock_ref.control = BF(hw::clocks::RefClockControl::Source, hw::clocks::RefClockSource::XOSC);
+    wait_for_bit(CLOCKS_REGS.clock_ref.selected, 1 << hw::clocks::RefClockSource::XOSC);
+    CLOCKS_REGS_SET.clock_sys.control = BF(hw::clocks::SysClockControl::Source, hw::clocks::SysClockSource::Aux);
+    wait_for_bit(CLOCKS_REGS.clock_sys.selected, 1 << hw::clocks::SysClockSource::Aux);
     // stop rosc
-    ROSC_REGS_SET.control = BF(rosc::Control::Enable, rosc::ControlEnable::Disable);
+    ROSC_REGS_SET.control = BF(hw::rosc::Control::Enable, hw::rosc::ControlEnable::Disable);
     // enable 64-bit timer
-    WATCHDOG_REGS_SET.tick = BF(wd::Tick::Cycles, 12); // 1us = 12cycles / 12MHz
-    unreset(resets::ResetNum::Timer);
+    WATCHDOG_REGS_SET.tick = BF(hw::wd::Tick::Cycles, 12); // 1us = 12cycles / 12MHz
+    unreset(hw::resets::ResetNum::Timer);
 }
 
 // noxx support
@@ -70,11 +70,11 @@ auto console_out(const char* ptr) -> bool {
 }
 
 auto memcpy(void* dest, const void* src, usize size) -> void {
-    rom::memcpy((u8*)dest, (u8*)src, size);
+    hw::rom::memcpy((u8*)dest, (u8*)src, size);
 }
 
 auto memset(void* dest, const u8 c, usize size) -> void {
-    rom::memset((u8*)dest, c, size);
+    hw::rom::memset((u8*)dest, c, size);
 }
 
 auto memcmp(const void* a, const void* b, usize size) -> int {
