@@ -1,8 +1,7 @@
+#include <hal/uart.hpp>
 #include <inflate.hpp>
 #include <noxx/array.hpp>
 #include <noxx/bits.hpp>
-#include <print.hpp>
-#include <uart.hpp>
 
 #include "hal/time.hpp"
 #include "hal/uart.hpp"
@@ -33,13 +32,13 @@ static_assert(comp_buf_base + comp_buf_size == 0x200b8000); // = ORIGIN(sram) of
 
 auto get_u32() -> u32 {
     auto buf = noxx::Array<u8, 4>();
-    uart::read_blocking(buf);
+    serial::read_blocking(con.read, buf);
     return u32(buf[0]) << 0 | u32(buf[1]) << 8 | u32(buf[2]) << 16 | u32(buf[3]) << 24;
 }
 
 auto get_u8() -> u8 {
     auto buf = noxx::Array<u8, 1>();
-    uart::read_blocking(buf);
+    serial::read_blocking(con.read, buf);
     return buf[0];
 }
 
@@ -91,6 +90,10 @@ auto wait_for_magic() -> void {
     enable_leds();
     init_system();
     uart::init(921600);
+    con.read        = uart::read;
+    con.write       = uart::write;
+    con.read_event  = &uart::read_event;
+    con.write_event = &uart::write_event;
     time::start_systick();
 
     while(true) {
@@ -102,7 +105,7 @@ auto wait_for_magic() -> void {
         led(led_red, false);
         led(led_blue, false);
         led(led_green, true); // ready
-        print_blocking("\nbootloader\n");
+        con.print_blocking("\nbootloader\n");
 
         wait_for_magic();
         led(led_green, false);
@@ -112,12 +115,12 @@ auto wait_for_magic() -> void {
         const auto want_crc = get_u32();
         ensure(comp_len <= comp_buf_size && orig_len <= fw_load_size, "image too large");
         auto comp = noxx::Span<u8>{(u8*)comp_buf_base, comp_len};
-        uart::read_blocking(comp);
+        serial::read_blocking(con.read, comp);
         led(led_blue, false);
         ensure(crc32(comp) == want_crc, "crc mismatch");
-        print_blocking("decompressing\n");
+        con.print_blocking("decompressing\n");
         ensure(inflate(comp, {(u8*)fw_load_base, orig_len}), "inflate failed");
-        print_blocking("jumping to firmware\n");
+        con.print_blocking("jumping to firmware\n");
         wait_for_bit(LPUART1_REGS.status, hw::usart::Status::TXComplete);
         uart::deinit();
         time::stop_systick();

@@ -52,7 +52,7 @@ auto init(const uint baud_rate) -> void {
     rx_head                             = 0;
     rx_tail                             = 0;
     UART0_REGS.interrupt_mask_set_clear = hw::uart::InterruptMask::RX | hw::uart::InterruptMask::ReceiveTimeout; // fill rx_buf from the ISR
-    UART0_REGS_SET.control              = BF(hw::uart::Control::EnableUART, 1);                              // TX and RX are default enabled
+    UART0_REGS_SET.control              = BF(hw::uart::Control::EnableUART, 1);                                  // TX and RX are default enabled
     // route the UART0 interrupt to uart0_handler
     M0PLUS_REGS.nvic_set_enable = 1 << uart0_irq;
 }

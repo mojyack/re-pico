@@ -1,4 +1,3 @@
-#include <console.hpp>
 #include <coop/ext-event.hpp>
 #include <coop/promise.hpp>
 #include <coop/task-handle.hpp>
@@ -8,9 +7,7 @@
 #include <noxx/format.hpp>
 #include <noxx/malloc.hpp>
 #include <noxx/string.hpp>
-#include <print.hpp>
 #include <split.hpp>
-#include <uart.hpp>
 
 #include "hal/uart.hpp"
 #include "hw/m0plus.hpp"
@@ -30,27 +27,11 @@ extern u32       data_end;
 extern u32       data_load;
 
 namespace {
-template <noxx::comptime::String str, class... Args>
-auto printf_blocking(const Args&... args) -> bool {
-    constexpr auto error_value = false;
-    unwrap(raw, noxx::format<str>(noxx::move(args)...));
-    print_blocking(raw.data());
-    return true;
-}
-
-template <noxx::comptime::String str, class... Args>
-auto printf(const Args&... args) -> coop::Async<bool> {
-    constexpr auto error_value = false;
-    co_unwrap(raw, noxx::format<str>(noxx::move(args)...));
-    co_await print(raw.data());
-    co_return true;
-}
-
 auto dump_task_tree(const coop::Task& task, const int indent = 0) -> void {
     for(auto i = 0; i < indent; i += 1) {
-        print_blocking(" ");
+        con.print_blocking(" ");
     }
-    printf_blocking<"- task={} parent={} suspend={} obj={} zombie={}\n">((void*)&task, (void*)task.parent, task.suspend_reason.get_index(), task.objective_of, task.zombie);
+    con.printf_blocking<"- task={} parent={} suspend={} obj={} zombie={}\n">((void*)&task, (void*)task.parent, task.suspend_reason.get_index(), task.objective_of, task.zombie);
     for(auto i = usize(0); i < task.children.size(); i += 1) {
         dump_task_tree(*task.children[i], indent + 2);
     }
@@ -74,7 +55,7 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
     }
 
     if(elms[0] == "help") {
-        co_await print(help);
+        co_await con.print(help);
     } else if(elms[0] == "reboot") {
         M0PLUS_REGS.app_int_and_reset_control =
             BF(hw::m0plus::AppIntAndResetControl::VECTKey, 0x05fa) |
@@ -82,20 +63,20 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
     } else if(elms[0] == "bootsel") {
         ((hw::rom::reset_to_usb_boot*)hw::rom::lookup_func(hw::rom::code::reset_to_usb_boot))(0, 0);
     } else if(elms[0] == "version") {
-        co_await print((const char*)hw::rom::lookup_data(hw::rom::code::copyright_string));
-        co_await print("\n");
-        co_ensure(co_await printf<"rom version {}\n">(ROM.version));
+        co_await con.print((const char*)hw::rom::lookup_data(hw::rom::code::copyright_string));
+        co_await con.print("\n");
+        co_ensure(co_await con.printf<"rom version {}\n">(ROM.version));
     } else if(elms[0] == "ps") {
         dump_task_tree((co_await coop::reveal_runner())->root);
     } else if(elms[0] == "mem") {
         noxx::heap_walk(nullptr, [](void*, const void* addr, const usize size, const bool is_free) {
-            printf_blocking<"  {} {} bytes {}\n">(addr, size, is_free ? "free" : "used");
+            con.printf_blocking<"  {} {} bytes {}\n">(addr, size, is_free ? "free" : "used");
         });
         const auto stats = noxx::heap_stats();
-        co_ensure(co_await printf<"used {} bytes ({} chunks), free {} bytes ({} chunks), largest free {} bytes\n">(
+        co_ensure(co_await con.printf<"used {} bytes ({} chunks), free {} bytes ({} chunks), largest free {} bytes\n">(
             stats.used, stats.used_chunks, stats.free, stats.free_chunks, stats.largest_free));
     } else {
-        co_ensure(co_await printf<"invalid command '{}': try help\n">(elms[0]));
+        co_ensure(co_await con.printf<"invalid command '{}': try help\n">(elms[0]));
     }
 
     co_return true;
@@ -104,9 +85,9 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
 auto console_task_main() -> coop::Async<bool> {
     constexpr auto error_value = false;
 loop:
-    co_await print("% ");
-    co_unwrap(line, co_await read_line());
-    co_await print("\n");
+    co_await con.print("% ");
+    co_unwrap(line, co_await con.read_line());
+    co_await con.print("\n");
     if(line.size() == 0) {
         goto loop;
     }
@@ -138,8 +119,11 @@ auto entry() -> void {
     enable_led();
     init_system();
     uart::init(921600);
-
-    print_blocking("ready\n");
+    con.read        = uart::read;
+    con.write       = uart::write;
+    con.read_event  = &uart::read_event;
+    con.write_event = &uart::write_event;
+    con.print_blocking("ready\n");
 loop:
     auto runner = coop::Runner();
     runner.push_task(console_task_main());

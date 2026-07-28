@@ -20,10 +20,9 @@ RP2040_OBJS := $(OUT)/rp2040/main.o \
 			   $(OUT)/noxx/string.o \
 			   $(OUT)/noxx/string-view.o \
 			   $(OUT)/abi.o \
-			   $(OUT)/split.o \
-			   $(OUT)/print.o \
 			   $(OUT)/console.o \
-			   $(OUT)/uart.o
+			   $(OUT)/serial.o \
+			   $(OUT)/split.o
 
 # firmware images
 
@@ -44,12 +43,13 @@ $(OUT)/boot.elf: src/rp2040/link-boot.ld \
 				 $(OUT)/rp2040/hal/time.o \
 				 $(OUT)/rp2040/hal/uart.o \
 				 $(OUT)/rp2040/hw/rom.o \
+				 $(OUT)/coop/runner.o \
 				 $(OUT)/noxx/string.o \
 				 $(OUT)/noxx/string-view.o \
+				 $(OUT)/abi.o \
+				 $(OUT)/console.o \
 				 $(OUT)/inflate.o \
-				 $(OUT)/uart.o \
-				 $(OUT)/print.o \
-				 $(OUT)/abi.o
+				 $(OUT)/serial.o
 	$(LD) $(LDFLAGS) -T $^ -o $@
 
 # flash images carry the boot2 crc and are packed into uf2

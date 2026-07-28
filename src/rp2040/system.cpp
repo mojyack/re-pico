@@ -1,6 +1,5 @@
-#include <noxx/bits.hpp>
-#include <print.hpp>
 #include <hal/time.hpp>
+#include <noxx/bits.hpp>
 
 #include "hw/clocks.hpp"
 #include "hw/io-bank0.hpp"
@@ -65,7 +64,7 @@ auto init_system() -> void {
 // noxx support
 namespace noxx {
 auto console_out(const char* ptr) -> bool {
-    print_blocking(ptr);
+    con.print_blocking(ptr);
     return true;
 }
 

@@ -48,11 +48,10 @@ EKH05_OBJS := $(OUT)/ekh05/main.o \
 			  $(OUT)/noxx/string.o \
 			  $(OUT)/noxx/string-view.o \
 			  $(OUT)/abi.o \
-			  $(OUT)/split.o \
-			  $(OUT)/print.o \
-			  $(OUT)/uart.o \
 			  $(OUT)/console.o \
-			  $(OUT)/inflate.o
+			  $(OUT)/inflate.o \
+			  $(OUT)/serial.o \
+			  $(OUT)/split.o
 
 all: $(OUT)/firmware.bin
 
@@ -72,12 +71,13 @@ $(OUT)/boot.elf: src/ekh05/link-boot.ld \
 				 $(OUT)/ekh05/system.o \
 				 $(OUT)/ekh05/hal/time.o \
 				 $(OUT)/ekh05/hal/uart.o \
+				 $(OUT)/coop/runner.o \
 				 $(OUT)/noxx/string-view.o \
 				 $(OUT)/noxx/string.o \
+				 $(OUT)/abi.o \
+				 $(OUT)/console.o \
 				 $(OUT)/inflate.o \
-				 $(OUT)/uart.o \
-				 $(OUT)/print.o \
-				 $(OUT)/abi.o
+				 $(OUT)/serial.o
 	$(LD) $(LDFLAGS) -T $^ -o $@
 
 # custom commands
