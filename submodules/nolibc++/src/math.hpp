@@ -25,4 +25,16 @@ constexpr auto max(const T& a, const T& b, const Args&... args) -> const T& {
 }
 static_assert(max(1, 2, 3) == 3);
 static_assert(max(1, 4, 3, 2) == 4);
+
+template <class T>
+constexpr auto min(const T& a) -> const T& {
+    return a;
+}
+
+template <class T, class... Args>
+constexpr auto min(const T& a, const T& b, const Args&... args) -> const T& {
+    return min(a < b ? a : b, args...);
+}
+static_assert(min(1, 2, 3) == 1);
+static_assert(min(4, 1, 3, 2) == 1);
 } // namespace noxx
