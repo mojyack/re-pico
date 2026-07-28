@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace busctrl {
+namespace hw::busctrl {
 struct BusPriority {
     enum : u32 {
         Proc0    = 0b0000'0000'0000'0000'0000'0000'0000'0001,
@@ -46,9 +46,9 @@ struct Regs {
         v32 select;
     } performance_counter[4];
 };
-} // namespace busctrl
+} // namespace hw::busctrl
 
-#define BUSCTRL_REGS       (*(busctrl::Regs*)(BUSCTRL_BASE + 0x0000))
-#define BUSCTRL_REGS_XOR   (*(busctrl::Regs*)(BUSCTRL_BASE + 0x1000))
-#define BUSCTRL_REGS_SET   (*(busctrl::Regs*)(BUSCTRL_BASE + 0x2000))
-#define BUSCTRL_REGS_CLEAR (*(busctrl::Regs*)(BUSCTRL_BASE + 0x3000))
+#define BUSCTRL_REGS       (*(hw::busctrl::Regs*)(BUSCTRL_BASE + 0x0000))
+#define BUSCTRL_REGS_XOR   (*(hw::busctrl::Regs*)(BUSCTRL_BASE + 0x1000))
+#define BUSCTRL_REGS_SET   (*(hw::busctrl::Regs*)(BUSCTRL_BASE + 0x2000))
+#define BUSCTRL_REGS_CLEAR (*(hw::busctrl::Regs*)(BUSCTRL_BASE + 0x3000))

@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace clocks {
+namespace hw::clocks {
 // gpio clock
 struct GPIOClockAuxSource {
     enum : u32 {
@@ -320,9 +320,9 @@ struct Regs {
     v32       interrupt_force;  // INTF
     cv32      interrupt_status; // INTS
 };
-} // namespace clocks
+} // namespace hw::clocks
 
-#define CLOCKS_REGS       (*(clocks::Regs*)(CLOCKS_BASE + 0x0000))
-#define CLOCKS_REGS_XOR   (*(clocks::Regs*)(CLOCKS_BASE + 0x1000))
-#define CLOCKS_REGS_SET   (*(clocks::Regs*)(CLOCKS_BASE + 0x2000))
-#define CLOCKS_REGS_CLEAR (*(clocks::Regs*)(CLOCKS_BASE + 0x3000))
+#define CLOCKS_REGS       (*(hw::clocks::Regs*)(CLOCKS_BASE + 0x0000))
+#define CLOCKS_REGS_XOR   (*(hw::clocks::Regs*)(CLOCKS_BASE + 0x1000))
+#define CLOCKS_REGS_SET   (*(hw::clocks::Regs*)(CLOCKS_BASE + 0x2000))
+#define CLOCKS_REGS_CLEAR (*(hw::clocks::Regs*)(CLOCKS_BASE + 0x3000))

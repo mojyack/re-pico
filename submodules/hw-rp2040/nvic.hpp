@@ -1,7 +1,7 @@
 #pragma once
 #include <noxx/int.hpp>
 
-namespace nvic {
+namespace hw::nvic {
 enum class IRQ : u32 {
     Timer0   = 0,
     Timer1   = 1,
@@ -30,4 +30,4 @@ enum class IRQ : u32 {
     I2c1     = 24,
     Rtc      = 25,
 };
-} // namespace nvic
+} // namespace hw::nvic

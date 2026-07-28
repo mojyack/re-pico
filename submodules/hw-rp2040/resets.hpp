@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace resets {
+namespace hw::resets {
 struct ResetNum {
     enum : u32 {
         ADC        = 0b0000'0000'0000'0000'0000'0000'0000'0001,
@@ -39,9 +39,9 @@ struct Regs {
     v32  watchdog_select;
     cv32 reset_done;
 };
-} // namespace resets
+} // namespace hw::resets
 
-#define RESETS_REGS       (*(resets::Regs*)(RESETS_BASE + 0x0000))
-#define RESETS_REGS_XOR   (*(resets::Regs*)(RESETS_BASE + 0x1000))
-#define RESETS_REGS_SET   (*(resets::Regs*)(RESETS_BASE + 0x2000))
-#define RESETS_REGS_CLEAR (*(resets::Regs*)(RESETS_BASE + 0x3000))
+#define RESETS_REGS       (*(hw::resets::Regs*)(RESETS_BASE + 0x0000))
+#define RESETS_REGS_XOR   (*(hw::resets::Regs*)(RESETS_BASE + 0x1000))
+#define RESETS_REGS_SET   (*(hw::resets::Regs*)(RESETS_BASE + 0x2000))
+#define RESETS_REGS_CLEAR (*(hw::resets::Regs*)(RESETS_BASE + 0x3000))

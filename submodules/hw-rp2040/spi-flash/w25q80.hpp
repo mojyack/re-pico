@@ -1,7 +1,7 @@
 #pragma once
 #include <noxx/int.hpp>
 
-namespace flash {
+namespace hw::flash {
 struct Instructions {
     enum : u8 {
         // standard
@@ -70,4 +70,4 @@ struct ReadMode {
         Continuous = 0xa0,
     };
 };
-} // namespace flash
+} // namespace hw::flash

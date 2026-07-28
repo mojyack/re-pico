@@ -1,7 +1,7 @@
 #pragma once
 #include <noxx/int.hpp>
 
-namespace iocommon {
+namespace hw::iocommon {
 struct GPIOStatus {
     enum : u32 {
         OutFromPeri   = 0b0000'0000'0000'0000'0000'0001'0000'0000,
@@ -51,4 +51,4 @@ struct GPIOControl {
         IRQOverride   = 0b0011'0000'0000'0000'0000'0000'0000'0000,
     };
 };
-} // namespace iocommon
+} // namespace hw::iocommon

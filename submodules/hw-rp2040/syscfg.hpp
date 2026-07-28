@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace syscfg {
+namespace hw::syscfg {
 struct ProcConfig {
     enum : u32 {
         PROC0Halted        = 0b0000'0000'0000'0000'0000'0000'0000'0001,
@@ -48,9 +48,9 @@ struct Regs {
     v32 debug_force;               // DBGFORCE
     v32 mem_power_down;            // MEMPOWERDOWN
 };
-} // namespace syscfg
+} // namespace hw::syscfg
 
-#define SYSCFG_REGS       (*(syscfg::Regs*)(SYSCFG_BASE + 0x0000))
-#define SYSCFG_REGS_XOR   (*(syscfg::Regs*)(SYSCFG_BASE + 0x1000))
-#define SYSCFG_REGS_SET   (*(syscfg::Regs*)(SYSCFG_BASE + 0x2000))
-#define SYSCFG_REGS_CLEAR (*(syscfg::Regs*)(SYSCFG_BASE + 0x3000))
+#define SYSCFG_REGS       (*(hw::syscfg::Regs*)(SYSCFG_BASE + 0x0000))
+#define SYSCFG_REGS_XOR   (*(hw::syscfg::Regs*)(SYSCFG_BASE + 0x1000))
+#define SYSCFG_REGS_SET   (*(hw::syscfg::Regs*)(SYSCFG_BASE + 0x2000))
+#define SYSCFG_REGS_CLEAR (*(hw::syscfg::Regs*)(SYSCFG_BASE + 0x3000))

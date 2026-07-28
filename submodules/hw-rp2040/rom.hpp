@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace rom {
+namespace hw::rom {
 struct Layout {
     u32 initial_stack;
     u32 reset_handler;
@@ -56,7 +56,7 @@ constexpr auto fplib_end         = code("FE");
 constexpr auto soft_double_table = code("SD"); // v2
 } // namespace code
 
-#define ROM (*(rom::Layout*)(ROM_BASE))
+#define ROM (*(hw::rom::Layout*)(ROM_BASE))
 
 __attribute__((always_inline)) inline auto lookup_func(const u32 code) -> void* {
     using lookup_table_fn   = void*(u16 * table, u32 code);
@@ -164,4 +164,4 @@ struct DOps {
 
 inline auto fops = (const FOps*)(nullptr);
 inline auto dops = (const DOps*)(nullptr);
-} // namespace rom
+} // namespace hw::rom

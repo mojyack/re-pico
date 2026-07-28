@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace m0plus {
+namespace hw::m0plus {
 struct SystickControlAndStatus {
     enum : u32 {
         Enable        = 0b0000'0000'0000'0000'0000'0000'0000'0001,
@@ -136,6 +136,6 @@ struct Regs {
     v32  mpu_region_base_address;          // MPU_RBAR
     v32  mpu_region_attr_and_size;         // MPU_RASR
 };
-} // namespace m0plus
+} // namespace hw::m0plus
 
-#define M0PLUS_REGS (*(m0plus::Regs*)(PPB_BASE))
+#define M0PLUS_REGS (*(hw::m0plus::Regs*)(PPB_BASE))

@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace xosc {
+namespace hw::xosc {
 struct ControlFreqRange {
     enum : u32 {
         _1p15MHz = 0xaa0,
@@ -57,9 +57,9 @@ struct Regs {
     cv32 reserved1[3];
     v32  count;
 };
-} // namespace xosc
+} // namespace hw::xosc
 
-#define XOSC_REGS       (*(xosc::Regs*)(XOSC_BASE + 0x0000))
-#define XOSC_REGS_XOR   (*(xosc::Regs*)(XOSC_BASE + 0x1000))
-#define XOSC_REGS_SET   (*(xosc::Regs*)(XOSC_BASE + 0x2000))
-#define XOSC_REGS_CLEAR (*(xosc::Regs*)(XOSC_BASE + 0x3000))
+#define XOSC_REGS       (*(hw::xosc::Regs*)(XOSC_BASE + 0x0000))
+#define XOSC_REGS_XOR   (*(hw::xosc::Regs*)(XOSC_BASE + 0x1000))
+#define XOSC_REGS_SET   (*(hw::xosc::Regs*)(XOSC_BASE + 0x2000))
+#define XOSC_REGS_CLEAR (*(hw::xosc::Regs*)(XOSC_BASE + 0x3000))

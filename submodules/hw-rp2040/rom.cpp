@@ -1,6 +1,6 @@
 #include "rom.hpp"
 
-namespace rom {
+namespace hw::rom {
 namespace {
 #define GROUP(...) __VA_ARGS__
 
@@ -29,4 +29,4 @@ CACHE(memset);
 CACHE(memset4);
 CACHE(memcpy);
 CACHE(memcpy44);
-} // namespace rom
+} // namespace hw::rom

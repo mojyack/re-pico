@@ -4,8 +4,8 @@
 #include "address-map.hpp"
 #include "io-common.hpp"
 
-namespace iobank0 {
-using GPIOStatus = ::iocommon::GPIOStatus;
+namespace hw::iobank0 {
+using GPIOStatus = ::hw::iocommon::GPIOStatus;
 
 // control
 struct GPIOControlFuncSelect {
@@ -23,13 +23,13 @@ struct GPIOControlFuncSelect {
     };
 };
 
-using GPIOControlOutOverride = ::iocommon::GPIOControlOutOverride;
+using GPIOControlOutOverride = ::hw::iocommon::GPIOControlOutOverride;
 
-using GPIOControlOutEnOverride = ::iocommon::GPIOControlOutEnOverride;
+using GPIOControlOutEnOverride = ::hw::iocommon::GPIOControlOutEnOverride;
 
-using GPIOControlInOverride = ::iocommon::GPIOControlInOverride;
+using GPIOControlInOverride = ::hw::iocommon::GPIOControlInOverride;
 
-using GPIOControl = ::iocommon::GPIOControl;
+using GPIOControl = ::hw::iocommon::GPIOControl;
 // ~control
 
 struct IRQControl {
@@ -75,9 +75,9 @@ inline auto write_int_flag(const u8 gpio, v32 (&arr)[4], const InterruptFlags fl
     num |= (flags.edge_high << 3 | flags.edge_low << 2 | flags.level_hight << 1 | flags.level_low << 0) << shift;
     arr[gpio / 8] = num;
 }
-} // namespace iobank0
+} // namespace hw::iobank0
 
-#define IO_BANK0_REGS       (*(iobank0::Regs*)(IO_BANK0_BASE + 0x0000))
-#define IO_BANK0_REGS_XOR   (*(iobank0::Regs*)(IO_BANK0_BASE + 0x1000))
-#define IO_BANK0_REGS_SET   (*(iobank0::Regs*)(IO_BANK0_BASE + 0x2000))
-#define IO_BANK0_REGS_CLEAR (*(iobank0::Regs*)(IO_BANK0_BASE + 0x3000))
+#define IO_BANK0_REGS       (*(hw::iobank0::Regs*)(IO_BANK0_BASE + 0x0000))
+#define IO_BANK0_REGS_XOR   (*(hw::iobank0::Regs*)(IO_BANK0_BASE + 0x1000))
+#define IO_BANK0_REGS_SET   (*(hw::iobank0::Regs*)(IO_BANK0_BASE + 0x2000))
+#define IO_BANK0_REGS_CLEAR (*(hw::iobank0::Regs*)(IO_BANK0_BASE + 0x3000))

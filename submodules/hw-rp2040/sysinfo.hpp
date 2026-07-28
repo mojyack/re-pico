@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace sysinfo {
+namespace hw::sysinfo {
 struct ChipID {
     enum : u32 {
         Manufacture = 0b0000'0000'0000'0000'0000'1111'1111'1111,
@@ -25,7 +25,7 @@ struct Regs {
     cv32 reserved1[14];
     cv32 gitref_rp2040;
 };
-} // namespace sysinfo
+} // namespace hw::sysinfo
 
 #define SYSINFO_REGS       (*(sysnifo::Regs*)(SYSINFO_BASE + 0x0000))
 #define SYSINFO_REGS_XOR   (*(sysnifo::Regs*)(SYSINFO_BASE + 0x1000))

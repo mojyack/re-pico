@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace ssi {
+namespace hw::ssi {
 struct Control0TransferMode {
     enum : u32 {
         TXAndRX    = 0,
@@ -136,6 +136,6 @@ struct Regs {
     v32  spi_control0;                      // spi_ctrlr0
     v32  tx_drive_edge;                     // txd_drive_edge
 };
-} // namespace ssi
+} // namespace hw::ssi
 
-#define SSI_REGS (*(ssi::Regs*)(XIP_SSI_BASE))
+#define SSI_REGS (*(hw::ssi::Regs*)(XIP_SSI_BASE))

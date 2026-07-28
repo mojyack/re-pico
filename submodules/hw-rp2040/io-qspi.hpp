@@ -4,8 +4,8 @@
 #include "address-map.hpp"
 #include "io-common.hpp"
 
-namespace ioqspi {
-using GPIOStatus = ::iocommon::GPIOStatus;
+namespace hw::ioqspi {
+using GPIOStatus = ::hw::iocommon::GPIOStatus;
 
 // control
 struct GPIOControlFuncSel {
@@ -16,13 +16,13 @@ struct GPIOControlFuncSel {
     };
 };
 
-using GPIOControlOutOverride = ::iocommon::GPIOControlOutOverride;
+using GPIOControlOutOverride = ::hw::iocommon::GPIOControlOutOverride;
 
-using GPIOControlOutEnOverride = ::iocommon::GPIOControlOutEnOverride;
+using GPIOControlOutEnOverride = ::hw::iocommon::GPIOControlOutEnOverride;
 
-using GPIOControlInOverride = ::iocommon::GPIOControlInOverride;
+using GPIOControlInOverride = ::hw::iocommon::GPIOControlInOverride;
 
-using GPIOControl = ::iocommon::GPIOControl;
+using GPIOControl = ::hw::iocommon::GPIOControl;
 
 struct IRQControl {
     v32  enable;
@@ -71,9 +71,9 @@ inline auto write_int_flag(const u8 gpio, v32& field, const InterruptFlags flags
     num |= (flags.edge_high << 3 | flags.edge_low << 2 | flags.level_hight << 1 | flags.level_low << 0) << shift;
     field = num;
 }
-} // namespace ioqspi
+} // namespace hw::ioqspi
 
-#define IO_QSPI_REGS       (*(ioqspi::Regs*)(IO_QSPI_BASE + 0x0000))
-#define IO_QSPI_REGS_XOR   (*(ioqspi::Regs*)(IO_QSPI_BASE + 0x1000))
-#define IO_QSPI_REGS_SET   (*(ioqspi::Regs*)(IO_QSPI_BASE + 0x2000))
-#define IO_QSPI_REGS_CLEAR (*(ioqspi::Regs*)(IO_QSPI_BASE + 0x3000))
+#define IO_QSPI_REGS       (*(hw::ioqspi::Regs*)(IO_QSPI_BASE + 0x0000))
+#define IO_QSPI_REGS_XOR   (*(hw::ioqspi::Regs*)(IO_QSPI_BASE + 0x1000))
+#define IO_QSPI_REGS_SET   (*(hw::ioqspi::Regs*)(IO_QSPI_BASE + 0x2000))
+#define IO_QSPI_REGS_CLEAR (*(hw::ioqspi::Regs*)(IO_QSPI_BASE + 0x3000))

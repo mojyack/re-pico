@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace uart {
+namespace hw::uart {
 struct Data {
     enum : u32 {
         ReceivedData = 0b0000'0000'0000'0000'0000'0000'1111'1111,
@@ -128,13 +128,13 @@ struct Regs {
     cv32 peripheral_id[4];
     cv32 cell_id[4];
 };
-} // namespace uart
+} // namespace hw::uart
 
-#define UART0_REGS       (*(uart::Regs*)(UART0_BASE + 0x0000))
-#define UART0_REGS_XOR   (*(uart::Regs*)(UART0_BASE + 0x1000))
-#define UART0_REGS_SET   (*(uart::Regs*)(UART0_BASE + 0x2000))
-#define UART0_REGS_CLEAR (*(uart::Regs*)(UART0_BASE + 0x3000))
-#define UART1_REGS       (*(uart::Regs*)(UART1_BASE + 0x0000))
-#define UART1_REGS_XOR   (*(uart::Regs*)(UART1_BASE + 0x1000))
-#define UART1_REGS_SET   (*(uart::Regs*)(UART1_BASE + 0x2000))
-#define UART1_REGS_CLEAR (*(uart::Regs*)(UART1_BASE + 0x3000))
+#define UART0_REGS       (*(hw::uart::Regs*)(UART0_BASE + 0x0000))
+#define UART0_REGS_XOR   (*(hw::uart::Regs*)(UART0_BASE + 0x1000))
+#define UART0_REGS_SET   (*(hw::uart::Regs*)(UART0_BASE + 0x2000))
+#define UART0_REGS_CLEAR (*(hw::uart::Regs*)(UART0_BASE + 0x3000))
+#define UART1_REGS       (*(hw::uart::Regs*)(UART1_BASE + 0x0000))
+#define UART1_REGS_XOR   (*(hw::uart::Regs*)(UART1_BASE + 0x1000))
+#define UART1_REGS_SET   (*(hw::uart::Regs*)(UART1_BASE + 0x2000))
+#define UART1_REGS_CLEAR (*(hw::uart::Regs*)(UART1_BASE + 0x3000))

@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace timer {
+namespace hw::timer {
 struct DebugPause {
     enum : u32 {
         Debug0 = 0b0000'0000'0000'0000'0000'0000'0000'0010,
@@ -27,9 +27,9 @@ struct Regs {
     v32  interrupt_force;  // INTF
     cv32 interrupt_status; // INTS
 };
-} // namespace timer
+} // namespace hw::timer
 
-#define TIMER_REGS       (*(timer::Regs*)(TIMER_BASE + 0x0000))
-#define TIMER_REGS_XOR   (*(timer::Regs*)(TIMER_BASE + 0x1000))
-#define TIMER_REGS_SET   (*(timer::Regs*)(TIMER_BASE + 0x2000))
-#define TIMER_REGS_CLEAR (*(timer::Regs*)(TIMER_BASE + 0x3000))
+#define TIMER_REGS       (*(hw::timer::Regs*)(TIMER_BASE + 0x0000))
+#define TIMER_REGS_XOR   (*(hw::timer::Regs*)(TIMER_BASE + 0x1000))
+#define TIMER_REGS_SET   (*(hw::timer::Regs*)(TIMER_BASE + 0x2000))
+#define TIMER_REGS_CLEAR (*(hw::timer::Regs*)(TIMER_BASE + 0x3000))

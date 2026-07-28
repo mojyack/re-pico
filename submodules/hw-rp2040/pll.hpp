@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace pll {
+namespace hw::pll {
 struct ControlAndStatus {
     enum : u32 {
         RefDiv = 0b0000'0000'0000'0000'0000'0000'0011'1111,
@@ -34,13 +34,13 @@ struct Regs {
     v32 feedback_div;       // FBDIV_INT
     v32 primary;            // PRIM
 };
-} // namespace pll
+} // namespace hw::pll
 
-#define PLL_SYS_REGS       (*(pll::Regs*)(PLL_SYS_BASE + 0x0000))
-#define PLL_SYS_REGS_XOR   (*(pll::Regs*)(PLL_SYS_BASE + 0x1000))
-#define PLL_SYS_REGS_SET   (*(pll::Regs*)(PLL_SYS_BASE + 0x2000))
-#define PLL_SYS_REGS_CLEAR (*(pll::Regs*)(PLL_SYS_BASE + 0x3000))
-#define PLL_USB_REGS       (*(pll::Regs*)(PLL_USB_BASE + 0x0000))
-#define PLL_USB_REGS_XOR   (*(pll::Regs*)(PLL_USB_BASE + 0x1000))
-#define PLL_USB_REGS_SET   (*(pll::Regs*)(PLL_USB_BASE + 0x2000))
-#define PLL_USB_REGS_CLEAR (*(pll::Regs*)(PLL_USB_BASE + 0x3000))
+#define PLL_SYS_REGS       (*(hw::pll::Regs*)(PLL_SYS_BASE + 0x0000))
+#define PLL_SYS_REGS_XOR   (*(hw::pll::Regs*)(PLL_SYS_BASE + 0x1000))
+#define PLL_SYS_REGS_SET   (*(hw::pll::Regs*)(PLL_SYS_BASE + 0x2000))
+#define PLL_SYS_REGS_CLEAR (*(hw::pll::Regs*)(PLL_SYS_BASE + 0x3000))
+#define PLL_USB_REGS       (*(hw::pll::Regs*)(PLL_USB_BASE + 0x0000))
+#define PLL_USB_REGS_XOR   (*(hw::pll::Regs*)(PLL_USB_BASE + 0x1000))
+#define PLL_USB_REGS_SET   (*(hw::pll::Regs*)(PLL_USB_BASE + 0x2000))
+#define PLL_USB_REGS_CLEAR (*(hw::pll::Regs*)(PLL_USB_BASE + 0x3000))

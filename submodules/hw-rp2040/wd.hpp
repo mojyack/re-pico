@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace wd {
+namespace hw::wd {
 struct Control {
     enum : u32 {
         Time        = 0b0000'0000'1111'1111'1111'1111'1111'1111,
@@ -38,9 +38,9 @@ struct Regs {
     v32 scratch[8];
     v32 tick;
 };
-} // namespace wd
+} // namespace hw::wd
 
-#define WATCHDOG_REGS       (*(wd::Regs*)(WATCHDOG_BASE + 0x0000))
-#define WATCHDOG_REGS_XOR   (*(wd::Regs*)(WATCHDOG_BASE + 0x1000))
-#define WATCHDOG_REGS_SET   (*(wd::Regs*)(WATCHDOG_BASE + 0x2000))
-#define WATCHDOG_REGS_CLEAR (*(wd::Regs*)(WATCHDOG_BASE + 0x3000))
+#define WATCHDOG_REGS       (*(hw::wd::Regs*)(WATCHDOG_BASE + 0x0000))
+#define WATCHDOG_REGS_XOR   (*(hw::wd::Regs*)(WATCHDOG_BASE + 0x1000))
+#define WATCHDOG_REGS_SET   (*(hw::wd::Regs*)(WATCHDOG_BASE + 0x2000))
+#define WATCHDOG_REGS_CLEAR (*(hw::wd::Regs*)(WATCHDOG_BASE + 0x3000))

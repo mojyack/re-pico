@@ -3,7 +3,7 @@
 
 #include "address-map.hpp"
 
-namespace sio {
+namespace hw::sio {
 struct FIFOStatus {
     enum : u32 {
         Valid         = 0b0000'0000'0000'0000'0000'0000'0000'0001,
@@ -93,6 +93,6 @@ struct Regs {
     Interpolator interp1;
     v32          spinlock[32];
 };
-} // namespace sio
+} // namespace hw::sio
 
-#define SIO_REGS (*(sio::Regs*)(SIO_BASE))
+#define SIO_REGS (*(hw::sio::Regs*)(SIO_BASE))
