@@ -14,6 +14,7 @@ RP2040_OBJS := $(OUT)/rp2040/main.o \
 			   $(OUT)/rp2040/system.o \
 			   $(OUT)/rp2040/hal/time.o \
 			   $(OUT)/rp2040/hal/uart.o \
+			   $(OUT)/rp2040/hal/usb.o \
 			   $(OUT)/rp2040/hw/rom.o \
 			   $(OUT)/coop/runner.o \
 			   $(OUT)/noxx/malloc.o \

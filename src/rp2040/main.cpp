@@ -3,6 +3,7 @@
 #include <coop/task-handle.hpp>
 #include <coop/timer.hpp>
 #include <hal/uart.hpp>
+#include <hal/usb.hpp>
 #include <noxx/bits.hpp>
 #include <noxx/format.hpp>
 #include <noxx/malloc.hpp>
@@ -10,6 +11,7 @@
 #include <split.hpp>
 
 #include "hal/uart.hpp"
+#include "hal/usb.hpp"
 #include "hw/m0plus.hpp"
 #include "hw/rom.hpp"
 #include "system.hpp"
@@ -37,6 +39,20 @@ auto dump_task_tree(const coop::Task& task, const int indent = 0) -> void {
     }
 }
 
+auto switch_console(const bool acm) -> void {
+    if(acm) {
+        con.read        = usb::read;
+        con.write       = usb::write;
+        con.read_event  = &usb::read_event;
+        con.write_event = &usb::write_event;
+    } else {
+        con.read        = uart::read;
+        con.write       = uart::write;
+        con.read_event  = &uart::read_event;
+        con.write_event = &uart::write_event;
+    }
+}
+
 constexpr auto help = R"(commands:
   help              print this message
   reboot            reboot the board
@@ -44,6 +60,7 @@ constexpr auto help = R"(commands:
   version           print rom version and copyright
   ps                print process tree
   mem               dump heap chunks and usage
+  con uart|acm      switch console device
 )";
 
 auto handle_command(noxx::StringView line) -> coop::Async<bool> {
@@ -75,6 +92,15 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
         const auto stats = noxx::heap_stats();
         co_ensure(co_await con.printf<"used {} bytes ({} chunks), free {} bytes ({} chunks), largest free {} bytes\n">(
             stats.used, stats.used_chunks, stats.free, stats.free_chunks, stats.largest_free));
+    } else if(elms[0] == "con") {
+        co_ensure(elms.size() == 2, "usage: con uart|acm");
+        if(elms[1] == "uart") {
+            switch_console(false);
+        } else if(elms[1] == "acm") {
+            switch_console(true);
+        } else {
+            co_ensure(co_await con.printf<"invalid console device '{}'\n">(elms[1]));
+        }
     } else {
         co_ensure(co_await con.printf<"invalid command '{}': try help\n">(elms[0]));
     }
@@ -119,10 +145,8 @@ auto entry() -> void {
     enable_led();
     init_system();
     uart::init(921600);
-    con.read        = uart::read;
-    con.write       = uart::write;
-    con.read_event  = &uart::read_event;
-    con.write_event = &uart::write_event;
+    switch_console(false);
+    usb::init();
     con.print_blocking("ready\n");
 loop:
     auto runner = coop::Runner();
@@ -202,7 +226,7 @@ __attribute__((section(".vector"))) void* vector[48] = {
     (void*)&timer_irq_2_handler,
     (void*)&timer_irq_3_handler,
     (void*)&pwm_irq_wrap_handler,
-    (void*)&usb_control_irq_handler,
+    (void*)&usb::usb_control_irq_handler,
     (void*)&xip_irq_handler,
     (void*)&pio_0_irq_0_handler,
     (void*)&pio_0_irq_1_handler,
