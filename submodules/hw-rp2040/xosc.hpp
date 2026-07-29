@@ -1,38 +1,24 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::xosc {
-struct ControlFreqRange {
-    enum : u32 {
-        _1p15MHz = 0xaa0,
-    };
-};
-
-struct ControlEnable {
-    enum : u32 {
-        Disable = 0xd1e,
-        Enable  = 0xfab,
-    };
-};
 
 struct Control {
-    enum : u32 {
-        FreqRange = 0b0000'0000'0000'0000'0000'1111'1111'1111,
-        Enable    = 0b0000'0000'1111'1111'1111'0000'0000'0000,
-    };
+    constexpr static auto FreqRange = FIELD(0b0000'0000'0000'0000'0000'1111'1111'1111,
+                                            _1p15MHz, 0xaa0, );
+    constexpr static auto Enable    = FIELD(0b0000'0000'1111'1111'1111'0000'0000'0000,
+                                            Disable, 0xd1e,
+                                            Enable, 0xfab, );
 };
 
-using StatusFreqRange = ControlFreqRange;
-
 struct Status {
-    enum : u32 {
-        FreqRange = 0b0000'0000'0000'0000'0000'0000'0000'0011,
-        Enabled   = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        BadWrite  = 0b0000'0001'0000'0000'0000'0000'0000'0000,
-        Stable    = 0b1000'0000'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto FreqRange = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0011,
+                                            _1p15MHz, 0xaa0, );
+    constexpr static auto Enabled   = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto BadWrite  = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
+    constexpr static auto Stable    = FIELD(0b1000'0000'0000'0000'0000'0000'0000'0000);
 };
 
 struct Dormant {
@@ -43,10 +29,8 @@ struct Dormant {
 };
 
 struct StartUp {
-    enum : u32 {
-        Delay = 0b0000'0000'0000'0000'0011'1111'1111'1111,
-        X4    = 0b0000'0000'0001'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto Delay = FIELD(0b0000'0000'0000'0000'0011'1111'1111'1111);
+    constexpr static auto X4    = FIELD(0b0000'0000'0001'0000'0000'0000'0000'0000);
 };
 
 struct Regs {

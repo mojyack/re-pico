@@ -1,33 +1,24 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::scb {
 struct IntControlState {
-    enum : u32 {
-        PendSTClr = 0b0000'0010'0000'0000'0000'0000'0000'0000,
-        PendSTSet = 0b0000'0100'0000'0000'0000'0000'0000'0000,
-    };
-};
-
-struct AppIntControlVectKey {
-    enum : u32 {
-        Key = 0x05FA,
-    };
+    constexpr static auto PendSTClr = FIELD(0b0000'0010'0000'0000'0000'0000'0000'0000);
+    constexpr static auto PendSTSet = FIELD(0b0000'0100'0000'0000'0000'0000'0000'0000);
 };
 
 struct AppIntControl {
-    enum : u32 {
-        VectActive   = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        SysResetReq  = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        SysResetReqS = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        PriGroup     = 0b0000'0000'0000'0000'0000'0111'0000'0000,
-        BfHfNMINS    = 0b0000'0000'0000'0000'0010'0000'0000'0000,
-        Pris         = 0b0000'0000'0000'0000'0100'0000'0000'0000,
-        Endianness   = 0b0000'0000'0000'0000'1000'0000'0000'0000,
-        VectKey      = 0b1111'1111'1111'1111'0000'0000'0000'0000,
-    };
+    constexpr static auto VectActive   = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto SysResetReq  = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto SysResetReqS = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto PriGroup     = FIELD(0b0000'0000'0000'0000'0000'0111'0000'0000);
+    constexpr static auto BfHfNMINS    = FIELD(0b0000'0000'0000'0000'0010'0000'0000'0000);
+    constexpr static auto Pris         = FIELD(0b0000'0000'0000'0000'0100'0000'0000'0000);
+    constexpr static auto Endianness   = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000);
+    constexpr static auto VectKey      = FIELD(0b1111'1111'1111'1111'0000'0000'0000'0000,
+                                               Key, 0x05FA, );
 };
 
 struct Regs {

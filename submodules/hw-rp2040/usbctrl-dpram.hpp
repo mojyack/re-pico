@@ -1,36 +1,33 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::usbctrl {
 
 struct BufCtrl {
-    enum : u32 {
-        LenMask   = 0b0000'0000'0000'0000'0000'0011'1111'1111,
-        Avail     = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        Stall     = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        Sel       = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        Data1Pid  = 0b0000'0000'0000'0000'0010'0000'0000'0000,
-        Data0Pid  = 0b0000'0000'0000'0000'0000'0000'0000'0000,
-        Last      = 0b0000'0000'0000'0000'0100'0000'0000'0000,
-        Full      = 0b0000'0000'0000'0000'1000'0000'0000'0000,
-    };
+    constexpr static auto LenMask  = FIELD(0b0000'0000'0000'0000'0000'0011'1111'1111);
+    constexpr static auto Avail    = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto Stall    = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto Sel      = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto Data1Pid = FIELD(0b0000'0000'0000'0000'0010'0000'0000'0000);
+    constexpr static auto Data0Pid = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto Last     = FIELD(0b0000'0000'0000'0000'0100'0000'0000'0000);
+    constexpr static auto Full     = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000);
 };
 
 struct EpCtrl {
-    enum : u32 {
-        BufferTypeControl     = 0b0000'0000'0000'0000'0000'0000'0000'0000,
-        BufferTypeIso         = 0b0000'0100'0000'0000'0000'0000'0000'0000,
-        BufferTypeBulk        = 0b0000'1000'0000'0000'0000'0000'0000'0000,
-        BufferTypeInterrupt   = 0b0000'1100'0000'0000'0000'0000'0000'0000,
-        InterruptOnNak        = 0b0000'0000'0000'0001'0000'0000'0000'0000,
-        InterruptOnStall      = 0b0000'0000'0000'0010'0000'0000'0000'0000,
-        InterruptPerDoubleBuf = 0b0001'0000'0000'0000'0000'0000'0000'0000,
-        InterruptPerBuffer    = 0b0010'0000'0000'0000'0000'0000'0000'0000,
-        DoubleBuffered        = 0b0100'0000'0000'0000'0000'0000'0000'0000,
-        Enable                = 0b1000'0000'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto BufferType            = FIELD(0b0000'1100'0000'0000'0000'0000'0000'0000,
+                                                        Control, 0b00,
+                                                        Iso, 0b01,
+                                                        Bulk, 0b10,
+                                                        Interrupt, 0b11, );
+    constexpr static auto InterruptOnNak        = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
+    constexpr static auto InterruptOnStall      = FIELD(0b0000'0000'0000'0010'0000'0000'0000'0000);
+    constexpr static auto InterruptPerDoubleBuf = FIELD(0b0001'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto InterruptPerBuffer    = FIELD(0b0010'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto DoubleBuffered        = FIELD(0b0100'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto Enable                = FIELD(0b1000'0000'0000'0000'0000'0000'0000'0000);
 };
 
 struct Dpram {

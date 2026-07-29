@@ -1,6 +1,6 @@
 #include <coop/ext-event.hpp>
 #include <hal/time.hpp>
-#include <noxx/bits.hpp>
+#include <noxx/macros/join.hpp>
 
 #include "../halow/halow.hpp"
 #include "../halow/platform.hpp"
@@ -37,7 +37,8 @@ auto prepare_pins_for_halow() -> bool {
     constexpr auto error_value = false;
 
     // enable gpio pins and clocks
-    RCC_REGS.ahb2_enable1 |= hw::rcc::AHB2Enable1::GPIOB | hw::rcc::AHB2Enable1::GPIOD | hw::rcc::AHB2Enable1::GPIOE;
+    auto a = u32(hw::rcc::AHB2Enable1::GPIOB);
+    RCC_REGS.ahb2_enable1 |= COMBINE(hw::rcc::AHB2Enable1, ::GPIOB, ::GPIOD, ::GPIOE);
 
     // route the chip irq line (PB15, active low) to EXTI15 on the falling edge.
     // the line is level-asserted; halow::ChipIrqEvent::available() samples the
@@ -55,7 +56,7 @@ auto prepare_pins_for_halow() -> bool {
 
     RCC_REGS.apb1_enable1 |= hw::rcc::APB1Enable1::SPI2;
     RCC_REGS.clock_config1 = (RCC_REGS.clock_config1 & ~hw::rcc::ClockConfig1::SPI2Source) |
-                             BF(hw::rcc::ClockConfig1::SPI2Source, hw::rcc::ClockConfig1SPI2Source::SysClk);
+                             hw::rcc::ClockConfig1::SPI2Source.SysClk;
 
     // spi pins
     const auto pin_sck  = lines[u8(halow::Pin::Sck)].pin;
@@ -74,9 +75,8 @@ auto prepare_pins_for_halow() -> bool {
                                  hw::gpio::mode(pin_mosi, hw::gpio::Speed::VeryHigh);
 
     // mode 0, msb first, 8-bit frames, software cs, kernel clock / 8 = 20MHz
-    SPI2_REGS.config1  = BF(hw::spi::Config1::DataSize, 8 - 1) |
-                         BF(hw::spi::Config1::BaudRate, 2);
-    SPI2_REGS.config2  = hw::spi::Config2::Master | hw::spi::Config2::SoftSS | hw::spi::Config2::KeepAF;
+    SPI2_REGS.config1  = COMBINE(hw::spi::Config1, ::DataSize(8 - 1), ::BaudRate(2));
+    SPI2_REGS.config2  = COMBINE(hw::spi::Config2, ::Master, ::SoftSS, ::KeepAF);
     SPI2_REGS.control2 = 0; // endless transfer
     SPI2_REGS.control1 = hw::spi::Control1::InternalSS;
     // enabling right after configuration raises a spurious mode fault, let the SS state settle

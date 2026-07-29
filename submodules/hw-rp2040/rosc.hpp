@@ -1,61 +1,42 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::rosc {
 // control
-struct ControlFreqRange {
-    enum : u32 {
-        Low     = 0xfa4,
-        Medium  = 0xfa5,
-        High    = 0xfa7,
-        Toohigh = 0xfa6,
-    };
-};
-
-struct ControlEnable {
-    enum : u32 {
-        Disable = 0xd1e,
-        Enable  = 0xfab,
-    };
-};
 
 struct Control {
-    enum : u32 {
-        FreqRange = 0b0000'0000'0000'0000'0000'1111'1111'1111,
-        Enable    = 0b0000'0000'1111'1111'1111'0000'0000'0000,
-    };
+    constexpr static auto FreqRange = FIELD(0b0000'0000'0000'0000'0000'1111'1111'1111,
+                                            Low, 0xfa4,
+                                            Medium, 0xfa5,
+                                            High, 0xfa7,
+                                            Toohigh, 0xfa6, );
+    constexpr static auto Enable    = FIELD(0b0000'0000'1111'1111'1111'0000'0000'0000,
+                                            Disable, 0xd1e,
+                                            Enable, 0xfab, );
 };
 
 // freq a
-struct FreqAPassword {
-    enum : u32 {
-        Password = 0x9696,
-    };
-};
 
 struct FreqA {
-    enum : u32 {
-        DS0      = 0b0000'0000'0000'0000'0000'0000'0000'0111,
-        DS1      = 0b0000'0000'0000'0000'0000'0000'0111'0000,
-        DS2      = 0b0000'0000'0000'0000'0000'0111'0000'0000,
-        DS3      = 0b0000'0000'0000'0000'0111'0000'0000'0000,
-        Password = 0b1111'1111'1111'1111'0000'0000'0000'0000,
-    };
+    constexpr static auto DS0      = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0111);
+    constexpr static auto DS1      = FIELD(0b0000'0000'0000'0000'0000'0000'0111'0000);
+    constexpr static auto DS2      = FIELD(0b0000'0000'0000'0000'0000'0111'0000'0000);
+    constexpr static auto DS3      = FIELD(0b0000'0000'0000'0000'0111'0000'0000'0000);
+    constexpr static auto Password = FIELD(0b1111'1111'1111'1111'0000'0000'0000'0000,
+                                           Password, 0x9696, );
 };
 
 // freq b
-using FreqBPassword = FreqAPassword;
 
 struct FreqB {
-    enum : u32 {
-        DS4      = 0b0000'0000'0000'0000'0000'0000'0000'0111,
-        DS5      = 0b0000'0000'0000'0000'0000'0000'0111'0000,
-        DS6      = 0b0000'0000'0000'0000'0000'0111'0000'0000,
-        DS7      = 0b0000'0000'0000'0000'0111'0000'0000'0000,
-        Password = 0b1111'1111'1111'1111'0000'0000'0000'0000,
-    };
+    constexpr static auto DS4      = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0111);
+    constexpr static auto DS5      = FIELD(0b0000'0000'0000'0000'0000'0000'0111'0000);
+    constexpr static auto DS6      = FIELD(0b0000'0000'0000'0000'0000'0111'0000'0000);
+    constexpr static auto DS7      = FIELD(0b0000'0000'0000'0000'0111'0000'0000'0000);
+    constexpr static auto Password = FIELD(0b1111'1111'1111'1111'0000'0000'0000'0000,
+                                           Password, 0x9696, );
 };
 
 // dormant
@@ -74,22 +55,18 @@ struct PhasePassword {
 };
 
 struct Phase {
-    enum : u32 {
-        Shift  = 0b0000'0000'0000'0000'0000'0000'0000'0011,
-        Flip   = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        Enable = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        Passwd = 0b0000'0000'0000'0000'0000'1111'1111'0000,
-    };
+    constexpr static auto Shift  = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0011);
+    constexpr static auto Flip   = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto Enable = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto Passwd = FIELD(0b0000'0000'0000'0000'0000'1111'1111'0000);
 };
 
 // status
 struct Status {
-    enum : u32 {
-        Enabled    = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        DivRunning = 0b0000'0000'0000'0001'0000'0000'0000'0000,
-        BadWrite   = 0b0000'0001'0000'0000'0000'0000'0000'0000,
-        Stable     = 0b1000'0000'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto Enabled    = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto DivRunning = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
+    constexpr static auto BadWrite   = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
+    constexpr static auto Stable     = FIELD(0b1000'0000'0000'0000'0000'0000'0000'0000);
 };
 
 struct Regs {

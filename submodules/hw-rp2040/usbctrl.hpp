@@ -1,112 +1,100 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::usbctrl {
 
 struct MainControl {
-    enum : u32 {
-        ControllerEn = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        HostNDevice  = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-    };
+    constexpr static auto ControllerEn = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto HostNDevice  = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
 };
 
 struct SieCtrl {
-    enum : u32 {
-        StartTrans    = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        SendSetup     = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        SendData      = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        ReceiveData   = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        StopTrans     = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        PreableEn     = 0b0000'0000'0000'0000'0000'0000'0100'0000,
-        SofSync       = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        SofEn         = 0b0000'0000'0000'0000'0000'0010'0000'0000,
-        KeepAliveEn   = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        VbusEn        = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        Resume        = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        ResetBus      = 0b0000'0000'0000'0000'0010'0000'0000'0000,
-        PulldownEn    = 0b0000'0000'0000'0000'1000'0000'0000'0000,
-        PullupEn      = 0b0000'0000'0000'0001'0000'0000'0000'0000,
-        RpuOpt        = 0b0000'0000'0000'0010'0000'0000'0000'0000,
-        TransceiverPd = 0b0000'0000'0000'0100'0000'0000'0000'0000,
-        DirectDm      = 0b0000'0001'0000'0000'0000'0000'0000'0000,
-        DirectDp      = 0b0000'0010'0000'0000'0000'0000'0000'0000,
-        DirectEn      = 0b0000'0100'0000'0000'0000'0000'0000'0000,
-        Ep0IntNak     = 0b0000'1000'0000'0000'0000'0000'0000'0000,
-        Ep0Int2Buf    = 0b0001'0000'0000'0000'0000'0000'0000'0000,
-        Ep0Int1Buf    = 0b0010'0000'0000'0000'0000'0000'0000'0000,
-        Ep0DoubleBuf  = 0b0100'0000'0000'0000'0000'0000'0000'0000,
-        Ep0IntStall   = 0b1000'0000'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto StartTrans    = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto SendSetup     = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto SendData      = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto ReceiveData   = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto StopTrans     = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto PreableEn     = FIELD(0b0000'0000'0000'0000'0000'0000'0100'0000);
+    constexpr static auto SofSync       = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto SofEn         = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000);
+    constexpr static auto KeepAliveEn   = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto VbusEn        = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto Resume        = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto ResetBus      = FIELD(0b0000'0000'0000'0000'0010'0000'0000'0000);
+    constexpr static auto PulldownEn    = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000);
+    constexpr static auto PullupEn      = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
+    constexpr static auto RpuOpt        = FIELD(0b0000'0000'0000'0010'0000'0000'0000'0000);
+    constexpr static auto TransceiverPd = FIELD(0b0000'0000'0000'0100'0000'0000'0000'0000);
+    constexpr static auto DirectDm      = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
+    constexpr static auto DirectDp      = FIELD(0b0000'0010'0000'0000'0000'0000'0000'0000);
+    constexpr static auto DirectEn      = FIELD(0b0000'0100'0000'0000'0000'0000'0000'0000);
+    constexpr static auto Ep0IntNak     = FIELD(0b0000'1000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto Ep0Int2Buf    = FIELD(0b0001'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto Ep0Int1Buf    = FIELD(0b0010'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto Ep0DoubleBuf  = FIELD(0b0100'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto Ep0IntStall   = FIELD(0b1000'0000'0000'0000'0000'0000'0000'0000);
 };
 
 struct SieStatus {
-    enum : u32 {
-        VbusDetected  = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        LineState     = 0b0000'0000'0000'0000'0000'0000'0000'1100,
-        Suspended     = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        Speed         = 0b0000'0000'0000'0000'0000'0011'0000'0000,
-        VbusOverCurr  = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        Resume        = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        Connected     = 0b0000'0000'0000'0001'0000'0000'0000'0000,
-        SetupRec      = 0b0000'0000'0000'0010'0000'0000'0000'0000,
-        TransComplete = 0b0000'0000'0000'0100'0000'0000'0000'0000,
-        BusReset      = 0b0000'0000'0000'1000'0000'0000'0000'0000,
-        CrcError      = 0b0000'0001'0000'0000'0000'0000'0000'0000,
-        BitStuffError = 0b0000'0010'0000'0000'0000'0000'0000'0000,
-        RxOverflow    = 0b0000'0100'0000'0000'0000'0000'0000'0000,
-        RxTimeout     = 0b0000'1000'0000'0000'0000'0000'0000'0000,
-        NakRec        = 0b0001'0000'0000'0000'0000'0000'0000'0000,
-        StallRec      = 0b0010'0000'0000'0000'0000'0000'0000'0000,
-        AckRec        = 0b0100'0000'0000'0000'0000'0000'0000'0000,
-        DataSeqError  = 0b1000'0000'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto VbusDetected  = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto LineState     = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1100);
+    constexpr static auto Suspended     = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto Speed         = FIELD(0b0000'0000'0000'0000'0000'0011'0000'0000);
+    constexpr static auto VbusOverCurr  = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto Resume        = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto Connected     = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
+    constexpr static auto SetupRec      = FIELD(0b0000'0000'0000'0010'0000'0000'0000'0000);
+    constexpr static auto TransComplete = FIELD(0b0000'0000'0000'0100'0000'0000'0000'0000);
+    constexpr static auto BusReset      = FIELD(0b0000'0000'0000'1000'0000'0000'0000'0000);
+    constexpr static auto CrcError      = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
+    constexpr static auto BitStuffError = FIELD(0b0000'0010'0000'0000'0000'0000'0000'0000);
+    constexpr static auto RxOverflow    = FIELD(0b0000'0100'0000'0000'0000'0000'0000'0000);
+    constexpr static auto RxTimeout     = FIELD(0b0000'1000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto NakRec        = FIELD(0b0001'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto StallRec      = FIELD(0b0010'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto AckRec        = FIELD(0b0100'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto DataSeqError  = FIELD(0b1000'0000'0000'0000'0000'0000'0000'0000);
 };
 
 struct Interrupts {
-    enum : u32 {
-        HostConnDis      = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        HostResume       = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        HostSof          = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        TransComplete    = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        BuffStatus       = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        ErrorDataSeq     = 0b0000'0000'0000'0000'0000'0000'0010'0000,
-        ErrorRxTimeout   = 0b0000'0000'0000'0000'0000'0000'0100'0000,
-        ErrorRxOverflow  = 0b0000'0000'0000'0000'0000'0000'1000'0000,
-        ErrorBitStuff    = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        ErrorCrc         = 0b0000'0000'0000'0000'0000'0010'0000'0000,
-        Stall            = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        VbusDetect       = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        BusReset         = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        DevConnDis       = 0b0000'0000'0000'0000'0010'0000'0000'0000,
-        DevSuspend       = 0b0000'0000'0000'0000'0100'0000'0000'0000,
-        DevResumeFromHost= 0b0000'0000'0000'0000'1000'0000'0000'0000,
-        SetupReq         = 0b0000'0000'0000'0001'0000'0000'0000'0000,
-        DevSof           = 0b0000'0000'0000'0010'0000'0000'0000'0000,
-        AbortDone        = 0b0000'0000'0000'0100'0000'0000'0000'0000,
-        EpStallNak       = 0b0000'0000'0000'1000'0000'0000'0000'0000,
-    };
+    constexpr static auto HostConnDis       = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto HostResume        = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto HostSof           = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto TransComplete     = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto BuffStatus        = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto ErrorDataSeq      = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000);
+    constexpr static auto ErrorRxTimeout    = FIELD(0b0000'0000'0000'0000'0000'0000'0100'0000);
+    constexpr static auto ErrorRxOverflow   = FIELD(0b0000'0000'0000'0000'0000'0000'1000'0000);
+    constexpr static auto ErrorBitStuff     = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto ErrorCrc          = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000);
+    constexpr static auto Stall             = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto VbusDetect        = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto BusReset          = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto DevConnDis        = FIELD(0b0000'0000'0000'0000'0010'0000'0000'0000);
+    constexpr static auto DevSuspend        = FIELD(0b0000'0000'0000'0000'0100'0000'0000'0000);
+    constexpr static auto DevResumeFromHost = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000);
+    constexpr static auto SetupReq          = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
+    constexpr static auto DevSof            = FIELD(0b0000'0000'0000'0010'0000'0000'0000'0000);
+    constexpr static auto AbortDone         = FIELD(0b0000'0000'0000'0100'0000'0000'0000'0000);
+    constexpr static auto EpStallNak        = FIELD(0b0000'0000'0000'1000'0000'0000'0000'0000);
 };
 
 struct Muxing {
-    enum : u32 {
-        ToPhy        = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        ToExtPhy     = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        ToDigitalPad = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        Softcon      = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-    };
+    constexpr static auto ToPhy        = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto ToExtPhy     = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto ToDigitalPad = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto Softcon      = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
 };
 
 struct Pwr {
-    enum : u32 {
-        VbusEn               = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        VbusEnOverrideEn     = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        VbusDetect           = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        VbusDetectOverrideEn = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        OvercurrDetect       = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        OvercurrDetectEn     = 0b0000'0000'0000'0000'0000'0000'0010'0000,
-    };
+    constexpr static auto VbusEn               = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto VbusEnOverrideEn     = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto VbusDetect           = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto VbusDetectOverrideEn = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto OvercurrDetect       = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto OvercurrDetectEn     = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000);
 };
 
 struct Regs {

@@ -1,18 +1,16 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::flash {
 struct AccessControl {
-    enum : u32 {
-        Latency        = 0b0000'0000'0000'0000'0000'0000'0000'1111, // wait states, 4 required for 160MHz at VOS range 1
-        PrefetchEnable = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        LowPowerMode   = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        PowerDownBank1 = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        PowerDownBank2 = 0b0000'0000'0000'0000'0010'0000'0000'0000,
-        SleepPowerDown = 0b0000'0000'0000'0000'0100'0000'0000'0000,
-    };
+    constexpr static auto Latency        = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1111); // wait states, 4 required for 160MHz at VOS range 1
+    constexpr static auto PrefetchEnable = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto LowPowerMode   = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto PowerDownBank1 = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto PowerDownBank2 = FIELD(0b0000'0000'0000'0000'0010'0000'0000'0000);
+    constexpr static auto SleepPowerDown = FIELD(0b0000'0000'0000'0000'0100'0000'0000'0000);
 };
 
 struct Regs {

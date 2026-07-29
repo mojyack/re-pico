@@ -1,16 +1,14 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::busctrl {
 struct BusPriority {
-    enum : u32 {
-        Proc0    = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        Proc1    = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        DMARead  = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        DMAWrite = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-    };
+    constexpr static auto Proc0    = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto Proc1    = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto DMARead  = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto DMAWrite = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
 };
 
 struct PerformanceCounterSelect {

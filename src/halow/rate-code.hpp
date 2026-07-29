@@ -1,6 +1,6 @@
 #pragma once
-#include <noxx/bits.hpp>
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
+#include <noxx/macros/join.hpp>
 
 // morse rate codes (ref morse_driver/morse_rate_code.h)
 namespace halow {
@@ -26,29 +26,24 @@ struct RatePreamble {
 
 // rate code fields (MORSE_RATECODE_*)
 struct RateCode {
-    enum : u32 {
-        Preamble         = 0x0000'000f, // RatePreamble
-        McsIndex         = 0x0000'00f0,
-        NssIndex         = 0x0000'0700,
-        BwIndex          = 0x0000'3800, // RateBw
-        LdpcFlag         = 0x0000'4000,
-        StbcFlag         = 0x0000'8000,
-        RtsFlag          = 0x0001'0000,
-        Cts2SelfFlag     = 0x0002'0000,
-        ShortGiFlag      = 0x0004'0000,
-        TravPilotsFlag   = 0x0008'0000,
-        CtrlResp1MhzFlag = 0x0010'0000,
-        DupFormatFlag    = 0x0020'0000,
-        DupBwIndex       = 0x01c0'0000, // RateBw
-    };
+    constexpr static auto Preamble         = FIELD(0x0000'000f); // RatePreamble
+    constexpr static auto McsIndex         = FIELD(0x0000'00f0);
+    constexpr static auto NssIndex         = FIELD(0x0000'0700);
+    constexpr static auto BwIndex          = FIELD(0x0000'3800); // RateBw
+    constexpr static auto LdpcFlag         = FIELD(0x0000'4000);
+    constexpr static auto StbcFlag         = FIELD(0x0000'8000);
+    constexpr static auto RtsFlag          = FIELD(0x0001'0000);
+    constexpr static auto Cts2SelfFlag     = FIELD(0x0002'0000);
+    constexpr static auto ShortGiFlag      = FIELD(0x0004'0000);
+    constexpr static auto TravPilotsFlag   = FIELD(0x0008'0000);
+    constexpr static auto CtrlResp1MhzFlag = FIELD(0x0010'0000);
+    constexpr static auto DupFormatFlag    = FIELD(0x0020'0000);
+    constexpr static auto DupBwIndex       = FIELD(0x01c0'0000); // RateBw
 };
 
 // ref morse_ratecode_init
 constexpr auto make_rate_code(const u32 bw_index, const u32 nss_index, const u32 mcs_index, const u32 preamble) -> u32 {
-    return BF(RateCode::BwIndex, bw_index) |
-           BF(RateCode::NssIndex, nss_index) |
-           BF(RateCode::McsIndex, mcs_index) |
-           BF(RateCode::Preamble, preamble);
+    return COMBINE(RateCode, ::BwIndex(bw_index), ::NssIndex(nss_index), ::McsIndex(mcs_index), ::Preamble(preamble));
 }
 
 // s1g rate with the mandatory preamble for the bandwidth

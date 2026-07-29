@@ -2,7 +2,6 @@
 
 #include "halow.hpp"
 #include "host-table.hpp"
-#include "util.hpp"
 
 #include <noxx/assert.hpp>
 

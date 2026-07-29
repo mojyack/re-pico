@@ -395,9 +395,9 @@ struct TwtAgreementRemoveReq {
 // MORSE_CMD_SET_MPSW_CFG_*, which config fields to apply
 struct MpswSetCfg {
     enum : u8 {
-        AirtimeBounds   = 1 << 0,
-        PktSpcWinLen    = 1 << 1,
-        Enabled         = 1 << 2,
+        AirtimeBounds = 1 << 0,
+        PktSpcWinLen  = 1 << 1,
+        Enabled       = 1 << 2,
     };
 };
 
@@ -734,10 +734,10 @@ constexpr auto sns_max_tids = usize(16); // MORSE_CMD_SNS_MAX_TIDS
 // enum morse_cmd_sns_flag
 struct SnsFlag {
     enum : u32 {
-        Set                = 1 << 0,
-        Baseline           = 1 << 1,
-        IndivAddrQosData   = 1 << 2,
-        QosNull            = 1 << 3,
+        Set              = 1 << 0,
+        Baseline         = 1 << 1,
+        IndivAddrQosData = 1 << 2,
+        QosNull          = 1 << 3,
     };
 };
 

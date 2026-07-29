@@ -1,6 +1,6 @@
 #pragma once
-#include <coop/generator.hpp>
 #include <connect/ie.hpp>
+#include <coop/generator.hpp>
 #include <halow-regdb.hpp>
 #include <noxx/optional.hpp>
 #include <noxx/span.hpp>

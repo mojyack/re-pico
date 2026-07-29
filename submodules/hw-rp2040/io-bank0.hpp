@@ -1,5 +1,5 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 #include "io-common.hpp"
@@ -22,12 +22,6 @@ struct GPIOControlFuncSelect {
         Null    = 31,
     };
 };
-
-using GPIOControlOutOverride = ::hw::iocommon::GPIOControlOutOverride;
-
-using GPIOControlOutEnOverride = ::hw::iocommon::GPIOControlOutEnOverride;
-
-using GPIOControlInOverride = ::hw::iocommon::GPIOControlInOverride;
 
 using GPIOControl = ::hw::iocommon::GPIOControl;
 // ~control

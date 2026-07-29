@@ -1,5 +1,5 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 // morse skb header, prepended to every host<->firmware frame
 // (ref morse_driver/skb_header.h)
@@ -24,70 +24,60 @@ struct SkbChan {
 };
 
 // tx_info / tx_status flags (enum morse_tx_status_and_conf_flags);
-// multi-bit fields go through BF()/FB()
+// multi-bit fields go through Field
 struct TxFlag {
-    enum : u32 {
-        NoAck             = 1u << 0,
-        NoReport          = 1u << 1,
-        CtlAmpdu          = 1u << 2,
-        HwEncrypt         = 1u << 3,
-        VifId             = 0xffu << 4,
-        KeyIdx            = 0x7u << 12,
-        PsFiltered        = 1u << 15,
-        IgnoreTwt         = 1u << 16,
-        PageInvalid       = 1u << 17,
-        NoPsBuffer        = 1u << 18,
-        DutyCycleCantSend = 1u << 19,
-        HasPv1BpnInBody   = 1u << 21,
-        SendAfterDtim     = 1u << 22,
-        WasAggregated     = 1u << 23,
-        FullmacReport     = 1u << 24,
-        ImmediateReport   = 1u << 31,
-    };
+    constexpr static auto NoAck             = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto NoReport          = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto CtlAmpdu          = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto HwEncrypt         = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto VifId             = FIELD(0b0000'0000'0000'0000'0000'1111'1111'0000);
+    constexpr static auto KeyIdx            = FIELD(0b0000'0000'0000'0000'0111'0000'0000'0000);
+    constexpr static auto PsFiltered        = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000);
+    constexpr static auto IgnoreTwt         = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
+    constexpr static auto PageInvalid       = FIELD(0b0000'0000'0000'0010'0000'0000'0000'0000);
+    constexpr static auto NoPsBuffer        = FIELD(0b0000'0000'0000'0100'0000'0000'0000'0000);
+    constexpr static auto DutyCycleCantSend = FIELD(0b0000'0000'0000'1000'0000'0000'0000'0000);
+    constexpr static auto HasPv1BpnInBody   = FIELD(0b0000'0000'0010'0000'0000'0000'0000'0000);
+    constexpr static auto SendAfterDtim     = FIELD(0b0000'0000'0100'0000'0000'0000'0000'0000);
+    constexpr static auto WasAggregated     = FIELD(0b0000'0000'1000'0000'0000'0000'0000'0000);
+    constexpr static auto FullmacReport     = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
+    constexpr static auto ImmediateReport   = FIELD(0b1000'0000'0000'0000'0000'0000'0000'0000);
 };
 
 // rx_status flags (enum morse_rx_status_flags)
 struct RxFlag {
-    enum : u32 {
-        Error       = 1u << 0,
-        Decrypted   = 1u << 1,
-        FcsIncluded = 1u << 2,
-        Eof         = 1u << 3,
-        Ampdu       = 1u << 4,
-        Ndp         = 1u << 7,
-        Uplink      = 1u << 8,
-        Ri          = 0x3u << 9,
-        NdpType     = 0x7u << 11,
-        CrcError    = 1u << 14,
-        VifId       = 0xffu << 17,
-    };
+    constexpr static auto Error       = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto Decrypted   = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto FcsIncluded = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto Eof         = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto Ampdu       = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto Ndp         = FIELD(0b0000'0000'0000'0000'0000'0000'1000'0000);
+    constexpr static auto Uplink      = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto Ri          = FIELD(0b0000'0000'0000'0000'0000'0110'0000'0000);
+    constexpr static auto NdpType     = FIELD(0b0000'0000'0000'0000'0011'1000'0000'0000);
+    constexpr static auto CrcError    = FIELD(0b0000'0000'0000'0000'0100'0000'0000'0000);
+    constexpr static auto VifId       = FIELD(0b0000'0000'0000'0001'1111'1110'0000'0000);
 };
 
 // tx_info tid_params bits (TX_INFO_TID_PARAMS_*)
 struct TidParams {
-    enum : u8 {
-        MaxReorderBuf  = 0x1f,
-        AmpduEnabled   = 0x20,
-        AmsduSupported = 0x40,
-        UseLegacyBa    = 0x80,
-    };
+    constexpr static auto MaxReorderBuf  = FIELD(0b0001'1111);
+    constexpr static auto AmpduEnabled   = FIELD(0b0010'0000);
+    constexpr static auto AmsduSupported = FIELD(0b0100'0000);
+    constexpr static auto UseLegacyBa    = FIELD(0b1000'0000);
 };
 
 // tx_info mmss_params fields (TX_INFO_MMSS_PARAMS_*)
 struct MmssParams {
-    enum : u8 {
-        Mmss       = 0x0f,
-        MmssOffset = 0xf0,
-    };
+    constexpr static auto Mmss       = FIELD(0b0000'1111);
+    constexpr static auto MmssOffset = FIELD(0b1111'0000);
 };
 
 // tx_status ampdu_info fields (MORSE_TXSTS_AMPDU_INFO_*)
 struct AmpduInfo {
-    enum : u16 {
-        Success = 0x001f,
-        Len     = 0x03e0,
-        Tag     = 0xfc00,
-    };
+    constexpr static auto Success = FIELD(0b0000'0000'0001'1111);
+    constexpr static auto Len     = FIELD(0b0000'0011'1110'0000);
+    constexpr static auto Tag     = FIELD(0b1111'1100'0000'0000);
 };
 
 constexpr auto skb_max_rates = usize(4); // MORSE_SKB_MAX_RATES
@@ -99,7 +89,7 @@ struct SkbHeader {
         u8  count;
     } __attribute__((packed));
 
-    struct TxInfo { // struct morse_skb_tx_info
+    struct TxInfo {     // struct morse_skb_tx_info
         u32      flags; // TxFlag
         u32      pkt_id;
         u8       tid;
@@ -109,7 +99,7 @@ struct SkbHeader {
         RateInfo rates[skb_max_rates];
     } __attribute__((packed));
 
-    struct TxStatus { // struct morse_skb_tx_status
+    struct TxStatus {   // struct morse_skb_tx_status
         u32      flags; // TxFlag
         u32      pkt_id;
         u8       tid;
@@ -119,7 +109,7 @@ struct SkbHeader {
     } __attribute__((packed));
 
     struct RxStatus { // struct morse_skb_rx_status
-        u32 flags; // RxFlag
+        u32 flags;    // RxFlag
         u32 rate_code;
         u16 rssi;
         u16 freq_100khz;

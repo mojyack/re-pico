@@ -1,5 +1,5 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
@@ -22,21 +22,17 @@ struct GPIOClockAuxSource {
 };
 
 struct GPIOClockControl {
-    enum : u32 {
-        AuxSource = 0b0000'0000'0000'0000'0000'0001'1110'0000,
-        Kill      = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        Enable    = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        DC50      = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        Phase     = 0b0000'0000'0000'0011'0000'0000'0000'0000,
-        Nudge     = 0b0000'0000'0001'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto AuxSource = FIELD(0b0000'0000'0000'0000'0000'0001'1110'0000);
+    constexpr static auto Kill      = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto Enable    = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto DC50      = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto Phase     = FIELD(0b0000'0000'0000'0011'0000'0000'0000'0000);
+    constexpr static auto Nudge     = FIELD(0b0000'0000'0001'0000'0000'0000'0000'0000);
 };
 
 struct GPIOClockDiv {
-    enum : u32 {
-        Fractional = 0b0000'0000'0000'0000'0000'0000'1111'1111,
-        Integer    = 0b1111'1111'1111'1111'1111'1111'0000'0000,
-    };
+    constexpr static auto Fractional = FIELD(0b0000'0000'0000'0000'0000'0000'1111'1111);
+    constexpr static auto Integer    = FIELD(0b1111'1111'1111'1111'1111'1111'0000'0000);
 };
 
 // ref clock
@@ -57,16 +53,12 @@ struct RefClockAuxSource {
 };
 
 struct RefClockControl {
-    enum : u32 {
-        Source    = 0b0000'0000'0000'0000'0000'0000'0000'0011,
-        AuxSource = 0b0000'0000'0000'0000'0000'0000'0110'0000,
-    };
+    constexpr static auto Source    = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0011);
+    constexpr static auto AuxSource = FIELD(0b0000'0000'0000'0000'0000'0000'0110'0000);
 };
 
 struct RefClockDiv {
-    enum : u32 {
-        Integer = 0b0000'0000'0000'0000'0000'0011'0000'0000,
-    };
+    constexpr static auto Integer = FIELD(0b0000'0000'0000'0000'0000'0011'0000'0000);
 };
 
 // sys clock
@@ -89,17 +81,13 @@ struct SysClockAuxSource {
 };
 
 struct SysClockControl {
-    enum : u32 {
-        Source    = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        AuxSource = 0b0000'0000'0000'0000'0000'0000'1110'0000,
-    };
+    constexpr static auto Source    = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto AuxSource = FIELD(0b0000'0000'0000'0000'0000'0000'1110'0000);
 };
 
 struct SysClockDiv {
-    enum : u32 {
-        Fractional = 0b0000'0000'0000'0000'0000'0000'1111'1111,
-        Integer    = 0b1111'1111'1111'1111'1111'1111'0000'0000,
-    };
+    constexpr static auto Fractional = FIELD(0b0000'0000'0000'0000'0000'0000'1111'1111);
+    constexpr static auto Integer    = FIELD(0b1111'1111'1111'1111'1111'1111'0000'0000);
 };
 
 // peripheral clock
@@ -116,11 +104,9 @@ struct PeriClockAuxSource {
 };
 
 struct PeriClockControl {
-    enum : u32 {
-        AuxSource = 0b0000'0000'0000'0000'0000'0000'1110'0000,
-        Kill      = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        Enable    = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-    };
+    constexpr static auto AuxSource = FIELD(0b0000'0000'0000'0000'0000'0000'1110'0000);
+    constexpr static auto Kill      = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto Enable    = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
 };
 
 // usb clock
@@ -136,19 +122,15 @@ struct USBClockAuxSource {
 };
 
 struct USBClockControl {
-    enum : u32 {
-        AuxSource = 0b0000'0000'0000'0000'0000'0000'1110'0000,
-        Kill      = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        Enable    = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        Phase     = 0b0000'0000'0000'0011'0000'0000'0000'0000,
-        Nudge     = 0b0000'0000'0001'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto AuxSource = FIELD(0b0000'0000'0000'0000'0000'0000'1110'0000);
+    constexpr static auto Kill      = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto Enable    = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto Phase     = FIELD(0b0000'0000'0000'0011'0000'0000'0000'0000);
+    constexpr static auto Nudge     = FIELD(0b0000'0000'0001'0000'0000'0000'0000'0000);
 };
 
 struct USBClockDiv {
-    enum : u32 {
-        Integer = 0b0000'0000'0000'0000'0000'0011'0000'0000,
-    };
+    constexpr static auto Integer = FIELD(0b0000'0000'0000'0000'0000'0011'0000'0000);
 };
 
 // adc clock
@@ -163,18 +145,14 @@ using RTCClockDiv       = SysClockDiv;
 
 // resus
 struct ResusControl {
-    enum : u32 {
-        Timeout = 0b0000'0000'0000'0000'0000'0000'1111'1111,
-        Enable  = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        Force   = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        Clear   = 0b0000'0000'0000'0001'0000'0000'0000'0000,
-    };
+    constexpr static auto Timeout = FIELD(0b0000'0000'0000'0000'0000'0000'1111'1111);
+    constexpr static auto Enable  = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto Force   = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto Clear   = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
 };
 
 struct ResusStatus {
-    enum : u32 {
-        Resussed = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-    };
+    constexpr static auto Resussed = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
 };
 
 // frequency counter
@@ -198,23 +176,19 @@ struct FC0Source {
 };
 
 struct FC0Status {
-    enum : u32 {
-        Pass    = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        Done    = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        Running = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        Waiting = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        Fail    = 0b0000'0000'0000'0001'0000'0000'0000'0000,
-        Slow    = 0b0000'0000'0001'0000'0000'0000'0000'0000,
-        Fast    = 0b0000'0001'0000'0000'0000'0000'0000'0000,
-        Died    = 0b0001'0000'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto Pass    = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto Done    = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto Running = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto Waiting = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto Fail    = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
+    constexpr static auto Slow    = FIELD(0b0000'0000'0001'0000'0000'0000'0000'0000);
+    constexpr static auto Fast    = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
+    constexpr static auto Died    = FIELD(0b0001'0000'0000'0000'0000'0000'0000'0000);
 };
 
 struct FC0Result {
-    enum : u32 {
-        Fractional = 0b0000'0000'0000'0000'0000'0000'0000'1111,
-        KHz        = 0b0011'1111'1111'1111'1111'1111'1111'0000,
-    };
+    constexpr static auto Fractional = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1111);
+    constexpr static auto KHz        = FIELD(0b0011'1111'1111'1111'1111'1111'1111'0000);
 };
 
 struct ClockRegs {
@@ -225,67 +199,61 @@ struct ClockRegs {
 
 // wake/sleep
 struct WakeSleepClocks1 {
-    enum : u32 {
-        SysClocks           = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        ADCADC              = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        SysADC              = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        SysBusControl       = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        SysBusFabric        = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        SysDMA              = 0b0000'0000'0000'0000'0000'0000'0010'0000,
-        SysI2C0             = 0b0000'0000'0000'0000'0000'0000'0100'0000,
-        SysI2C1             = 0b0000'0000'0000'0000'0000'0000'1000'0000,
-        SysIO               = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        SysJTAG             = 0b0000'0000'0000'0000'0000'0010'0000'0000,
-        SysVregAndChipReset = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        SysPads             = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        SysPIO0             = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        SysPIO1             = 0b0000'0000'0000'0000'0010'0000'0000'0000,
-        SysPLLSys           = 0b0000'0000'0000'0000'0100'0000'0000'0000,
-        SysPLLUSB           = 0b0000'0000'0000'0000'1000'0000'0000'0000,
-        SysPSM              = 0b0000'0000'0000'0001'0000'0000'0000'0000,
-        SysPWM              = 0b0000'0000'0000'0010'0000'0000'0000'0000,
-        SysResets           = 0b0000'0000'0000'0100'0000'0000'0000'0000,
-        SysROM              = 0b0000'0000'0000'1000'0000'0000'0000'0000,
-        SysROSC             = 0b0000'0000'0001'0000'0000'0000'0000'0000,
-        RTCRTC              = 0b0000'0000'0010'0000'0000'0000'0000'0000,
-        SysRTC              = 0b0000'0000'0100'0000'0000'0000'0000'0000,
-        SysSIO              = 0b0000'0000'1000'0000'0000'0000'0000'0000,
-        PeriSPI0            = 0b0000'0001'0000'0000'0000'0000'0000'0000,
-        SysSPI0             = 0b0000'0010'0000'0000'0000'0000'0000'0000,
-        PeriSPI1            = 0b0000'0100'0000'0000'0000'0000'0000'0000,
-        SysSPI1             = 0b0000'1000'0000'0000'0000'0000'0000'0000,
-        SysSRAM0            = 0b0001'0000'0000'0000'0000'0000'0000'0000,
-        SysSRAM1            = 0b0010'0000'0000'0000'0000'0000'0000'0000,
-        SysSRAM2            = 0b0100'0000'0000'0000'0000'0000'0000'0000,
-        SysSRAM3            = 0b1000'0000'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto SysClocks           = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto ADCADC              = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto SysADC              = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto SysBusControl       = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto SysBusFabric        = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto SysDMA              = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000);
+    constexpr static auto SysI2C0             = FIELD(0b0000'0000'0000'0000'0000'0000'0100'0000);
+    constexpr static auto SysI2C1             = FIELD(0b0000'0000'0000'0000'0000'0000'1000'0000);
+    constexpr static auto SysIO               = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto SysJTAG             = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000);
+    constexpr static auto SysVregAndChipReset = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto SysPads             = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto SysPIO0             = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto SysPIO1             = FIELD(0b0000'0000'0000'0000'0010'0000'0000'0000);
+    constexpr static auto SysPLLSys           = FIELD(0b0000'0000'0000'0000'0100'0000'0000'0000);
+    constexpr static auto SysPLLUSB           = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000);
+    constexpr static auto SysPSM              = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
+    constexpr static auto SysPWM              = FIELD(0b0000'0000'0000'0010'0000'0000'0000'0000);
+    constexpr static auto SysResets           = FIELD(0b0000'0000'0000'0100'0000'0000'0000'0000);
+    constexpr static auto SysROM              = FIELD(0b0000'0000'0000'1000'0000'0000'0000'0000);
+    constexpr static auto SysROSC             = FIELD(0b0000'0000'0001'0000'0000'0000'0000'0000);
+    constexpr static auto RTCRTC              = FIELD(0b0000'0000'0010'0000'0000'0000'0000'0000);
+    constexpr static auto SysRTC              = FIELD(0b0000'0000'0100'0000'0000'0000'0000'0000);
+    constexpr static auto SysSIO              = FIELD(0b0000'0000'1000'0000'0000'0000'0000'0000);
+    constexpr static auto PeriSPI0            = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
+    constexpr static auto SysSPI0             = FIELD(0b0000'0010'0000'0000'0000'0000'0000'0000);
+    constexpr static auto PeriSPI1            = FIELD(0b0000'0100'0000'0000'0000'0000'0000'0000);
+    constexpr static auto SysSPI1             = FIELD(0b0000'1000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto SysSRAM0            = FIELD(0b0001'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto SysSRAM1            = FIELD(0b0010'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto SysSRAM2            = FIELD(0b0100'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto SysSRAM3            = FIELD(0b1000'0000'0000'0000'0000'0000'0000'0000);
 };
 
 struct WakeSleepClocks2 {
-    enum : u32 {
-        SysSRAM4      = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        SysSRAM5      = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        SysSysConfig  = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        SysSysInfo    = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        SysTBMan      = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        SysTimer      = 0b0000'0000'0000'0000'0000'0000'0010'0000,
-        PeriUART0     = 0b0000'0000'0000'0000'0000'0000'0100'0000,
-        SysUART0      = 0b0000'0000'0000'0000'0000'0000'1000'0000,
-        PeriUART1     = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        SysUART1      = 0b0000'0000'0000'0000'0000'0010'0000'0000,
-        SysUSBControl = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        USBUSBControl = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        SysWatchDog   = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        SysXIP        = 0b0000'0000'0000'0000'0010'0000'0000'0000,
-        SysXOSC       = 0b0000'0000'0000'0000'0100'0000'0000'0000,
-    };
+    constexpr static auto SysSRAM4      = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto SysSRAM5      = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto SysSysConfig  = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto SysSysInfo    = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto SysTBMan      = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto SysTimer      = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000);
+    constexpr static auto PeriUART0     = FIELD(0b0000'0000'0000'0000'0000'0000'0100'0000);
+    constexpr static auto SysUART0      = FIELD(0b0000'0000'0000'0000'0000'0000'1000'0000);
+    constexpr static auto PeriUART1     = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto SysUART1      = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000);
+    constexpr static auto SysUSBControl = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto USBUSBControl = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto SysWatchDog   = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto SysXIP        = FIELD(0b0000'0000'0000'0000'0010'0000'0000'0000);
+    constexpr static auto SysXOSC       = FIELD(0b0000'0000'0000'0000'0100'0000'0000'0000);
 };
 
 // interrupts
 struct Interrupts {
-    enum : u32 {
-        SysResus = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-    };
+    constexpr static auto SysResus = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
 };
 
 struct Regs {

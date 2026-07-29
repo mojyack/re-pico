@@ -5,7 +5,7 @@ namespace {
 #define GROUP(...) __VA_ARGS__
 
 #define LOOKUP(name, params, names)                     \
-    auto lookup_##name(params)->auto {                  \
+    auto lookup_##name(params) -> auto {                \
         name = (decltype(name))lookup_func(code::name); \
         return name(names);                             \
     }

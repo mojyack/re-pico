@@ -3,6 +3,7 @@
 #include <noxx/buf-reader.hpp>
 #include <noxx/buf-writer.hpp>
 #include <noxx/endian.hpp>
+#include <noxx/macros/join.hpp>
 
 #include "connect/dot1x.hpp"
 #include "connect/eapol.hpp"
@@ -131,8 +132,7 @@ auto full_handshake() -> bool {
 
     // --- M1: ANonce, no MIC ---
     auto       m1     = noxx::Array<u8, 256>();
-    const auto ki_m1  = BF(connect::dot1x::KeyPacket::Info::KeyType, connect::dot1x::KeyPacket::KeyType::Pairwise) |
-                        connect::dot1x::KeyPacket::Info::Ack;
+    const auto ki_m1  = COMBINE(connect::dot1x::KeyPacket::Info, ::KeyType.Pairwise, ::Ack);
     const auto m1_len = build_frame(m1, ki_m1, 0x01, anonce, {}, nullptr);
 
     auto       m2     = noxx::Array<u8, 256>();
@@ -167,12 +167,7 @@ auto full_handshake() -> bool {
     ensure(crypto::aes_key_wrap(crypto::Aes128(auth_ptk.kek), {kd.data, kd_len}, wrapped.data));
 
     auto       m3     = noxx::Array<u8, 256>();
-    const auto ki_m3  = BF(connect::dot1x::KeyPacket::Info::KeyType, connect::dot1x::KeyPacket::KeyType::Pairwise) |
-                        connect::dot1x::KeyPacket::Info::Install |
-                        connect::dot1x::KeyPacket::Info::Ack |
-                        connect::dot1x::KeyPacket::Info::Mic |
-                        connect::dot1x::KeyPacket::Info::Secure |
-                        connect::dot1x::KeyPacket::Info::EncrKeyData;
+    const auto ki_m3  = COMBINE(connect::dot1x::KeyPacket::Info, ::KeyType.Pairwise, ::Install, ::Ack, ::Mic, ::Secure, ::EncrKeyData);
     const auto m3_len = build_frame(m3, ki_m3, 0x02, anonce, {wrapped.data, kd_len + 8}, &auth_ptk.kck);
 
     auto       m4     = noxx::Array<u8, 256>();
@@ -218,8 +213,7 @@ auto bad_mic_rejected() -> bool {
 
     auto       m1     = noxx::Array<u8, 256>();
     auto       m2     = noxx::Array<u8, 256>();
-    const auto ki     = BF(connect::dot1x::KeyPacket::Info::KeyType, connect::dot1x::KeyPacket::KeyType::Pairwise) |
-                        connect::dot1x::KeyPacket::Info::Ack;
+    const auto ki     = COMBINE(connect::dot1x::KeyPacket::Info, ::KeyType.Pairwise, ::Ack);
     const auto m1_len = build_frame(m1, ki, 0x01, anonce, {}, nullptr);
     ensure(sta.on_frame({m1.data, m1_len}, m2) != 0);
 
@@ -237,12 +231,7 @@ auto bad_mic_rejected() -> bool {
     auto       wrapped = noxx::Array<u8, 160>();
     ensure(crypto::aes_key_wrap(crypto::Aes128(auth_ptk.kek), {kd.data, kd_len}, wrapped.data));
     auto       m3     = noxx::Array<u8, 256>();
-    const auto ki_m3  = BF(connect::dot1x::KeyPacket::Info::KeyType, connect::dot1x::KeyPacket::KeyType::Pairwise) |
-                        connect::dot1x::KeyPacket::Info::Install |
-                        connect::dot1x::KeyPacket::Info::Ack |
-                        connect::dot1x::KeyPacket::Info::Mic |
-                        connect::dot1x::KeyPacket::Info::Secure |
-                        connect::dot1x::KeyPacket::Info::EncrKeyData;
+    const auto ki_m3  = COMBINE(connect::dot1x::KeyPacket::Info, ::KeyType.Pairwise, ::Install, ::Ack, ::Mic, ::Secure, ::EncrKeyData);
     const auto m3_len = build_frame(m3, ki_m3, 0x02, anonce, {wrapped.data, kd_len + 8}, &auth_ptk.kck);
 
     ((connect::dot1x::KeyPacket*)&m3[sizeof(connect::dot1x::Header)])->mic[0] ^= 0x01; // corrupt the MIC

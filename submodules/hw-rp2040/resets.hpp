@@ -1,37 +1,35 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::resets {
 struct ResetNum {
-    enum : u32 {
-        ADC        = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        BusControl = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        DMA        = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        I2C0       = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        I2C1       = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        IOBank0    = 0b0000'0000'0000'0000'0000'0000'0010'0000,
-        IOQSPI     = 0b0000'0000'0000'0000'0000'0000'0100'0000,
-        JTAG       = 0b0000'0000'0000'0000'0000'0000'1000'0000,
-        PadsBank0  = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        PadsQSPI   = 0b0000'0000'0000'0000'0000'0010'0000'0000,
-        PIO0       = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        PIO1       = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        PLLSys     = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        PLLUSB     = 0b0000'0000'0000'0000'0010'0000'0000'0000,
-        PWM        = 0b0000'0000'0000'0000'0100'0000'0000'0000,
-        RTC        = 0b0000'0000'0000'0000'1000'0000'0000'0000,
-        SPI0       = 0b0000'0000'0000'0001'0000'0000'0000'0000,
-        SPI1       = 0b0000'0000'0000'0010'0000'0000'0000'0000,
-        SysConfig  = 0b0000'0000'0000'0100'0000'0000'0000'0000,
-        SysInfo    = 0b0000'0000'0000'1000'0000'0000'0000'0000,
-        TBMan      = 0b0000'0000'0001'0000'0000'0000'0000'0000,
-        Timer      = 0b0000'0000'0010'0000'0000'0000'0000'0000,
-        UART0      = 0b0000'0000'0100'0000'0000'0000'0000'0000,
-        UART1      = 0b0000'0000'1000'0000'0000'0000'0000'0000,
-        USBControl = 0b0000'0001'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto ADC        = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto BusControl = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto DMA        = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto I2C0       = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto I2C1       = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto IOBank0    = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000);
+    constexpr static auto IOQSPI     = FIELD(0b0000'0000'0000'0000'0000'0000'0100'0000);
+    constexpr static auto JTAG       = FIELD(0b0000'0000'0000'0000'0000'0000'1000'0000);
+    constexpr static auto PadsBank0  = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto PadsQSPI   = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000);
+    constexpr static auto PIO0       = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto PIO1       = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto PLLSys     = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto PLLUSB     = FIELD(0b0000'0000'0000'0000'0010'0000'0000'0000);
+    constexpr static auto PWM        = FIELD(0b0000'0000'0000'0000'0100'0000'0000'0000);
+    constexpr static auto RTC        = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000);
+    constexpr static auto SPI0       = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
+    constexpr static auto SPI1       = FIELD(0b0000'0000'0000'0010'0000'0000'0000'0000);
+    constexpr static auto SysConfig  = FIELD(0b0000'0000'0000'0100'0000'0000'0000'0000);
+    constexpr static auto SysInfo    = FIELD(0b0000'0000'0000'1000'0000'0000'0000'0000);
+    constexpr static auto TBMan      = FIELD(0b0000'0000'0001'0000'0000'0000'0000'0000);
+    constexpr static auto Timer      = FIELD(0b0000'0000'0010'0000'0000'0000'0000'0000);
+    constexpr static auto UART0      = FIELD(0b0000'0000'0100'0000'0000'0000'0000'0000);
+    constexpr static auto UART1      = FIELD(0b0000'0000'1000'0000'0000'0000'0000'0000);
+    constexpr static auto USBControl = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
 };
 
 struct Regs {

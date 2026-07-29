@@ -1,4 +1,5 @@
 #include <noxx/bits.hpp>
+#include <noxx/macros/join.hpp>
 
 #include "../hw/scb.hpp"
 #include "../hw/systick.hpp"
@@ -36,9 +37,7 @@ auto delay(const u64 us) -> void {
 auto start_systick() -> void {
     SYSTICK_REGS.reload             = reload;
     SYSTICK_REGS.current            = 0;
-    SYSTICK_REGS.control_and_status = BF(hw::systick::ControlAndStatus::Enable, 1) |
-                                      BF(hw::systick::ControlAndStatus::TickInt, 1) |
-                                      BF(hw::systick::ControlAndStatus::CPUClockSource, 1);
+    SYSTICK_REGS.control_and_status = COMBINE(hw::systick::ControlAndStatus, ::Enable(1), ::TickInt(1), ::CPUClockSource(1));
 }
 
 auto stop_systick() -> void {

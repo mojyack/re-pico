@@ -1,16 +1,14 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::systick {
 struct ControlAndStatus {
-    enum : u32 {
-        Enable         = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        TickInt        = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        CPUClockSource = 0b0000'0000'0000'0000'0000'0000'0000'0100, // 1 = CPU clock, 0 = CPU clock / 8
-        CountFlag      = 0b0000'0000'0000'0001'0000'0000'0000'0000, // cleared on read
-    };
+    constexpr static auto Enable         = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto TickInt        = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto CPUClockSource = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100); // 1 = CPU clock, 0 = CPU clock / 8
+    constexpr static auto CountFlag      = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000); // cleared on read
 };
 
 struct Regs {

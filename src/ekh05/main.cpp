@@ -25,6 +25,7 @@
 #include <noxx/bits.hpp>
 #include <noxx/charconv.hpp>
 #include <noxx/format.hpp>
+#include <noxx/macros/join.hpp>
 #include <noxx/malloc.hpp>
 #include <split.hpp>
 
@@ -156,8 +157,7 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
     if(elms[0] == "help") {
         co_await con.print(help);
     } else if(elms[0] == "reboot") {
-        SCB_REGS.app_int_control = BF(hw::scb::AppIntControl::VectKey, hw::scb::AppIntControlVectKey::Key) |
-                                   BF(hw::scb::AppIntControl::SysResetReq, 1);
+        SCB_REGS.app_int_control = COMBINE(hw::scb::AppIntControl, ::VectKey.Key, ::SysResetReq(1));
     } else if(elms[0] == "halow") {
         co_ensure(elms.size() >= 2);
         if(elms[1] == "init") {
@@ -407,8 +407,8 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
         const auto& mac = (*halow_host_table).mac;
         co_ensure(co_await con.printf<"{}\n">(mac));
     } else if(elms[0] == "version") {
-        const auto id  = FB(hw::dbgmcu::IDCode::DeviceID, DBGMCU_REGS.idcode);
-        const auto rev = FB(hw::dbgmcu::IDCode::Revision, DBGMCU_REGS.idcode);
+        const auto id  = hw::dbgmcu::IDCode::DeviceID.extract(DBGMCU_REGS.idcode);
+        const auto rev = hw::dbgmcu::IDCode::Revision.extract(DBGMCU_REGS.idcode);
         co_ensure(co_await con.printf<"idcode 0x{04x} revision 0x{04x}\n">(id, rev));
     } else if(elms[0] == "ps") {
         dump_task_tree((co_await coop::reveal_runner())->root);

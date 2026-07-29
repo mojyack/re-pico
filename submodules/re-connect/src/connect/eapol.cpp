@@ -7,6 +7,7 @@
 #include <noxx/buf-writer.hpp>
 #include <noxx/comptime-string.hpp>
 #include <noxx/endian.hpp>
+#include <noxx/macros/join.hpp>
 #include <noxx/platform.hpp>
 
 #include "dot1x.hpp"
@@ -128,7 +129,7 @@ auto Supplicant::on_frame(const noxx::Span<const u8> in, const noxx::Span<u8> ou
     unwrap(kd, r.read_span(noxx::byteswap(kp.datalen)), "truncated key data");
 
     const auto key_info = noxx::byteswap(kp.info);
-    ensure(FB(dot1x::KeyPacket::Info::KeyType, key_info) == dot1x::KeyPacket::KeyType::Pairwise, "not a pairwise handshake frame");
+    ensure((key_info & dot1x::KeyPacket::Info::KeyType) == dot1x::KeyPacket::Info::KeyType.Pairwise, "not a pairwise handshake frame");
 
     if((key_info & dot1x::KeyPacket::Info::Mic) == 0) {
         // ---- message 1: ANonce, no MIC. reply with M2 ----
@@ -139,9 +140,7 @@ auto Supplicant::on_frame(const noxx::Span<const u8> in, const noxx::Span<u8> ou
         ptk      = derive_ptk(pmk, aa, spa, anonce, snonce);
         ptk_done = true;
 
-        const auto reply_info = BF(dot1x::KeyPacket::Info::InfoType, dot1x::KeyPacket::InfoType::AKMDefined) |
-                                BF(dot1x::KeyPacket::Info::KeyType, dot1x::KeyPacket::KeyType::Pairwise) |
-                                dot1x::KeyPacket::Info::Mic;
+        const auto reply_info = COMBINE(dot1x::KeyPacket::Info, ::Type.AKMDefined, ::KeyType.Pairwise, ::Mic);
         return build_reply(out, header.version, reply_info, replay, snonce, rsn_ie, ptk.kck);
     }
 
@@ -170,10 +169,7 @@ auto Supplicant::on_frame(const noxx::Span<const u8> in, const noxx::Span<u8> ou
     ensure(parse_key_data({plain.data, kd.size() - 8}, group), "no gtk in m3");
 
     replay                = noxx::byteswap(kp.replay);
-    const auto reply_info = BF(dot1x::KeyPacket::Info::InfoType, dot1x::KeyPacket::InfoType::AKMDefined) |
-                            BF(dot1x::KeyPacket::Info::KeyType, dot1x::KeyPacket::KeyType::Pairwise) |
-                            dot1x::KeyPacket::Info::Mic |
-                            dot1x::KeyPacket::Info::Secure;
+    const auto reply_info = COMBINE(dot1x::KeyPacket::Info, ::Type.AKMDefined, ::KeyType.Pairwise, ::Mic, ::Secure);
 
     const auto n = build_reply(out, header.version, reply_info, replay, {}, {}, ptk.kck);
     complete     = n != 0;

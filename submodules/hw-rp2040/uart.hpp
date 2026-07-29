@@ -1,69 +1,59 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::uart {
 struct Data {
-    enum : u32 {
-        ReceivedData = 0b0000'0000'0000'0000'0000'0000'1111'1111,
-        FramingError = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        ParityError  = 0b0000'0000'0000'0000'0000'0010'0000'0000,
-        BreakError   = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        OverrunError = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-    };
+    constexpr static auto ReceivedData = FIELD(0b0000'0000'0000'0000'0000'0000'1111'1111);
+    constexpr static auto FramingError = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto ParityError  = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000);
+    constexpr static auto BreakError   = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto OverrunError = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
 };
 
 struct ReceiveStatusAndClear {
-    enum : u32 {
-        FramingError = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        ParityError  = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        BreakError   = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        OverrunError = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-    };
+    constexpr static auto FramingError = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto ParityError  = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto BreakError   = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto OverrunError = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
 };
 
 struct Flag {
-    enum : u32 {
-        ClearToSend       = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        DataSetReady      = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        DataCarrierDetect = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        Busy              = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        RXFIFOEmpty       = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        TXFIFOFull        = 0b0000'0000'0000'0000'0000'0000'0010'0000,
-        RXFIFOFull        = 0b0000'0000'0000'0000'0000'0000'0100'0000,
-        TXFIFOEmpty       = 0b0000'0000'0000'0000'0000'0000'1000'0000,
-        RingIndicator     = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-    };
+    constexpr static auto ClearToSend       = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto DataSetReady      = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto DataCarrierDetect = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto Busy              = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto RXFIFOEmpty       = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto TXFIFOFull        = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000);
+    constexpr static auto RXFIFOFull        = FIELD(0b0000'0000'0000'0000'0000'0000'0100'0000);
+    constexpr static auto TXFIFOEmpty       = FIELD(0b0000'0000'0000'0000'0000'0000'1000'0000);
+    constexpr static auto RingIndicator     = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
 };
 
 struct LineControl {
-    enum : u32 {
-        Break             = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        EnableParityBit   = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        EvenParitySelect  = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        TwoStopBitsSelect = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        EnableFIFO        = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        WordLength        = 0b0000'0000'0000'0000'0000'0000'0110'0000, // 5+xbits
-        StickParitySelect = 0b0000'0000'0000'0000'0000'0000'1000'0000,
-    };
+    constexpr static auto Break             = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto EnableParityBit   = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto EvenParitySelect  = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto TwoStopBitsSelect = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto EnableFIFO        = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto WordLength        = FIELD(0b0000'0000'0000'0000'0000'0000'0110'0000); // 5+xbits
+    constexpr static auto StickParitySelect = FIELD(0b0000'0000'0000'0000'0000'0000'1000'0000);
 };
 
 struct Control {
-    enum : u32 {
-        EnableUART        = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        EnableSIR         = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        SIRLowPowerMode   = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        EnableLoopback    = 0b0000'0000'0000'0000'0000'0000'1000'0000,
-        EnableTX          = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        EnableRX          = 0b0000'0000'0000'0000'0000'0010'0000'0000,
-        DataTransmitReady = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        RequestToSend     = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        Out1              = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        Out2              = 0b0000'0000'0000'0000'0010'0000'0000'0000,
-        EnableRTS         = 0b0000'0000'0000'0000'0100'0000'0000'0000,
-        EnableCTS         = 0b0000'0000'0000'0000'1000'0000'0000'0000,
-    };
+    constexpr static auto EnableUART        = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto EnableSIR         = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto SIRLowPowerMode   = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto EnableLoopback    = FIELD(0b0000'0000'0000'0000'0000'0000'1000'0000);
+    constexpr static auto EnableTX          = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto EnableRX          = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000);
+    constexpr static auto DataTransmitReady = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto RequestToSend     = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto Out1              = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto Out2              = FIELD(0b0000'0000'0000'0000'0010'0000'0000'0000);
+    constexpr static auto EnableRTS         = FIELD(0b0000'0000'0000'0000'0100'0000'0000'0000);
+    constexpr static auto EnableCTS         = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000);
 };
 
 struct FIFOLevel {
@@ -77,34 +67,28 @@ struct FIFOLevel {
 };
 
 struct InterruptFifoLevelSelect {
-    enum : u32 {
-        TX = 0b0000'0000'0000'0000'0000'0000'0000'0111, // FIFOLevel
-        RX = 0b0000'0000'0000'0000'0000'0000'0011'1000, // FIFOLevel
-    };
+    constexpr static auto TX = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0111); // FIFOLevel
+    constexpr static auto RX = FIELD(0b0000'0000'0000'0000'0000'0000'0011'1000); // FIFOLevel
 };
 
 struct InterruptMask {
-    enum : u32 {
-        RingIndicator            = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        ClearToSend              = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        DataChannelCarrierDetect = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        DataSetReady             = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        RX                       = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        TX                       = 0b0000'0000'0000'0000'0000'0000'0010'0000,
-        ReceiveTimeout           = 0b0000'0000'0000'0000'0000'0000'0100'0000,
-        FramingError             = 0b0000'0000'0000'0000'0000'0000'1000'0000,
-        ParityError              = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        BreakError               = 0b0000'0000'0000'0000'0000'0010'0000'0000,
-        OverrunError             = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-    };
+    constexpr static auto RingIndicator            = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto ClearToSend              = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto DataChannelCarrierDetect = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto DataSetReady             = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto RX                       = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto TX                       = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000);
+    constexpr static auto ReceiveTimeout           = FIELD(0b0000'0000'0000'0000'0000'0000'0100'0000);
+    constexpr static auto FramingError             = FIELD(0b0000'0000'0000'0000'0000'0000'1000'0000);
+    constexpr static auto ParityError              = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto BreakError               = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000);
+    constexpr static auto OverrunError             = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
 };
 
 struct DMAControl {
-    enum : u32 {
-        EnableRXDMA = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        EnableTXDMA = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        DMAOnError  = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-    };
+    constexpr static auto EnableRXDMA = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto EnableTXDMA = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto DMAOnError  = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
 };
 
 struct Regs {

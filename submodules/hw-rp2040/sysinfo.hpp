@@ -1,22 +1,18 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::sysinfo {
 struct ChipID {
-    enum : u32 {
-        Manufacture = 0b0000'0000'0000'0000'0000'1111'1111'1111,
-        Part        = 0b0000'1111'1111'1111'1111'0000'0000'0000,
-        Revision    = 0b1111'0000'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto Manufacture = FIELD(0b0000'0000'0000'0000'0000'1111'1111'1111);
+    constexpr static auto Part        = FIELD(0b0000'1111'1111'1111'1111'0000'0000'0000);
+    constexpr static auto Revision    = FIELD(0b1111'0000'0000'0000'0000'0000'0000'0000);
 };
 
 struct Platform {
-    enum : u32 {
-        FPGA = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        ASIC = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-    };
+    constexpr static auto FPGA = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto ASIC = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
 };
 
 struct Regs {

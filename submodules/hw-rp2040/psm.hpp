@@ -1,29 +1,27 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::psm {
 struct Blocks {
-    enum : u32 {
-        ROSC             = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        XOSC             = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        Clocks           = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        Resets           = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        BusFabric        = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        ROM              = 0b0000'0000'0000'0000'0000'0000'0010'0000,
-        SRAM0            = 0b0000'0000'0000'0000'0000'0000'0100'0000,
-        SRAM1            = 0b0000'0000'0000'0000'0000'0000'1000'0000,
-        SRAM2            = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        SRAM3            = 0b0000'0000'0000'0000'0000'0010'0000'0000,
-        SRAM4            = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        SRAM5            = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        XIP              = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-        VRegAndChipReset = 0b0000'0000'0000'0000'0010'0000'0000'0000,
-        SIO              = 0b0000'0000'0000'0000'0100'0000'0000'0000,
-        Proc0            = 0b0000'0000'0000'0000'1000'0000'0000'0000,
-        Proc1            = 0b0000'0000'0000'0001'0000'0000'0000'0000,
-    };
+    constexpr static auto ROSC             = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto XOSC             = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto Clocks           = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto Resets           = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto BusFabric        = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto ROM              = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000);
+    constexpr static auto SRAM0            = FIELD(0b0000'0000'0000'0000'0000'0000'0100'0000);
+    constexpr static auto SRAM1            = FIELD(0b0000'0000'0000'0000'0000'0000'1000'0000);
+    constexpr static auto SRAM2            = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto SRAM3            = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000);
+    constexpr static auto SRAM4            = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto SRAM5            = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto XIP              = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto VRegAndChipReset = FIELD(0b0000'0000'0000'0000'0010'0000'0000'0000);
+    constexpr static auto SIO              = FIELD(0b0000'0000'0000'0000'0100'0000'0000'0000);
+    constexpr static auto Proc0            = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000);
+    constexpr static auto Proc1            = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
 };
 
 struct Regs {

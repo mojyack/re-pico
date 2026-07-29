@@ -1,6 +1,6 @@
 #pragma once
 #include <noxx/int.hpp>
-
+#include <noxx/macros/field.hpp>
 namespace connect::dot1x {
 struct Header {
     struct Type {
@@ -29,35 +29,25 @@ struct KeyPacket {
     };
 
     // ref WPA_KEY_INFO_*
-    struct InfoType {
-        enum : u8 {
-            AKMDefined  = 0,
-            HMACMD5RC4  = 1,
-            HMACSHA1AES = 2,
-            AES128CMAC  = 3,
-        };
-    };
-    struct KeyType {
-        enum : u8 {
-            GroupKey = 0,
-            Pairwise = 1,
-        };
-    };
     struct Info {
-        enum : u16 {
-            InfoType    = 0b0000'0000'0000'0111, // InfoType
-            KeyType     = 0b0000'0000'0000'1000, // KeyType
-            KeyIndex    = 0b0000'0000'0011'0000,
-            Install     = 0b0000'0000'0100'0000, // when KeyType == Pairwise
-            TxRx        = 0b0000'0000'0100'0000, // when KeyType == GroupKey
-            Ack         = 0b0000'0000'1000'0000,
-            Mic         = 0b0000'0001'0000'0000,
-            Secure      = 0b0000'0010'0000'0000,
-            Error       = 0b0000'0100'0000'0000,
-            Request     = 0b0000'1000'0000'0000,
-            EncrKeyData = 0b0001'0000'0000'0000,
-            SMKMessage  = 0b0010'0000'0000'0000,
-        };
+        constexpr static auto Type        = FIELD(0b0000'0000'0000'0111,
+                                                  AKMDefined, 0,
+                                                  HMACMD5RC4, 1,
+                                                  HMACSHA1AES, 2,
+                                                  AES128CMAC, 3, );
+        constexpr static auto KeyType     = FIELD(0b0000'0000'0000'1000,
+                                                  GroupKey, 0,
+                                                  Pairwise, 1, );
+        constexpr static auto KeyIndex    = FIELD(0b0000'0000'0011'0000);
+        constexpr static auto Install     = FIELD(0b0000'0000'0100'0000); // when KeyType == Pairwise
+        constexpr static auto TxRx        = FIELD(0b0000'0000'0100'0000); // when KeyType == GroupKey
+        constexpr static auto Ack         = FIELD(0b0000'0000'1000'0000);
+        constexpr static auto Mic         = FIELD(0b0000'0001'0000'0000);
+        constexpr static auto Secure      = FIELD(0b0000'0010'0000'0000);
+        constexpr static auto Error       = FIELD(0b0000'0100'0000'0000);
+        constexpr static auto Request     = FIELD(0b0000'1000'0000'0000);
+        constexpr static auto EncrKeyData = FIELD(0b0001'0000'0000'0000);
+        constexpr static auto SMKMessage  = FIELD(0b0010'0000'0000'0000);
     };
 
     u8  type; // Type

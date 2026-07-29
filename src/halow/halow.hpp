@@ -1,6 +1,6 @@
 #pragma once
-#include <coop/generator.hpp>
 #include <coop/ext-event-pre.hpp>
+#include <coop/generator.hpp>
 #include <noxx/int.hpp>
 #include <noxx/optional.hpp>
 

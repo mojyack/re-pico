@@ -47,8 +47,8 @@
 #define TBMAN_BASE               0x4006'c000 // TODO
 #define DMA_BASE                 0x5000'0000 // TODO
 #define USBCTRL_BASE             0x5010'0000 // TODO
-#define USBCTRL_DPRAM_BASE       0x5010'0000 // TODO
-#define USBCTRL_REGS_BASE        0x5011'0000 // TODO
+#define USBCTRL_DPRAM_BASE       0x5010'0000 // usbctrl-dpram.hpp
+#define USBCTRL_REGS_BASE        0x5011'0000 // usbctrl.hpp
 #define PIO0_BASE                0x5020'0000 // TODO
 #define PIO1_BASE                0x5030'0000 // TODO
 #define XIP_AUX_BASE             0x5040'0000 // TODO

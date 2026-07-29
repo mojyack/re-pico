@@ -2,6 +2,7 @@
 #include <hal/uart.hpp>
 #include <intrinsics.hpp>
 #include <noxx/bits.hpp>
+#include <noxx/macros/join.hpp>
 
 #include "../hw/gpio.hpp"
 #include "../hw/nvic.hpp"
@@ -38,17 +39,14 @@ auto init(const uint baud_rate) -> void {
     LPUART1_REGS.baud_rate = (u64(256) * time::cpu_hz + baud_rate / 2) / baud_rate;
     rx_head                = 0;
     rx_tail                = 0;
-    LPUART1_REGS.control1  = BF(hw::usart::Control1::EnableUART, 1) |
-                             BF(hw::usart::Control1::EnableTX, 1) |
-                             BF(hw::usart::Control1::EnableRX, 1) |
-                             BF(hw::usart::Control1::RXNotEmptyInt, 1); // fill rx_buf from the ISR
+    LPUART1_REGS.control1  = COMBINE(hw::usart::Control1, ::EnableUART(1), ::EnableTX(1), ::EnableRX(1), ::RXNotEmptyInt(1)); // fill rx_buf from the ISR
     // route the LPUART1 global interrupt to lpuart1_handler
     NVIC_REGS.set_enable[lpuart1_irq / 32] = 1 << (lpuart1_irq % 32);
 }
 
 auto deinit() -> void {
     NVIC_REGS.clear_enable[lpuart1_irq / 32] = 1 << (lpuart1_irq % 32);
-    LPUART1_REGS.control1 &= ~BF(hw::usart::Control1::RXNotEmptyInt, 1);
+    LPUART1_REGS.control1 &= ~hw::usart::Control1::RXNotEmptyInt(1);
 }
 
 auto lpuart1_handler() -> void {
@@ -67,7 +65,7 @@ auto lpuart1_handler() -> void {
     }
     if((LPUART1_REGS.status & hw::usart::Status::TXEmpty) &&
        (LPUART1_REGS.control1 & hw::usart::Control1::TXEmptyInt)) {
-        LPUART1_REGS.control1 &= ~BF(hw::usart::Control1::TXEmptyInt, 1);
+        LPUART1_REGS.control1 &= ~hw::usart::Control1::TXEmptyInt(1);
         write_event.notify();
     }
     if(LPUART1_REGS.status & hw::usart::Status::OverrunError) {
@@ -104,7 +102,7 @@ auto write_available() -> bool {
     __disable_irq();
     const auto empty = LPUART1_REGS.status & hw::usart::Status::TXEmpty;
     if(!empty) {
-        LPUART1_REGS.control1 |= BF(hw::usart::Control1::TXEmptyInt, 1);
+        LPUART1_REGS.control1 |= hw::usart::Control1::TXEmptyInt(1);
     }
     __enable_irq();
     return empty;

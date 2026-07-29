@@ -1,5 +1,6 @@
 #include <hal/rng.hpp>
 #include <noxx/bits.hpp>
+#include <noxx/macros/join.hpp>
 
 #include "../hw/rcc.hpp"
 #include "../hw/rng.hpp"
@@ -9,7 +10,7 @@ namespace {
 
 // discard one word and reseed after a seed error (RM0456 §33.3.7)
 auto recover_seed_error() -> void {
-    RNG_REGS.status = ~u32(hw::rng::Status::SeedErrInt | hw::rng::Status::ClkErrInt);
+    RNG_REGS.status = ~u32(COMBINE(hw::rng::Status, ::SeedErrInt, ::ClkErrInt));
     RNG_REGS.control &= ~hw::rng::Control::RngEn;
     RNG_REGS.control |= hw::rng::Control::RngEn;
 }
@@ -30,7 +31,7 @@ auto fill(const noxx::Span<u8> out) -> bool {
         // spin until a fresh 32-bit sample is ready, handling rare faults
         auto guard = u32(0);
         while(!(RNG_REGS.status & hw::rng::Status::DataReady)) {
-            if(RNG_REGS.status & (hw::rng::Status::SeedErr | hw::rng::Status::ClockErr)) {
+            if(RNG_REGS.status & (COMBINE(hw::rng::Status, ::SeedErr, ::ClockErr))) {
                 recover_seed_error();
             }
             guard += 1;

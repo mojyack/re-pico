@@ -1,48 +1,40 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::spi {
 struct Control1 {
-    enum : u32 {
-        Enable      = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        MasterStart = 0b0000'0000'0000'0000'0000'0010'0000'0000, // with size=0, transfer runs until disabled
-        SuspendReq  = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        InternalSS  = 0b0000'0000'0000'0000'0001'0000'0000'0000, // SS level when SoftSS, keep 1 in master
-    };
+    constexpr static auto Enable      = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto MasterStart = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000); // with size=0, transfer runs until disabled
+    constexpr static auto SuspendReq  = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto InternalSS  = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000); // SS level when SoftSS, keep 1 in master
 };
 
 struct Config1 {
-    enum : u32 {
-        DataSize      = 0b0000'0000'0000'0000'0000'0000'0001'1111, // bits per frame - 1
-        FIFOThreshold = 0b0000'0000'0000'0000'0000'0001'1110'0000, // frames - 1
-        TXDMAEnable   = 0b0000'0000'0000'0000'1000'0000'0000'0000,
-        RXDMAEnable   = 0b0000'0000'0000'0000'0100'0000'0000'0000,
-        BaudRate      = 0b0111'0000'0000'0000'0000'0000'0000'0000, // kernel clock / 2^(n+1)
-    };
+    constexpr static auto DataSize      = FIELD(0b0000'0000'0000'0000'0000'0000'0001'1111); // bits per frame - 1
+    constexpr static auto FIFOThreshold = FIELD(0b0000'0000'0000'0000'0000'0001'1110'0000); // frames - 1
+    constexpr static auto TXDMAEnable   = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000);
+    constexpr static auto RXDMAEnable   = FIELD(0b0000'0000'0000'0000'0100'0000'0000'0000);
+    constexpr static auto BaudRate      = FIELD(0b0111'0000'0000'0000'0000'0000'0000'0000); // kernel clock / 2^(n+1)
 };
 
 struct Config2 {
-    enum : u32 {
-        Master        = 0b0000'0000'0100'0000'0000'0000'0000'0000,
-        LSBFirst      = 0b0000'0000'1000'0000'0000'0000'0000'0000,
-        ClockPhase    = 0b0000'0001'0000'0000'0000'0000'0000'0000,
-        ClockPolarity = 0b0000'0010'0000'0000'0000'0000'0000'0000,
-        SoftSS        = 0b0000'0100'0000'0000'0000'0000'0000'0000,
-        KeepAF        = 0b1000'0000'0000'0000'0000'0000'0000'0000, // keep IO control while disabled
-    };
+    constexpr static auto Master        = FIELD(0b0000'0000'0100'0000'0000'0000'0000'0000);
+    constexpr static auto LSBFirst      = FIELD(0b0000'0000'1000'0000'0000'0000'0000'0000);
+    constexpr static auto ClockPhase    = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
+    constexpr static auto ClockPolarity = FIELD(0b0000'0010'0000'0000'0000'0000'0000'0000);
+    constexpr static auto SoftSS        = FIELD(0b0000'0100'0000'0000'0000'0000'0000'0000);
+    constexpr static auto KeepAF        = FIELD(0b1000'0000'0000'0000'0000'0000'0000'0000); // keep IO control while disabled
 };
 
 struct Status {
-    enum : u32 {
-        RXPacket   = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        TXPacket   = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        Underrun   = 0b0000'0000'0000'0000'0000'0000'0010'0000,
-        Overrun    = 0b0000'0000'0000'0000'0000'0000'0100'0000,
-        ModeFault  = 0b0000'0000'0000'0000'0000'0010'0000'0000, // clears Enable and Master when raised
-        TXComplete = 0b0000'0000'0000'0000'0001'0000'0000'0000,
-    };
+    constexpr static auto RXPacket   = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto TXPacket   = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto Underrun   = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000);
+    constexpr static auto Overrun    = FIELD(0b0000'0000'0000'0000'0000'0000'0100'0000);
+    constexpr static auto ModeFault  = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000); // clears Enable and Master when raised
+    constexpr static auto TXComplete = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
 };
 
 struct Regs {

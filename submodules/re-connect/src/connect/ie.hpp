@@ -1,6 +1,6 @@
 #pragma once
 #include <noxx/int.hpp>
-
+#include <noxx/macros/field.hpp>
 namespace connect::ie {
 struct Id {
     enum : u8 {
@@ -65,12 +65,10 @@ static_assert(sizeof(S1gCaps) == 17);
 struct S1gOp {
     // s1g operation channel width byte bits (DOT11_MASK_S1G_OP_CHAN_WIDTH_*)
     struct ChanWidth {
-        enum : u8 {
-            PrimIs1Mhz = 0b0000'0001, // set: 1MHz primary, clear: 2MHz primary
-            OpWidth    = 0b0001'1110, // operating width minus one
-            PrimLoc    = 0b0010'0000, // upper/lower 1MHz of the primary channel
-            NoMcs10    = 0b1000'0000,
-        };
+        constexpr static auto PrimIs1Mhz = FIELD(0b0000'0001); // set: 1MHz primary, clear: 2MHz primary
+        constexpr static auto OpWidth    = FIELD(0b0001'1110); // operating width minus one
+        constexpr static auto PrimLoc    = FIELD(0b0010'0000); // upper/lower 1MHz of the primary channel
+        constexpr static auto NoMcs10    = FIELD(0b1000'0000);
     };
 
     Header header;

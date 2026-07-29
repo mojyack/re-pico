@@ -1,5 +1,5 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 namespace hw::nvic {
 enum class IRQ : u32 {

@@ -1,9 +1,9 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 namespace hw::flash {
 struct Instructions {
-    enum : u8 {
+    enum : u32 {
         // standard
         WriteEnable              = 0x06,
         VolatileSRWriteEnable    = 0x50,
@@ -45,28 +45,24 @@ struct Instructions {
 };
 
 struct StatusRegister1 {
-    enum : u8 {
-        BUSY = 0b0000'0001,
-        WEL  = 0b0000'0010, // write enable latch
-        BP   = 0b0001'1100, // block protect
-        TB   = 0b0010'0000, // top/bottom protect
-        SEC  = 0b0100'0000, // sector prortect
-        SRP0 = 0b1000'0000, // status register protect0
-    };
+    constexpr static auto BUSY = FIELD(0b0000'0001);
+    constexpr static auto WEL  = FIELD(0b0000'0010); // write enable latch
+    constexpr static auto BP   = FIELD(0b0001'1100); // block protect
+    constexpr static auto TB   = FIELD(0b0010'0000); // top/bottom protect
+    constexpr static auto SEC  = FIELD(0b0100'0000); // sector prortect
+    constexpr static auto SRP0 = FIELD(0b1000'0000); // status register protect0
 };
 
 struct StatusRegister2 {
-    enum : u8 {
-        SRP1 = 0b0000'0001, // status register protect1
-        QE   = 0b0000'0010, // quad enabled
-        LB   = 0b0011'1000, // security register lock
-        CMP  = 0b0100'0000, // complement protect
-        SUS  = 0b1000'0000, // suspend status
-    };
+    constexpr static auto SRP1 = FIELD(0b0000'0001); // status register protect1
+    constexpr static auto QE   = FIELD(0b0000'0010); // quad enabled
+    constexpr static auto LB   = FIELD(0b0011'1000); // security register lock
+    constexpr static auto CMP  = FIELD(0b0100'0000); // complement protect
+    constexpr static auto SUS  = FIELD(0b1000'0000); // suspend status
 };
 
 struct ReadMode {
-    enum : u8 {
+    enum : u32 {
         Continuous = 0xa0,
     };
 };

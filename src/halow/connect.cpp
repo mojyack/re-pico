@@ -32,8 +32,7 @@ constexpr auto mgmt_tid         = u8(7); // MMWLAN_MAX_QOS_TID
 constexpr auto mgmt_attempts    = u8(5);
 constexpr auto auth_tries       = u32(3);
 constexpr auto response_wait_us = u64(1'000'000);
-constexpr auto assoc_capability = u16(dot11::CapInfo::Privacy | dot11::CapInfo::ShortPreamble |
-                                      dot11::CapInfo::Qos | dot11::CapInfo::ShortSlotTime);
+constexpr auto assoc_capability = u16(COMBINE(dot11::CapInfo, ::Privacy, ::ShortPreamble, ::Qos, ::ShortSlotTime));
 constexpr auto eapol_timeout_us = u64(5'000'000); // covers a couple of ap m1 retransmits
 
 // RSN information element advertised in the (secure) association request and
@@ -109,7 +108,7 @@ auto tx_mgmt(const noxx::Span<const u8> frame) -> coop::Async<bool> {
 
     pkt_id += 1;
     const auto info = SkbHeader::TxInfo{
-        .flags  = TxFlag::ImmediateReport | BF(TxFlag::VifId, u32(link.vif)),
+        .flags  = COMBINE(TxFlag, ::ImmediateReport, ::VifId(link.vif)),
         .pkt_id = pkt_id,
         .tid    = mgmt_tid,
         .rates  = {{.rate_code = mgmt_rate(), .count = mgmt_attempts}},
@@ -177,8 +176,8 @@ auto configure_channel(const connect::ie::S1gOp& s1g_op) -> coop::Async<bool> {
     co_ensure(op_chan != nullptr && pri_chan != nullptr, "ap channel not in regdom");
 
     const auto width  = s1g_op.channel_width;
-    const auto op_bw  = FB(connect::ie::S1gOp::ChanWidth::OpWidth, width) + 1;
-    const auto pri_bw = FB(connect::ie::S1gOp::ChanWidth::PrimIs1Mhz, width) ? 1 : 2;
+    const auto op_bw  = connect::ie::S1gOp::ChanWidth::OpWidth.extract(width) + 1;
+    const auto pri_bw = connect::ie::S1gOp::ChanWidth::PrimIs1Mhz.extract(width) ? 1 : 2;
     co_ensure(op_bw == op_chan->bw_mhz, "op width mismatch with regdom");
 
     // index of the primary 1MHz subchannel within the operating channel
@@ -685,13 +684,13 @@ auto send_keepalive() -> coop::Async<bool> {
     // (ref umac_datapath_build_3addr_to_ds_qos_null)
     auto w = net::PacketWriter(*packet);
     co_ensure(w.append_obj(dot11::QosData{
-        .header      = make_mgmt_header(dot11::Fc::QosNull | dot11::Fc::ToDs, link.bssid, link.mac, link.bssid),
+        .header      = make_mgmt_header(COMBINE(dot11::Fc, ::QosNull, ::ToDs), link.bssid, link.mac, link.bssid),
         .qos_control = 0,
     }));
 
     pkt_id += 1;
     const auto info = SkbHeader::TxInfo{
-        .flags  = TxFlag::ImmediateReport | BF(TxFlag::VifId, u32(link.vif)),
+        .flags  = COMBINE(TxFlag, ::ImmediateReport, ::VifId(link.vif)),
         .pkt_id = pkt_id,
         .tid    = mgmt_tid,
         .rates  = {{.rate_code = mgmt_rate(), .count = mgmt_attempts}},
@@ -762,7 +761,7 @@ auto eth_tx(const dot11::MacAddr& dst, const u16 ethertype, const noxx::Span<con
     // qos data to the ds: addr1 = bssid, addr2 = us, addr3 = final destination
     // (ref umac_datapath_construct_80211_data_header_sta). the protected bit is
     // set once the pairwise key is installed; the fw does the ccmp encryption
-    const auto fc = dot11::Fc::QosData | dot11::Fc::ToDs | (link.encrypted ? dot11::Fc::Protected : 0);
+    const auto fc = COMBINE(dot11::Fc, ::QosData, ::ToDs) | (link.encrypted ? dot11::Fc::Protected : 0);
     co_ensure(w.append_obj(dot11::QosData{
         .header      = make_mgmt_header(fc, link.bssid, link.mac, dst),
         .qos_control = 0, // tid 0
@@ -776,9 +775,8 @@ auto eth_tx(const dot11::MacAddr& dst, const u16 ethertype, const noxx::Span<con
     const auto multicast = bool(dst[0] & 1);
     pkt_id += 1;
     const auto info = SkbHeader::TxInfo{
-        .flags  = TxFlag::ImmediateReport |
-                  BF(TxFlag::VifId, u32(link.vif)) |
-                  (link.encrypted ? (TxFlag::HwEncrypt | BF(TxFlag::KeyIdx, u32(0))) : 0),
+        .flags  = COMBINE(TxFlag, ::ImmediateReport, ::VifId(link.vif)) |
+                  (link.encrypted ? (COMBINE(TxFlag, ::HwEncrypt, ::KeyIdx(0))) : 0),
         .pkt_id = pkt_id,
         .tid    = 0,
         .rates  = {{.rate_code = mgmt_rate(), .count = u8(multicast ? 1 : mgmt_attempts)}},

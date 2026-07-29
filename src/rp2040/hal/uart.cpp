@@ -2,6 +2,7 @@
 #include <hal/uart.hpp>
 #include <intrinsics.hpp>
 #include <noxx/bits.hpp>
+#include <noxx/macros/join.hpp>
 
 #include "../hw/clocks.hpp"
 #include "../hw/io-bank0.hpp"
@@ -39,20 +40,20 @@ auto calc_baud_rate_divisor(const u32 clk_peri, const u32 baud) -> Div {
 
 auto init(const uint baud_rate) -> void {
     // GPIO0 = TX, GPIO1 = RX
-    IO_BANK0_REGS.status_control[0].control = BF(hw::iobank0::GPIOControl::FuncSelect, hw::iobank0::GPIOControlFuncSelect::UART);
-    IO_BANK0_REGS.status_control[1].control = BF(hw::iobank0::GPIOControl::FuncSelect, hw::iobank0::GPIOControlFuncSelect::UART);
-    CLOCKS_REGS_SET.clock_peri.control      = BF(hw::clocks::PeriClockControl::Enable, 1);
+    IO_BANK0_REGS.status_control[0].control = hw::iobank0::GPIOControl::FuncSelect(hw::iobank0::GPIOControlFuncSelect::UART);
+    IO_BANK0_REGS.status_control[1].control = hw::iobank0::GPIOControl::FuncSelect(hw::iobank0::GPIOControlFuncSelect::UART);
+    CLOCKS_REGS_SET.clock_peri.control      = hw::clocks::PeriClockControl::Enable(1);
     unreset(hw::resets::ResetNum::UART0);
     const auto div                  = calc_baud_rate_divisor(time::clk_peri_hz, baud_rate);
     UART0_REGS.integer_baud_rate    = div.i;
     UART0_REGS.fractional_baud_rate = div.f;
     UART0_REGS.line_control =
-        BF(hw::uart::LineControl::WordLength, 8 - 5) |
-        BF(hw::uart::LineControl::EnableFIFO, 1);
+        hw::uart::LineControl::WordLength(8 - 5) |
+        hw::uart::LineControl::EnableFIFO(1);
     rx_head                             = 0;
     rx_tail                             = 0;
-    UART0_REGS.interrupt_mask_set_clear = hw::uart::InterruptMask::RX | hw::uart::InterruptMask::ReceiveTimeout; // fill rx_buf from the ISR
-    UART0_REGS_SET.control              = BF(hw::uart::Control::EnableUART, 1);                                  // TX and RX are default enabled
+    UART0_REGS.interrupt_mask_set_clear = COMBINE(hw::uart::InterruptMask, ::RX, ::ReceiveTimeout); // fill rx_buf from the ISR
+    UART0_REGS_SET.control              = hw::uart::Control::EnableUART(1);                         // TX and RX are default enabled
     // route the UART0 interrupt to uart0_handler
     M0PLUS_REGS.nvic_set_enable = 1 << uart0_irq;
 }
@@ -64,7 +65,7 @@ auto deinit() -> void {
 
 auto uart0_handler() -> void {
     const auto status = UART0_REGS.masked_interrupt_status;
-    if(status & (hw::uart::InterruptMask::RX | hw::uart::InterruptMask::ReceiveTimeout)) {
+    if(status & (COMBINE(hw::uart::InterruptMask, ::RX, ::ReceiveTimeout))) {
         while(!(UART0_REGS.flag & hw::uart::Flag::RXFIFOEmpty)) {
             const auto c    = u8(UART0_REGS.data);
             const auto next = (rx_head + 1) % rx_buf_size;

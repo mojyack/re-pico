@@ -1,14 +1,12 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::timer {
 struct DebugPause {
-    enum : u32 {
-        Debug0 = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        Debug1 = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-    };
+    constexpr static auto Debug0 = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto Debug1 = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
 };
 
 struct Regs {

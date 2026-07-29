@@ -1,34 +1,28 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::wd {
 struct Control {
-    enum : u32 {
-        Time        = 0b0000'0000'1111'1111'1111'1111'1111'1111,
-        PauseJTAG   = 0b0000'0001'0000'0000'0000'0000'0000'0000,
-        PauseDebug0 = 0b0000'0010'0000'0000'0000'0000'0000'0000,
-        PauseDebug1 = 0b0000'0100'0000'0000'0000'0000'0000'0000,
-        Enable      = 0b0100'0000'0000'0000'0000'0000'0000'0000,
-        Trigger     = 0b1000'0000'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto Time        = FIELD(0b0000'0000'1111'1111'1111'1111'1111'1111);
+    constexpr static auto PauseJTAG   = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
+    constexpr static auto PauseDebug0 = FIELD(0b0000'0010'0000'0000'0000'0000'0000'0000);
+    constexpr static auto PauseDebug1 = FIELD(0b0000'0100'0000'0000'0000'0000'0000'0000);
+    constexpr static auto Enable      = FIELD(0b0100'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto Trigger     = FIELD(0b1000'0000'0000'0000'0000'0000'0000'0000);
 };
 
 struct Reason {
-    enum : u32 {
-        Timer = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        Force = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-    };
+    constexpr static auto Timer = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto Force = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
 };
 
 struct Tick {
-    enum : u32 {
-        Cycles  = 0b0000'0000'0000'0000'0000'0001'1111'1111,
-        Enable  = 0b0000'0000'0000'0000'0000'0010'0000'0000,
-        Running = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        Count   = 0b0000'0000'0000'1111'1111'1000'0000'0000,
-    };
+    constexpr static auto Cycles  = FIELD(0b0000'0000'0000'0000'0000'0001'1111'1111);
+    constexpr static auto Enable  = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000);
+    constexpr static auto Running = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto Count   = FIELD(0b0000'0000'0000'1111'1111'1000'0000'0000);
 };
 
 struct Regs {

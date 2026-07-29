@@ -1,31 +1,25 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::pll {
 struct ControlAndStatus {
-    enum : u32 {
-        RefDiv = 0b0000'0000'0000'0000'0000'0000'0011'1111,
-        Bypass = 0b0000'0000'0000'0000'0000'0001'0000'0000,
-        Lock   = 0b1000'0000'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto RefDiv = FIELD(0b0000'0000'0000'0000'0000'0000'0011'1111);
+    constexpr static auto Bypass = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto Lock   = FIELD(0b1000'0000'0000'0000'0000'0000'0000'0000);
 };
 
 struct PowerDown {
-    enum : u32 {
-        Core    = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        DSM     = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        Postdiv = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        VCO     = 0b0000'0000'0000'0000'0000'0000'0010'0000,
-    };
+    constexpr static auto Core    = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto DSM     = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto Postdiv = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto VCO     = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000);
 };
 
 struct Primary {
-    enum : u32 {
-        Postdiv2 = 0b0000'0000'0000'0000'0111'0000'0000'0000,
-        Postdiv1 = 0b0000'0000'0000'0111'0000'0000'0000'0000,
-    };
+    constexpr static auto Postdiv2 = FIELD(0b0000'0000'0000'0000'0111'0000'0000'0000);
+    constexpr static auto Postdiv1 = FIELD(0b0000'0000'0000'0111'0000'0000'0000'0000);
 };
 
 struct Regs {

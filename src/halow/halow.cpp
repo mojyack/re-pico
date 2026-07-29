@@ -317,8 +317,7 @@ auto read_multi(u32 address, u8* data, u32 size) -> bool {
         const auto blocks = chunk / block;
         if(blocks > 0) {
             const auto len = blocks * block;
-            ensure(sdio_cmd(Cmd::RWExtended, func | arg_block_mode | arg_addr_inc |
-                                                 (address & 0xffff) << arg_addr_bits | blocks));
+            ensure(sdio_cmd(Cmd::RWExtended, func | arg_block_mode | arg_addr_inc | (address & 0xffff) << arg_addr_bits | blocks));
             ensure(cmd53_read_data(data, blocks, block));
             address += len;
             data += len;
@@ -326,8 +325,7 @@ auto read_multi(u32 address, u8* data, u32 size) -> bool {
             chunk -= len;
         }
         if(chunk > 0) {
-            ensure(sdio_cmd(Cmd::RWExtended, func | arg_addr_inc |
-                                                 (address & 0xffff) << arg_addr_bits | chunk));
+            ensure(sdio_cmd(Cmd::RWExtended, func | arg_addr_inc | (address & 0xffff) << arg_addr_bits | chunk));
             ensure(cmd53_read_data(data, chunk, 0));
             address += chunk;
             data += chunk;
@@ -361,8 +359,7 @@ auto write_multi(u32 address, const u8* data, u32 size) -> bool {
         const auto blocks = chunk / block;
         if(blocks > 0) {
             const auto len = blocks * block;
-            ensure(sdio_cmd(Cmd::RWExtended, arg_write | func | arg_block_mode | arg_addr_inc |
-                                                 (address & 0xffff) << arg_addr_bits | blocks));
+            ensure(sdio_cmd(Cmd::RWExtended, arg_write | func | arg_block_mode | arg_addr_inc | (address & 0xffff) << arg_addr_bits | blocks));
             ensure(cmd53_write_data(data, blocks, block));
             address += len;
             data += len;
@@ -370,8 +367,7 @@ auto write_multi(u32 address, const u8* data, u32 size) -> bool {
             chunk -= len;
         }
         if(chunk > 0) {
-            ensure(sdio_cmd(Cmd::RWExtended, arg_write | func | arg_addr_inc |
-                                                 (address & 0xffff) << arg_addr_bits | chunk));
+            ensure(sdio_cmd(Cmd::RWExtended, arg_write | func | arg_addr_inc | (address & 0xffff) << arg_addr_bits | chunk));
             ensure(cmd53_write_data(data, chunk, 0));
             address += chunk;
             data += chunk;

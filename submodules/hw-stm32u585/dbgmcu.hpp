@@ -1,14 +1,12 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::dbgmcu {
 struct IDCode {
-    enum : u32 {
-        DeviceID = 0b0000'0000'0000'0000'0000'1111'1111'1111, // 0x482 = STM32U575/585
-        Revision = 0b1111'1111'1111'1111'0000'0000'0000'0000,
-    };
+    constexpr static auto DeviceID = FIELD(0b0000'0000'0000'0000'0000'1111'1111'1111); // 0x482 = STM32U575/585
+    constexpr static auto Revision = FIELD(0b1111'1111'1111'1111'0000'0000'0000'0000);
 };
 
 struct Regs {

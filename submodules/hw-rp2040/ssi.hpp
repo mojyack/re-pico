@@ -1,40 +1,28 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::ssi {
-struct Control0TransferMode {
-    enum : u32 {
-        TXAndRX    = 0,
-        TXOnly     = 1,
-        RXOnly     = 2,
-        EEPROMRead = 3,
-    };
-};
-
-struct Control0SPIFrameFormat {
-    enum : u32 {
-        Std  = 0,
-        Dual = 1,
-        Quad = 2,
-    };
-};
-
 struct Control0 {
-    enum : u32 {
-        DataFrameSize           = 0b0000'0000'0000'0000'0000'0000'0000'1111,
-        FrameFormat             = 0b0000'0000'0000'0000'0000'0000'0011'0000,
-        SerialClockPhase        = 0b0000'0000'0000'0000'0000'0000'0100'0000,
-        SerialClockPolarity     = 0b0000'0000'0000'0000'0000'0000'1000'0000,
-        TransferMode            = 0b0000'0000'0000'0000'0000'0011'0000'0000,
-        SlaveOutputEnable       = 0b0000'0000'0000'0000'0000'0100'0000'0000,
-        ShiftRegisterLoop       = 0b0000'0000'0000'0000'0000'1000'0000'0000,
-        ControlFrameSize        = 0b0000'0000'0000'0000'1111'0000'0000'0000,
-        DataFrameSize32         = 0b0000'0000'0001'1111'0000'0000'0000'0000,
-        SPIFrameFormat          = 0b0000'0000'0110'0000'0000'0000'0000'0000,
-        SlaveSelectToggleEnable = 0b0000'0001'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto DataFrameSize           = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1111);
+    constexpr static auto FrameFormat             = FIELD(0b0000'0000'0000'0000'0000'0000'0011'0000);
+    constexpr static auto SerialClockPhase        = FIELD(0b0000'0000'0000'0000'0000'0000'0100'0000);
+    constexpr static auto SerialClockPolarity     = FIELD(0b0000'0000'0000'0000'0000'0000'1000'0000);
+    constexpr static auto TransferMode            = FIELD(0b0000'0000'0000'0000'0000'0011'0000'0000,
+                                                          TXAndRX, 0,
+                                                          TXOnly, 1,
+                                                          RXOnly, 2,
+                                                          EEPROMRead, 3, );
+    constexpr static auto SlaveOutputEnable       = FIELD(0b0000'0000'0000'0000'0000'0100'0000'0000);
+    constexpr static auto ShiftRegisterLoop       = FIELD(0b0000'0000'0000'0000'0000'1000'0000'0000);
+    constexpr static auto ControlFrameSize        = FIELD(0b0000'0000'0000'0000'1111'0000'0000'0000);
+    constexpr static auto DataFrameSize32         = FIELD(0b0000'0000'0001'1111'0000'0000'0000'0000);
+    constexpr static auto SPIFrameFormat          = FIELD(0b0000'0000'0110'0000'0000'0000'0000'0000,
+                                                          Std, 0,
+                                                          Dual, 1,
+                                                          Quad, 2, );
+    constexpr static auto SlaveSelectToggleEnable = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
 };
 
 struct MicrowireControl {
@@ -46,64 +34,46 @@ struct MicrowireControl {
 };
 
 struct Status {
-    enum : u32 {
-        SSIBusy            = 0b0000'0000'0000'0000'0000'0000'0000'0001, // ssi busy flag
-        TXFIFONotFull      = 0b0000'0000'0000'0000'0000'0000'0000'0010, // transmit fifo not full
-        TXFIFOEmpty        = 0b0000'0000'0000'0000'0000'0000'0000'0100, // transmit fifo empty
-        RXFIFONotFull      = 0b0000'0000'0000'0000'0000'0000'0000'1000, // receive fifo not full
-        RXFIFOFull         = 0b0000'0000'0000'0000'0000'0000'0001'0000, // receive fifo full
-        TXErorr            = 0b0000'0000'0000'0000'0000'0000'0010'0000, // transmission error
-        DataCollisionError = 0b0000'0000'0000'0000'0000'0000'0100'0000, // data collision error
-    };
+    constexpr static auto SSIBusy            = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001); // ssi busy flag
+    constexpr static auto TXFIFONotFull      = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010); // transmit fifo not full
+    constexpr static auto TXFIFOEmpty        = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100); // transmit fifo empty
+    constexpr static auto RXFIFONotFull      = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000); // receive fifo not full
+    constexpr static auto RXFIFOFull         = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000); // receive fifo full
+    constexpr static auto TXErorr            = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000); // transmission error
+    constexpr static auto DataCollisionError = FIELD(0b0000'0000'0000'0000'0000'0000'0100'0000); // data collision error
 };
 
 // for interrupt_mask, interrupt_status, raw_intrerrupt_status
 struct Interrupts {
-    enum : u32 {
-        TXFIFOEmpty           = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        TXFIFOOverflow        = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        RXFIFOUnderflow       = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        RXFIFOOverflow        = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-        RXFIFOFull            = 0b0000'0000'0000'0000'0000'0000'0001'0000,
-        MultiMasterContention = 0b0000'0000'0000'0000'0000'0000'0010'0000,
-    };
+    constexpr static auto TXFIFOEmpty           = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto TXFIFOOverflow        = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto RXFIFOUnderflow       = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto RXFIFOOverflow        = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
+    constexpr static auto RXFIFOFull            = FIELD(0b0000'0000'0000'0000'0000'0000'0001'0000);
+    constexpr static auto MultiMasterContention = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000);
 };
 
 struct DMAControl {
-    enum : u32 {
-        TXDMAEnable = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        RXDMAEnable = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-    };
-};
-
-struct SPIControl0TransType {
-    enum : u32 {
-        _1C1A = 0,
-        _1C2A = 1,
-        _2C2A = 2,
-    };
-};
-
-struct SPIControl0InstructionLength {
-    enum : u32 {
-        _None = 0,
-        _4B   = 1,
-        _8B   = 2,
-        _16B  = 3,
-    };
+    constexpr static auto TXDMAEnable = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto RXDMAEnable = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
 };
 
 struct SPIControl0 {
-    enum : u32 {
-        TransType               = 0b0000'0000'0000'0000'0000'0000'0000'0011,
-        AddressLength           = 0b0000'0000'0000'0000'0000'0000'0011'1100,
-        InstructionLength       = 0b0000'0000'0000'0000'0000'0011'0000'0000,
-        WaitCycles              = 0b0000'0000'0000'0000'1111'1000'0000'0000,
-        SPIDDREnable            = 0b0000'0000'0000'0001'0000'0000'0000'0000,
-        InstructionDDREnable    = 0b0000'0000'0000'0010'0000'0000'0000'0000,
-        SPIReadDataStrobeEnable = 0b0000'0000'0000'0100'0000'0000'0000'0000,
-        XIPCommand              = 0b1111'1111'0000'0000'0000'0000'0000'0000,
-    };
+    constexpr static auto TransType               = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0011,
+                                                          _1C1A, 0,
+                                                          _1C2A, 1,
+                                                          _2C2A, 2, );
+    constexpr static auto AddressLength           = FIELD(0b0000'0000'0000'0000'0000'0000'0011'1100);
+    constexpr static auto InstructionLength       = FIELD(0b0000'0000'0000'0000'0000'0011'0000'0000,
+                                                          _None, 0,
+                                                          _4B, 1,
+                                                          _8B, 2,
+                                                          _16B, 3, );
+    constexpr static auto WaitCycles              = FIELD(0b0000'0000'0000'0000'1111'1000'0000'0000);
+    constexpr static auto SPIDDREnable            = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
+    constexpr static auto InstructionDDREnable    = FIELD(0b0000'0000'0000'0010'0000'0000'0000'0000);
+    constexpr static auto SPIReadDataStrobeEnable = FIELD(0b0000'0000'0000'0100'0000'0000'0000'0000);
+    constexpr static auto XIPCommand              = FIELD(0b1111'1111'0000'0000'0000'0000'0000'0000);
 };
 
 struct Regs {

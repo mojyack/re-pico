@@ -1,40 +1,34 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::sio {
 struct FIFOStatus {
-    enum : u32 {
-        Valid         = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        Ready         = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-        WriteOverflow = 0b0000'0000'0000'0000'0000'0000'0000'0100,
-        ReadUnderflow = 0b0000'0000'0000'0000'0000'0000'0000'1000,
-    };
+    constexpr static auto Valid         = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto Ready         = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
+    constexpr static auto WriteOverflow = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100);
+    constexpr static auto ReadUnderflow = FIELD(0b0000'0000'0000'0000'0000'0000'0000'1000);
 };
 
 struct DivControlAndStatus {
-    enum : u32 {
-        Ready = 0b0000'0000'0000'0000'0000'0000'0000'0001,
-        Dirty = 0b0000'0000'0000'0000'0000'0000'0000'0010,
-    };
+    constexpr static auto Ready = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001);
+    constexpr static auto Dirty = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010);
 };
 
 struct InterpControl {
-    enum : u32 {
-        Shift       = 0b0000'0000'0000'0000'0000'0000'0001'1111,
-        MaskLSB     = 0b0000'0000'0000'0000'0000'0011'1110'0000,
-        MaskMSB     = 0b0000'0000'0000'0000'0111'1100'0000'0000,
-        Signed      = 0b0000'0000'0000'0000'1000'0000'0000'0000,
-        CrossInput  = 0b0000'0000'0000'0001'0000'0000'0000'0000,
-        CrossResult = 0b0000'0000'0000'0010'0000'0000'0000'0000,
-        AddRaw      = 0b0000'0000'0000'0100'0000'0000'0000'0000,
-        ForceMSB    = 0b0000'0000'0001'1000'0000'0000'0000'0000,
-        Blend       = 0b0000'0000'0010'0000'0000'0000'0000'0000, // lane0 only
-        Overflow0   = 0b0000'0000'1000'0000'0000'0000'0000'0000, // lane0 only
-        Overflow1   = 0b0000'0001'0000'0000'0000'0000'0000'0000, // lane0 only
-        Overflow    = 0b0000'0010'0000'0000'0000'0000'0000'0000, // lane0 only
-    };
+    constexpr static auto Shift       = FIELD(0b0000'0000'0000'0000'0000'0000'0001'1111);
+    constexpr static auto MaskLSB     = FIELD(0b0000'0000'0000'0000'0000'0011'1110'0000);
+    constexpr static auto MaskMSB     = FIELD(0b0000'0000'0000'0000'0111'1100'0000'0000);
+    constexpr static auto Signed      = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000);
+    constexpr static auto CrossInput  = FIELD(0b0000'0000'0000'0001'0000'0000'0000'0000);
+    constexpr static auto CrossResult = FIELD(0b0000'0000'0000'0010'0000'0000'0000'0000);
+    constexpr static auto AddRaw      = FIELD(0b0000'0000'0000'0100'0000'0000'0000'0000);
+    constexpr static auto ForceMSB    = FIELD(0b0000'0000'0001'1000'0000'0000'0000'0000);
+    constexpr static auto Blend       = FIELD(0b0000'0000'0010'0000'0000'0000'0000'0000); // lane0 only
+    constexpr static auto Overflow0   = FIELD(0b0000'0000'1000'0000'0000'0000'0000'0000); // lane0 only
+    constexpr static auto Overflow1   = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000); // lane0 only
+    constexpr static auto Overflow    = FIELD(0b0000'0010'0000'0000'0000'0000'0000'0000); // lane0 only
 };
 
 struct Interpolator {

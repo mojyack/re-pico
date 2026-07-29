@@ -1,5 +1,5 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
@@ -12,21 +12,17 @@ struct Regs {
 };
 
 struct Control {
-    enum : u32 {
-        RngEn    = 0b0000'0000'0000'0000'0000'0000'0000'0100, // bit 2
-        ClkErrEn = 0b0000'0000'0000'0000'0000'0000'0010'0000, // bit 5, clock error detection (0 = enabled)
-        ConfigLock = 0b0000'0000'0000'0000'1000'0000'0000'0000, // bit 15
-    };
+    constexpr static auto RngEn      = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100); // bit 2
+    constexpr static auto ClkErrEn   = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000); // bit 5, clock error detection (0 = enabled)
+    constexpr static auto ConfigLock = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000); // bit 15
 };
 
 struct Status {
-    enum : u32 {
-        DataReady = 0b0000'0000'0000'0000'0000'0000'0000'0001, // bit 0
-        ClockErr  = 0b0000'0000'0000'0000'0000'0000'0000'0010, // bit 1
-        SeedErr   = 0b0000'0000'0000'0000'0000'0000'0000'0100, // bit 2
-        ClkErrInt = 0b0000'0000'0000'0000'0000'0000'0010'0000, // bit 5
-        SeedErrInt = 0b0000'0000'0000'0000'0000'0000'0100'0000, // bit 6
-    };
+    constexpr static auto DataReady  = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0001); // bit 0
+    constexpr static auto ClockErr   = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0010); // bit 1
+    constexpr static auto SeedErr    = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0100); // bit 2
+    constexpr static auto ClkErrInt  = FIELD(0b0000'0000'0000'0000'0000'0000'0010'0000); // bit 5
+    constexpr static auto SeedErrInt = FIELD(0b0000'0000'0000'0000'0000'0000'0100'0000); // bit 6
 };
 } // namespace hw::rng
 

@@ -1,25 +1,18 @@
 #pragma once
-#include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::pwr {
 struct VoltageScaling {
-    enum : u32 {
-        BoostReady  = 0b0000'0000'0000'0000'0100'0000'0000'0000,
-        VOSReady    = 0b0000'0000'0000'0000'1000'0000'0000'0000,
-        VOS         = 0b0000'0000'0000'0011'0000'0000'0000'0000, // VoltageScalingVOS
-        BoostEnable = 0b0000'0000'0000'0100'0000'0000'0000'0000, // EPOD booster, required for >55MHz
-    };
-};
-
-struct VoltageScalingVOS {
-    enum : u32 {
-        Range4 = 0,
-        Range3 = 1,
-        Range2 = 2,
-        Range1 = 3,
-    };
+    constexpr static auto BoostReady  = FIELD(0b0000'0000'0000'0000'0100'0000'0000'0000);
+    constexpr static auto VOSReady    = FIELD(0b0000'0000'0000'0000'1000'0000'0000'0000);
+    constexpr static auto VOS         = FIELD(0b0000'0000'0000'0011'0000'0000'0000'0000,
+                                              Range4, 0,
+                                              Range3, 1,
+                                              Range2, 2,
+                                              Range1, 3, );                               // VoltageScalingVOS
+    constexpr static auto BoostEnable = FIELD(0b0000'0000'0000'0100'0000'0000'0000'0000); // EPOD booster, required for >55MHz
 };
 
 struct Regs {

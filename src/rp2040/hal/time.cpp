@@ -1,7 +1,6 @@
 #include <hal/time.hpp>
 
 #include "../hw/timer.hpp"
-#include "time.hpp"
 
 namespace time {
 auto now() -> u64 {

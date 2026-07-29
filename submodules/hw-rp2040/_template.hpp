@@ -1,13 +1,12 @@
 #pragma once
 #include <noxx/int.hpp>
+#include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
 
 namespace hw::ns {
 struct Reg {
-    enum : u32 {
-        MASK = 0b0000'0000'0000'0000'0000'0000'0000'0000,
-    };
+    static constexpr u32 MASK = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0000);
 };
 
 struct Regs {

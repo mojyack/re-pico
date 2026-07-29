@@ -1,4 +1,4 @@
-#include <noxx/bits.hpp>
+#include <noxx/macros/join.hpp>
 
 #include "hal/time.hpp"
 #include "hw/flash.hpp"
@@ -27,8 +27,8 @@ auto led(const u32 pin, const bool on) -> void {
 
 auto init_system() -> void {
     // revert to reset clock so that PLL1 can be reconfigrued. no-op on cold boot.
-    RCC_REGS.config1 = BF(hw::rcc::Config1::SysClockSource, hw::rcc::Config1SysClockSource::MSIS);
-    while(FB(hw::rcc::Config1::SysClockStatus, RCC_REGS.config1) != hw::rcc::Config1SysClockSource::MSIS) {
+    RCC_REGS.config1 = hw::rcc::Config1::SysClockSource.MSIS;
+    while(hw::rcc::Config1::SysClockStatus.extract(RCC_REGS.config1) != hw::rcc::Config1::SysClockSource.MSIS) {
     }
     RCC_REGS.control &= ~hw::rcc::Control::PLL1On;
     // PLL registers are write-protected until the PLL actually stops
@@ -36,32 +36,29 @@ auto init_system() -> void {
     }
     // raise core voltage to range 1 (required for 160MHz)
     RCC_REGS.ahb3_enable |= hw::rcc::AHB3Enable::PWR;
-    PWR_REGS.voltage_scaling = BF(hw::pwr::VoltageScaling::VOS, hw::pwr::VoltageScalingVOS::Range1);
+    PWR_REGS.voltage_scaling = hw::pwr::VoltageScaling::VOS.Range1;
     wait_for_bit(PWR_REGS.voltage_scaling, hw::pwr::VoltageScaling::VOSReady);
     // 4 wait states for 160MHz at voltage range 1
-    FLASH_REGS.access_control = BF(hw::flash::AccessControl::Latency, 4);
-    while(FB(hw::flash::AccessControl::Latency, FLASH_REGS.access_control) != 4) {
+    FLASH_REGS.access_control = hw::flash::AccessControl::Latency(4);
+    while(hw::flash::AccessControl::Latency.extract(FLASH_REGS.access_control) != 4) {
     }
     // configure system pll input (MSIS is 4MHz at reset), which also clocks the EPOD booster
-    RCC_REGS.pll1_config =
-        BF(hw::rcc::PLL1Config::Source, hw::rcc::PLL1ConfigSource::MSIS) |
-        BF(hw::rcc::PLL1Config::InputRange, hw::rcc::PLL1ConfigInputRange::_4to8MHz) |
-        BF(hw::rcc::PLL1Config::M, 1 - 1) |
-        BF(hw::rcc::PLL1Config::MBoost, 0 /*EPOD input = 4MHz*/);
+    RCC_REGS.pll1_config = COMBINE(hw::rcc::PLL1Config, ::Source.MSIS, ::InputRange._4to8MHz, ::M(1 - 1), ::MBoost(0 /*EPOD input = 4MHz*/));
     // enable the EPOD booster (required for >55MHz)
-    PWR_REGS.voltage_scaling |= BF(hw::pwr::VoltageScaling::BoostEnable, 1);
+    PWR_REGS.voltage_scaling |= hw::pwr::VoltageScaling::BoostEnable(1);
     wait_for_bit(PWR_REGS.voltage_scaling, hw::pwr::VoltageScaling::BoostReady);
-    RCC_REGS.pll1_dividers =
-        BF(hw::rcc::PLL1Dividers::N, 80 - 1) | // VCO = 4MHz * 80 = 320MHz
-        BF(hw::rcc::PLL1Dividers::P, 2 - 1) |
-        BF(hw::rcc::PLL1Dividers::Q, 2 - 1) |
-        BF(hw::rcc::PLL1Dividers::R, 2 - 1); // sysclk = 320MHz / 2 = 160MHz
-    RCC_REGS.pll1_config |= BF(hw::rcc::PLL1Config::REnable, 1);
+    RCC_REGS.pll1_dividers = COMBINE(hw::rcc::PLL1Dividers,
+                                     ::N(80 - 1), // VCO = 4MHz * 80 = 320MHz
+                                     ::P(2 - 1),
+                                     ::Q(2 - 1),
+                                     ::R(2 - 1), // sysclk = 320MHz / 2 = 160MHz
+    );
+    RCC_REGS.pll1_config |= hw::rcc::PLL1Config::REnable(1);
     RCC_REGS.control |= hw::rcc::Control::PLL1On;
     wait_for_bit(RCC_REGS.control, hw::rcc::Control::PLL1Ready);
     // switch sysclk to pll (AHB/APB dividers stay at /1)
-    RCC_REGS.config1 = BF(hw::rcc::Config1::SysClockSource, hw::rcc::Config1SysClockSource::PLL1R);
-    while(FB(hw::rcc::Config1::SysClockStatus, RCC_REGS.config1) != hw::rcc::Config1SysClockSource::PLL1R) {
+    RCC_REGS.config1 = hw::rcc::Config1::SysClockSource.PLL1R;
+    while(hw::rcc::Config1::SysClockStatus.extract(RCC_REGS.config1) != hw::rcc::Config1::SysClockSource.PLL1R) {
     }
 }
 

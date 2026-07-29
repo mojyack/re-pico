@@ -56,9 +56,3 @@ static_assert(align_floor(129, lsb(2)) == 128);
 static_assert(align_floor(129, lsb(128)) == 128);
 static_assert(align_floor(129, lsb(256)) == 0);
 } // namespace noxx
-
-// num to bitfield
-#define BF(field, value) ((value) << noxx::lsb(field))
-
-// bitfield to num
-#define FB(field, value) ((value & field) >> noxx::lsb(field))

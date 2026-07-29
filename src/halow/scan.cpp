@@ -7,6 +7,8 @@
 #include <noxx/array.hpp>
 #include <noxx/buf-reader.hpp>
 #include <noxx/buf-writer.hpp>
+#include <noxx/macros/field.hpp>
+#include <noxx/macros/join.hpp>
 
 #include "command.hpp"
 #include "dot11.hpp"
@@ -21,38 +23,24 @@ namespace halow {
 namespace {
 // chan list tlv entry bit layout (ref hw_scan.c enum hw_scan_channel)
 struct HwScanCh {
-    enum : u32 {
-        FreqKhzMask    = 0xfffff,
-        OpBwShift      = 20, // enum hw_scan_operating_bw
-        PrimWidthShift = 22, // enum hw_scan_primary_bw
-        PrimIdxShift   = 23,
-        PwrIdxShift    = 26,
-    };
-};
-
-// operating bandwidth values for HwScanCh::OpBwShift
-struct HwScanOpBw {
-    enum : u32 {
-        Bw1Mhz = 0,
-        Bw2Mhz = 1,
-        Bw4Mhz = 2,
-        Bw8Mhz = 3,
-    };
-};
-
-// primary channel width values for HwScanCh::PrimWidthShift
-struct HwScanPrimBw {
-    enum : u32 {
-        Bw1Mhz = 0,
-        Bw2Mhz = 1,
-    };
+    constexpr static auto FreqKhz   = FIELD(0b0000'0000'0000'1111'1111'1111'1111'1111);
+    constexpr static auto OpBw      = FIELD(0b0000'0000'0011'0000'0000'0000'0000'0000,
+                                            Bw1Mhz, 0,
+                                            Bw2Mhz, 1,
+                                            Bw4Mhz, 2,
+                                            Bw8Mhz, 3, );
+    constexpr static auto PrimWidth = FIELD(0b0000'0000'0100'0000'0000'0000'0000'0000,
+                                            Bw1Mhz, 0,
+                                            Bw2Mhz, 1, );
+    constexpr static auto PrimIdx   = FIELD(0b0000'0011'1000'0000'0000'0000'0000'0000);
+    constexpr static auto PwrIdx    = FIELD(0b1111'1100'0000'0000'0000'0000'0000'0000);
 };
 
 constexpr auto qdbm_per_dbm    = i32(4);
 constexpr auto dwell_time_ms   = u32(105);
 constexpr auto scan_timeout_us = u64(30'000'000);
 constexpr auto scan_wake_us    = u64(100'000); // rx wait slice, bounds the scan-done event check latency
-constexpr auto hw_scan_req_max = usize(320); // fits the largest regdom chan list
+constexpr auto hw_scan_req_max = usize(320);   // fits the largest regdom chan list
 
 constexpr auto broadcast_mac = dot11::MacAddr{0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
@@ -81,14 +69,10 @@ struct PowerList {
     }
 };
 
-// packed channel word for the chan list tlv (ref hw_scan_pack_channel)
 auto pack_channel(const S1gChannel& channel, const u32 pwr_idx) -> u32 {
-    const auto op_bw      = channel.bw_mhz == 2 ? HwScanOpBw::Bw2Mhz : HwScanOpBw::Bw1Mhz; // scannable channels only
-    const auto prim_width = channel.bw_mhz > 1 ? HwScanPrimBw::Bw2Mhz : HwScanPrimBw::Bw1Mhz;
-    return (channel.freq_khz & HwScanCh::FreqKhzMask) |
-           op_bw << HwScanCh::OpBwShift |
-           prim_width << HwScanCh::PrimWidthShift |
-           pwr_idx << HwScanCh::PwrIdxShift; // primary channel index 0
+    const auto op_bw      = channel.bw_mhz == 2 ? HwScanCh::OpBw.Bw2Mhz : HwScanCh::OpBw.Bw1Mhz; // scannable channels only
+    const auto prim_width = channel.bw_mhz > 1 ? HwScanCh::PrimWidth.Bw2Mhz : HwScanCh::PrimWidth.Bw1Mhz;
+    return COMBINE(HwScanCh, ::FreqKhz(channel.freq_khz), ::OpBw(op_bw), ::PrimWidth(prim_width), ::PwrIdx(pwr_idx) /* primary channel index 0 */);
 }
 
 // probe request frame: pv0 mgmt header + ssid ie + s1g capabilities ie

@@ -6,6 +6,7 @@
 #include <hal/usb.hpp>
 #include <noxx/bits.hpp>
 #include <noxx/format.hpp>
+#include <noxx/macros/join.hpp>
 #include <noxx/malloc.hpp>
 #include <noxx/string.hpp>
 #include <split.hpp>
@@ -74,9 +75,7 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
     if(elms[0] == "help") {
         co_await con.print(help);
     } else if(elms[0] == "reboot") {
-        M0PLUS_REGS.app_int_and_reset_control =
-            BF(hw::m0plus::AppIntAndResetControl::VECTKey, 0x05fa) |
-            BF(hw::m0plus::AppIntAndResetControl::SysResetReq, 1);
+        M0PLUS_REGS.app_int_and_reset_control = COMBINE(hw::m0plus::AppIntAndResetControl, ::VECTKey(0x05fa), ::SysResetReq(1));
     } else if(elms[0] == "bootsel") {
         ((hw::rom::reset_to_usb_boot*)hw::rom::lookup_func(hw::rom::code::reset_to_usb_boot))(0, 0);
     } else if(elms[0] == "version") {

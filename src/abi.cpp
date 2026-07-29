@@ -65,10 +65,10 @@ auto __udivmoddi4(u64 numerator, u64 denominator, u64* remainder) -> u64 {
     asm volatile(
         "push {r6, lr}\n"
         "sub  sp, sp, #16\n"
-        "add  r6, sp, #8\n"    // r6 = &remainder
-        "str  r6, [sp]\n"      // pass it as the 3rd arg (r0:r1, r2:r3 hold the operands)
-        "bl   __udivmoddi4\n"  // quotient -> r0:r1
-        "ldr  r2, [sp, #8]\n"  // remainder -> r2:r3
+        "add  r6, sp, #8\n"   // r6 = &remainder
+        "str  r6, [sp]\n"     // pass it as the 3rd arg (r0:r1, r2:r3 hold the operands)
+        "bl   __udivmoddi4\n" // quotient -> r0:r1
+        "ldr  r2, [sp, #8]\n" // remainder -> r2:r3
         "ldr  r3, [sp, #12]\n"
         "add  sp, sp, #16\n"
         "pop  {r6, pc}\n");
