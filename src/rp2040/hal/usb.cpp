@@ -35,6 +35,13 @@ auto ep0_state  = EP0State::Ready;
 auto configured = false;
 auto dev_addr   = u32(0);
 
+auto event = Event::None;
+
+auto push_event(const Event e) -> void {
+    event = e;
+    control_event.notify();
+}
+
 // DPRAM::epx_data offset per ep:dir
 constexpr auto ep_offset(u32 ep, bool in) -> u32 {
     return ((ep - 1) * 2 + (in ? 0 : 1)) * 64;
@@ -251,9 +258,12 @@ auto usb_control_irq_handler() -> void {
     const auto status = USBCTRL_REGS.ints;
     if(status & hw::usbctrl::Interrupts::BusReset) {
         USBCTRL_REGS_CLEAR.sie_status = hw::usbctrl::SieStatus::BusReset;
-        dev_addr                      = 0;
-        configured                    = false;
-        USBCTRL_REGS.dev_addr_ctrl    = 0;
+        if(configured) {
+            push_event(Event::Deconfigured);
+        }
+        dev_addr                   = 0;
+        configured                 = false;
+        USBCTRL_REGS.dev_addr_ctrl = 0;
     }
     if(status & hw::usbctrl::Interrupts::SetupReq) {
         USBCTRL_REGS_CLEAR.sie_status = hw::usbctrl::SieStatus::SetupRec;
@@ -297,6 +307,7 @@ auto usb_control_irq_handler() -> void {
             ep0_state = EP0State::ExpectRxStatusComp;
         } else if(setup->bmRequestType == SetupPacket::RequestType::HostToDevice && setup->bRequest == (u8)SetupPacket::Request::SetConfiguration) {
             configured = true;
+            push_event(Event::Configured);
             ep0_tx({});
             ep0_state = EP0State::ExpectRxStatusComp;
 
@@ -388,9 +399,6 @@ auto read(noxx::Span<u8> buf) -> usize {
 }
 
 auto write(noxx::Span<const u8> buf) -> usize {
-    if(!configured) {
-        return 0;
-    }
     auto n = usize(0);
     while(n < buf.size()) {
         __disable_irq();
@@ -419,7 +427,9 @@ auto read_available() -> bool {
 }
 
 auto write_available() -> bool {
-    if(!configured) return false;
+    if(!configured) {
+        return false;
+    }
     __disable_irq();
     const auto ready = ((tx_head + 1) % tx_buf_size) != tx_tail;
     __enable_irq();
@@ -428,5 +438,13 @@ auto write_available() -> bool {
 
 auto is_configured() -> bool {
     return configured;
+}
+
+auto event_available() -> bool {
+    return event != Event::None;
+}
+
+auto pop_event() -> Event {
+    return noxx::exchange(event, Event::None);
 }
 } // namespace usb

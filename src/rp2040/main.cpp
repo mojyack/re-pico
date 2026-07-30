@@ -131,6 +131,20 @@ loop:
     co_return true;
 }
 
+auto usb_monitor_task_main() -> coop::Async<bool> {
+    constexpr auto error_value = false;
+    while(true) {
+        co_await coop::wait_for_event(usb::control_event);
+        const auto e = usb::pop_event();
+        if(e == usb::Event::Configured) {
+            switch_console(true);
+        } else if(e == usb::Event::Deconfigured) {
+            switch_console(false);
+        }
+    }
+    co_return true;
+}
+
 // clang may optimize loops below to __aeabi_memclr/__aeabi_memcpy,
 // however hw::rom::memcpy is not available yet.
 __attribute__((optnone)) auto init_memory() -> void {
@@ -160,6 +174,7 @@ auto entry() -> void {
 loop:
     auto runner = coop::Runner();
     runner.push_task(console_task_main());
+    runner.push_task(usb_monitor_task_main());
     runner.run();
     goto loop;
 }
