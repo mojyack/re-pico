@@ -159,10 +159,10 @@ extern "C" {
 [[noreturn]] auto default_int_handler() -> void {
     enable_led();
     while(true) {
-        for(auto i = 0; i < 50000; i += 1) {
+        for(auto i = 0; i < 300000; i += 1) {
             led(true);
         }
-        for(auto i = 0; i < 50000; i += 1) {
+        for(auto i = 0; i < 300000; i += 1) {
             led(false);
         }
     }
