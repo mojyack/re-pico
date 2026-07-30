@@ -6,7 +6,8 @@ namespace usb {
 // non-blocking read/write; returns 0 when not ready
 auto read(noxx::Span<u8> buf) -> usize;
 auto write(noxx::Span<const u8> buf) -> usize;
-auto is_configured() -> bool;
+
+auto current_config() -> u8; // 0: unconfigured
 
 // control events
 enum class Event : u8 {

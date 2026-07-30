@@ -32,7 +32,7 @@ enum class EP0State {
 };
 
 auto ep0_state  = EP0State::Ready;
-auto configured = false;
+auto configured = u8(0);
 auto dev_addr   = u32(0);
 
 auto event = Event::None;
@@ -258,11 +258,11 @@ auto usb_control_irq_handler() -> void {
     const auto status = USBCTRL_REGS.ints;
     if(status & hw::usbctrl::Interrupts::BusReset) {
         USBCTRL_REGS_CLEAR.sie_status = hw::usbctrl::SieStatus::BusReset;
-        if(configured) {
+        if(configured != 0) {
             push_event(Event::Deconfigured);
         }
         dev_addr                   = 0;
-        configured                 = false;
+        configured                 = 0;
         USBCTRL_REGS.dev_addr_ctrl = 0;
     }
     if(status & hw::usbctrl::Interrupts::SetupReq) {
@@ -306,23 +306,39 @@ auto usb_control_irq_handler() -> void {
             ep0_tx({});
             ep0_state = EP0State::ExpectRxStatusComp;
         } else if(setup->bmRequestType == SetupPacket::RequestType::HostToDevice && setup->bRequest == (u8)SetupPacket::Request::SetConfiguration) {
-            configured = true;
-            push_event(Event::Configured);
+            const auto new_config = setup->wValue & 0xFF;
+            if(configured != 0) {
+                // finish previous config
+                configured = 0;
+                push_event(Event::Deconfigured);
+            }
+            if(new_config != 0) {
+                if(new_config != 1) {
+                    // we have only one config
+                    ep0_stall();
+                    return;
+                }
+
+                // setup endpoints
+                ep2_in_data1  = false;
+                ep2_out_data1 = false;
+
+                constexpr auto epx_data_base = __builtin_offsetof(hw::usbctrl::DPRAM, epx_data);
+
+                USBCTRL_REGS.int_ep_ctrl         = (1 << 1) | (1 << 2);
+                USBCTRL_DPRAM.ep_ctrl[1 - 1].in  = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Interrupt, ::BufferOffset(epx_data_base + ep_offset(1, true)));
+                USBCTRL_DPRAM.ep_ctrl[2 - 1].in  = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Bulk, ::BufferOffset(epx_data_base + ep_offset(2, true)));
+                USBCTRL_DPRAM.ep_ctrl[2 - 1].out = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Bulk, ::BufferOffset(epx_data_base + ep_offset(2, false)));
+
+                USBCTRL_DPRAM.ep_buf_ctrl[2].out = COMBINE(hw::usbctrl::BufCtrl, ::Avail, ::Data0Pid) | 64;
+                ep2_out_data1                    = true;
+
+                // notify user
+                configured = new_config;
+                push_event(Event::Configured);
+            }
             ep0_tx({});
             ep0_state = EP0State::ExpectRxStatusComp;
-
-            ep2_in_data1  = false;
-            ep2_out_data1 = false;
-
-            constexpr auto epx_data_base = __builtin_offsetof(hw::usbctrl::DPRAM, epx_data);
-
-            USBCTRL_REGS.int_ep_ctrl         = (1 << 1) | (1 << 2);
-            USBCTRL_DPRAM.ep_ctrl[1 - 1].in  = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Interrupt, ::BufferOffset(epx_data_base + ep_offset(1, true)));
-            USBCTRL_DPRAM.ep_ctrl[2 - 1].in  = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Bulk, ::BufferOffset(epx_data_base + ep_offset(2, true)));
-            USBCTRL_DPRAM.ep_ctrl[2 - 1].out = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Bulk, ::BufferOffset(epx_data_base + ep_offset(2, false)));
-
-            USBCTRL_DPRAM.ep_buf_ctrl[2].out = COMBINE(hw::usbctrl::BufCtrl, ::Avail, ::Data0Pid) | 64;
-            ep2_out_data1                    = true;
         } else if(setup->bmRequestType == SetupPacket::RequestType::HostToClassInterface && setup->bRequest == (u8)cdc::Request::SetLineCoding) {
             // Queue OUT buffer for Data Stage
             USBCTRL_DPRAM.ep_buf_ctrl[0].out = COMBINE(hw::usbctrl::BufCtrl, ::Avail, ::Data1Pid) | 64;
@@ -436,7 +452,7 @@ auto write_available() -> bool {
     return ready;
 }
 
-auto is_configured() -> bool {
+auto current_config() -> u8 {
     return configured;
 }
 
