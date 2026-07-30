@@ -153,7 +153,7 @@ auto set_sta_state(const u16 state, const u16 aid) -> coop::Async<bool> {
         .aid      = aid,
         .state    = state,
     };
-    co_return bool(co_await send_command(CommandId::SetStaState, as_span(req), {}, link.vif));
+    co_return bool(co_await send_command(CommandId::SetStaState, noxx::as_span(req), {}, link.vif));
 }
 
 // SET_CHANNEL + SET_TXPOWER from the ap's s1g operation ie
@@ -197,10 +197,10 @@ auto configure_channel(const connect::ie::S1gOp& s1g_op) -> coop::Async<bool> {
         .pri_1mhz_chan_idx = u8(pri_idx),
         .dot11_mode        = Dot11ProtoMode::Ah,
     };
-    co_ensure(co_await send_command(CommandId::SetChannel, as_span(req), {}));
+    co_ensure(co_await send_command(CommandId::SetChannel, noxx::as_span(req), {}));
 
     const auto pwr_req = SetTxPowerReq{.power_qdbm = i32(op_chan->max_tx_eirp_dbm) * qdbm_per_dbm};
-    co_ensure(co_await send_command(CommandId::SetTxPower, as_span(pwr_req), {}));
+    co_ensure(co_await send_command(CommandId::SetTxPower, noxx::as_span(pwr_req), {}));
 
     link.freq_khz = op_chan->freq_khz;
     prim_bw_mhz   = pri_bw;
@@ -234,7 +234,7 @@ auto configure_qos() -> coop::Async<bool> {
             .contention_window_max = defaults[aci].cw_max,
             .max_txop_usec         = txop_max_us,
         };
-        co_ensure(co_await send_command(CommandId::SetQosParams, as_span(req), {}));
+        co_ensure(co_await send_command(CommandId::SetQosParams, noxx::as_span(req), {}));
     }
     co_return true;
 }
@@ -251,7 +251,7 @@ auto authenticate() -> coop::Async<bool> {
     };
 
     for(auto attempt = u32(0); attempt < auth_tries; attempt += 1) {
-        co_ensure(co_await tx_mgmt(as_span(req)));
+        co_ensure(co_await tx_mgmt(noxx::as_span(req)));
         auto rx_o = co_await wait_mgmt(dot11::Fc::Auth, response_wait_us);
         if(!rx_o) {
             log<"halow: auth response timeout, retrying\n">();
@@ -378,7 +378,7 @@ auto install_key(const u8 key_idx, const u8 cipher, const u8 key_length, const u
     co_ensure(key.size() <= sizeof(req.key));
     noxx::memcpy(req.key, key.data, key.size());
     auto resp = InstallKeyResp{};
-    co_ensure(co_await send_command(CommandId::InstallKey, as_span(req), {(u8*)&resp, sizeof(resp)}, link.vif),
+    co_ensure(co_await send_command(CommandId::InstallKey, noxx::as_span(req), {(u8*)&resp, sizeof(resp)}, link.vif),
               "install key command failed");
     co_return true;
 }
@@ -595,7 +595,7 @@ auto connect(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx:
         .interface_type = InterfaceType::Sta,
     };
     auto vif = vif_invalid;
-    co_ensure(co_await send_command(CommandId::AddInterface, as_span(if_req), {}, vif_invalid, &vif));
+    co_ensure(co_await send_command(CommandId::AddInterface, noxx::as_span(if_req), {}, vif_invalid, &vif));
     co_ensure(vif != vif_invalid);
     link.vif = vif;
 
@@ -611,7 +611,7 @@ auto connect(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx:
             .dtim_period        = 0,
             .cssid              = 0,
         };
-        co_ensure(co_await send_command(CommandId::BssConfig, as_span(req), {}, link.vif));
+        co_ensure(co_await send_command(CommandId::BssConfig, noxx::as_span(req), {}, link.vif));
 
         // keep the radio awake: chip power save would doze between beacons,
         // dropping data tx and the ap's probes
@@ -619,7 +619,7 @@ auto connect(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx:
             .enabled            = 0,
             .dynamic_ps_offload = 0,
         };
-        co_ensure(co_await send_command(CommandId::ConfigPs, as_span(ps_req), {}, link.vif));
+        co_ensure(co_await send_command(CommandId::ConfigPs, noxx::as_span(ps_req), {}, link.vif));
 
         co_ensure(co_await configure_qos());
         co_ensure((secure ? co_await sae_authenticate(ssid, password) : co_await authenticate()));
@@ -661,7 +661,7 @@ auto disconnect() -> coop::Async<bool> {
         .header      = make_mgmt_header(dot11::Fc::Deauth, link.bssid, link.mac, link.bssid),
         .reason_code = dot11::Reason::DeauthLeaving,
     };
-    co_await tx_mgmt(as_span(deauth));
+    co_await tx_mgmt(noxx::as_span(deauth));
 
     co_await set_sta_state(StaState::None, 0);
     co_await send_command(CommandId::RemoveInterface, {}, {}, link.vif);

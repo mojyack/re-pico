@@ -239,7 +239,7 @@ auto scan(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx::Sp
         .interface_type = InterfaceType::Sta,
     };
     auto vif = vif_invalid;
-    co_ensure(co_await send_command(CommandId::AddInterface, as_span(if_req), {}, vif_invalid, &vif));
+    co_ensure(co_await send_command(CommandId::AddInterface, noxx::as_span(if_req), {}, vif_invalid, &vif));
     co_ensure(vif != vif_invalid, "no vif in add interface response");
     log<"halow: scan vif {} regdom {}\n">(vif, noxx::StringView(regdom->country, 2));
 
@@ -271,7 +271,7 @@ auto scan(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx::Sp
         if(!done) {
             log<"halow: scan timeout, aborting\n">();
             const auto abort_req = HwScanReq{.flags = HwScanFlag::Abort};
-            co_await send_command(CommandId::HwScan, as_span(abort_req), {}, vif);
+            co_await send_command(CommandId::HwScan, noxx::as_span(abort_req), {}, vif);
         }
     }
 

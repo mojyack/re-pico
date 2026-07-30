@@ -79,4 +79,10 @@ struct Span {
 };
 static_assert(sizeof(Span<int>) == (sizeof(int*) + sizeof(usize)));
 static_assert(sizeof(Span<int, 1>) == (sizeof(int*)));
+
+template <class T, class U = const u8>
+    requires(sizeof(U) == 1)
+auto as_span(const T& obj) -> noxx::Span<U, sizeof(T)> {
+    return noxx::Span<U, sizeof(T)>{(U*)&obj};
+}
 } // namespace noxx

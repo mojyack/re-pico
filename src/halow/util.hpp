@@ -4,11 +4,6 @@
 #include <noxx/span.hpp>
 
 namespace halow {
-template <class T>
-auto as_span(const T& obj) -> noxx::Span<const u8> {
-    return noxx::Span<const u8>{(const u8*)&obj, sizeof(obj)};
-}
-
 template <noxx::comptime::String str, class... Args>
 auto log(const Args&... args) -> void {
     auto raw = noxx::format<str>(noxx::move(args)...);
