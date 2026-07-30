@@ -5,6 +5,7 @@
 #include <noxx/bits.hpp>
 #include <noxx/macros/join.hpp>
 #include <noxx/math.hpp>
+#include <noxx/platform.hpp>
 #include <usb/cdc.hpp>
 #include <usb/desc.hpp>
 
@@ -20,24 +21,24 @@
 namespace usb {
 namespace {
 constexpr auto usbctrl_irq = u32(hw::nvic::IRQ::UsbCtrl);
-constexpr auto rx_buf_size = usize(256);
-constexpr auto tx_buf_size = usize(256);
 
-auto          rx_buf  = noxx::Array<volatile u8, rx_buf_size>();
-volatile auto rx_head = usize(0);
-volatile auto rx_tail = usize(0);
+enum class EP0State {
+    Ready,
+    ExpectTxDataStatusComp,
+    ExpectTxDataComp,
+    ExpectTxStatusComp,
+    ExpectRxDataComp,
+    ExpectRxStatusComp,
+};
 
-auto          tx_buf  = noxx::Array<volatile u8, tx_buf_size>();
-volatile auto tx_head = usize(0);
-volatile auto tx_tail = usize(0);
-
+auto ep0_state  = EP0State::Ready;
 auto configured = false;
 auto dev_addr   = u32(0);
 
-constexpr auto dpram_epx_base = u32(0x180);
-constexpr auto ep1_in_offset  = u32(0x180);
-constexpr auto ep2_in_offset  = u32(0x1C0);
-constexpr auto ep2_out_offset = u32(0x200);
+// DPRAM::epx_data offset per ep:dir
+constexpr auto ep_offset(u32 ep, bool in) -> u32 {
+    return ((ep - 1) * 2 + (in ? 0 : 1)) * 64;
+}
 
 // Descriptors
 struct FullConfig {
@@ -159,7 +160,7 @@ template <usize N>
 constexpr auto make_string_desc(const char16_t (&str)[N]) -> noxx::Array<char16_t, N> {
     auto res = noxx::Array<char16_t, N>();
     res[0]   = (char16_t)(((u8)DescriptorType::String << 8) | (N * 2));
-    for(auto i = usize(0); i < N - 1; ++i) {
+    for(auto i = usize(0); i < N - 1; i += 1) {
         res[i + 1] = str[i];
     }
     return res;
@@ -173,29 +174,67 @@ auto pid(const bool data1) -> u32 {
     return data1 ? hw::usbctrl::BufCtrl::Data1Pid : hw::usbctrl::BufCtrl::Data0Pid;
 }
 
-auto ep0_tx(noxx::Span<const u8> buf, bool data1 = true) -> void {
-    auto len = noxx::min<usize>(buf.size(), 64);
-    for(auto i = usize(0); i < len; ++i) {
-        USBCTRL_DPRAM.ep0_buf_a[i] = buf[i];
-    }
-    USBCTRL_DPRAM.ep_buf_ctrl[0].in = COMBINE(hw::usbctrl::BufCtrl, ::Avail, ::Full) | pid(data1) | len;
+auto ep0_in_buf   = noxx::Span<const u8>{};
+auto ep0_in_data1 = true;
+
+auto ep0_in_resume() -> void {
+    auto len = noxx::min<usize>(ep0_in_buf.size(), 64);
+    noxx::memcpy(USBCTRL_DPRAM.ep0_buf_a, ep0_in_buf.data, len);
+    USBCTRL_DPRAM.ep_buf_ctrl[0].in = COMBINE(hw::usbctrl::BufCtrl, ::Avail, ::Full) | pid(ep0_in_data1) | len;
+    ep0_in_buf                      = ep0_in_buf.subspan(len);
+    ep0_in_data1                    = !ep0_in_data1;
+}
+
+auto ep0_tx(const noxx::Span<const u8> buf, const bool data1 = true) -> void {
+    ep0_in_buf   = buf;
+    ep0_in_data1 = data1;
+    ep0_in_resume();
 }
 
 auto ep0_stall() -> void {
     USBCTRL_DPRAM.ep_buf_ctrl[0].in  = hw::usbctrl::BufCtrl::Stall;
     USBCTRL_DPRAM.ep_buf_ctrl[0].out = hw::usbctrl::BufCtrl::Stall;
+    ep0_state                        = EP0State::Ready;
 }
+
+// ep2
+constexpr auto rx_buf_size = usize(256);
+constexpr auto tx_buf_size = usize(256);
+
+auto          rx_buf  = noxx::Array<volatile u8, rx_buf_size>();
+volatile auto rx_head = usize(0);
+volatile auto rx_tail = usize(0);
+
+auto          tx_buf  = noxx::Array<volatile u8, tx_buf_size>();
+volatile auto tx_head = usize(0);
+volatile auto tx_tail = usize(0);
+
+auto ep2_in_data1  = false;
+auto ep2_out_data1 = false;
+
+auto ep2_in_resume() -> void {
+    auto chunk = usize(0);
+    while(tx_tail != tx_head && chunk < 64) {
+        USBCTRL_DPRAM.epx_data[ep_offset(2, true) + chunk] = tx_buf[tx_tail];
+        tx_tail                                            = (tx_tail + 1) % tx_buf_size;
+        chunk += 1;
+    }
+    if(chunk > 0) {
+        USBCTRL_DPRAM.ep_buf_ctrl[2].in = COMBINE(hw::usbctrl::BufCtrl, ::Avail, ::Full) | pid(ep2_in_data1) | chunk;
+        ep2_in_data1                    = !ep2_in_data1;
+    }
+    write_event.notify();
+}
+
 } // namespace
 
 auto init() -> void {
     unreset(hw::resets::ResetNum::USBControl);
 
-    for(auto i = 0u; i < sizeof(hw::usbctrl::Dpram); ++i) {
-        ((volatile u8*)&USBCTRL_DPRAM)[i] = 0;
-    }
+    noxx::memset((void*)&USBCTRL_DPRAM, 0, sizeof(hw::usbctrl::DPRAM));
 
     USBCTRL_REGS.muxing = COMBINE(hw::usbctrl::Muxing, ::ToPhy, ::Softcon);
-    USBCTRL_REGS.pwr    = COMBINE(hw::usbctrl::Pwr, ::VbusEn, ::VbusDetect, ::OvercurrDetect);
+    USBCTRL_REGS.pwr    = COMBINE(hw::usbctrl::Pwr, ::VbusDetect, ::VbusDetectOverrideEn);
 
     USBCTRL_REGS.main_ctrl = hw::usbctrl::MainControl::ControllerEn;
     USBCTRL_REGS.sie_ctrl  = COMBINE(hw::usbctrl::SieCtrl, ::Ep0Int1Buf, ::PullupEn);
@@ -219,46 +258,70 @@ auto usb_control_irq_handler() -> void {
     if(status & hw::usbctrl::Interrupts::SetupReq) {
         USBCTRL_REGS_CLEAR.sie_status = hw::usbctrl::SieStatus::SetupRec;
         const auto setup              = (const SetupPacket*)USBCTRL_DPRAM.setup_packet;
+        ep0_state                     = EP0State::Ready;
 
         if(setup->bmRequestType == SetupPacket::RequestType::DeviceToHost && setup->bRequest == (u8)SetupPacket::Request::GetDescriptor) {
-            if((setup->wValue >> 8) == 1) { // Device
-                auto len = noxx::min<u16>(sizeof(device_descriptor), setup->wLength);
-                ep0_tx({(const u8*)&device_descriptor, (usize)len});
-            } else if((setup->wValue >> 8) == 2) { // Config
-                auto len = noxx::min<u16>(sizeof(config_descriptor), setup->wLength);
-                ep0_tx({(const u8*)&config_descriptor, (usize)len});
-            } else if((setup->wValue >> 8) == 3) { // String
-                if((setup->wValue & 0xFF) == 0) {
-                    ep0_tx({(const u8*)string0.data, noxx::min<usize>(sizeof(string0), setup->wLength)});
-                } else if((setup->wValue & 0xFF) == 1) {
-                    ep0_tx({(const u8*)string_manufacturer.data, noxx::min<usize>(sizeof(string_manufacturer), setup->wLength)});
-                } else if((setup->wValue & 0xFF) == 2) {
-                    ep0_tx({(const u8*)string_product.data, noxx::min<usize>(sizeof(string_product), setup->wLength)});
-                } else {
-                    ep0_stall();
+            auto desc = noxx::Span<const u8>();
+            switch(setup->wValue >> 8) {
+            case usb::DescriptorType::Device:
+                desc = noxx::as_span(device_descriptor);
+                break;
+            case usb::DescriptorType::Configuration:
+                desc = noxx::as_span(config_descriptor);
+                break;
+            case usb::DescriptorType::String:
+                switch(setup->wValue & 0xFF) {
+                case 0:
+                    desc = noxx::as_span(string0);
+                    break;
+                case 1:
+                    desc = noxx::as_span(string_manufacturer);
+                    break;
+                case 2:
+                    desc = noxx::as_span(string_product);
+                    break;
                 }
-            } else {
-                ep0_stall();
+                break;
             }
+            if(!desc.valid()) {
+                ep0_stall();
+                return;
+            }
+            ep0_tx({desc.data, noxx::min<usize>(desc.size(), setup->wLength)});
+            // Queue OUT buffer for Status Stage
+            USBCTRL_DPRAM.ep_buf_ctrl[0].out = COMBINE(hw::usbctrl::BufCtrl, ::Avail, ::Data1Pid) | 64;
+            ep0_state                        = EP0State::ExpectTxDataStatusComp;
         } else if(setup->bmRequestType == SetupPacket::RequestType::HostToDevice && setup->bRequest == (u8)SetupPacket::Request::SetAddress) {
             dev_addr = setup->wValue;
             ep0_tx({});
+            ep0_state = EP0State::ExpectRxStatusComp;
         } else if(setup->bmRequestType == SetupPacket::RequestType::HostToDevice && setup->bRequest == (u8)SetupPacket::Request::SetConfiguration) {
             configured = true;
             ep0_tx({});
+            ep0_state = EP0State::ExpectRxStatusComp;
+
+            ep2_in_data1  = false;
+            ep2_out_data1 = false;
+
+            constexpr auto epx_data_base = __builtin_offsetof(hw::usbctrl::DPRAM, epx_data);
 
             USBCTRL_REGS.int_ep_ctrl         = (1 << 1) | (1 << 2);
-            USBCTRL_DPRAM.ep_ctrl[1 - 1].in  = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Interrupt) | ep1_in_offset;
-            USBCTRL_DPRAM.ep_ctrl[2 - 1].in  = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Bulk) | ep2_in_offset;
-            USBCTRL_DPRAM.ep_ctrl[2 - 1].out = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Bulk) | ep2_out_offset;
+            USBCTRL_DPRAM.ep_ctrl[1 - 1].in  = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Interrupt, ::BufferOffset(epx_data_base + ep_offset(1, true)));
+            USBCTRL_DPRAM.ep_ctrl[2 - 1].in  = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Bulk, ::BufferOffset(epx_data_base + ep_offset(2, true)));
+            USBCTRL_DPRAM.ep_ctrl[2 - 1].out = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Bulk, ::BufferOffset(epx_data_base + ep_offset(2, false)));
 
             USBCTRL_DPRAM.ep_buf_ctrl[2].out = COMBINE(hw::usbctrl::BufCtrl, ::Avail, ::Data0Pid) | 64;
+            ep2_out_data1                    = true;
         } else if(setup->bmRequestType == SetupPacket::RequestType::HostToClassInterface && setup->bRequest == (u8)cdc::Request::SetLineCoding) {
-            ep0_tx({});
+            // Queue OUT buffer for Data Stage
+            USBCTRL_DPRAM.ep_buf_ctrl[0].out = COMBINE(hw::usbctrl::BufCtrl, ::Avail, ::Data1Pid) | 64;
+            ep0_state                        = EP0State::ExpectRxDataComp;
         } else if(setup->bmRequestType == SetupPacket::RequestType::HostToClassInterface && setup->bRequest == (u8)cdc::Request::SetControlLineState) {
             ep0_tx({});
+            ep0_state = EP0State::ExpectRxStatusComp;
         } else {
             ep0_tx({});
+            ep0_state = EP0State::ExpectRxStatusComp;
         }
     }
     if(status & hw::usbctrl::Interrupts::BuffStatus) {
@@ -270,34 +333,44 @@ auto usb_control_irq_handler() -> void {
                 USBCTRL_REGS.dev_addr_ctrl = dev_addr;
                 dev_addr                   = 0;
             }
+            if(ep0_in_buf.size() > 0) {
+                ep0_in_resume();
+            } else {
+                if(ep0_state == EP0State::ExpectTxDataStatusComp) {
+                    ep0_state = EP0State::ExpectTxStatusComp;
+                } else if(ep0_state == EP0State::ExpectTxDataComp) {
+                    ep0_state = EP0State::Ready;
+                } else if(ep0_state == EP0State::ExpectRxStatusComp) {
+                    ep0_state = EP0State::Ready;
+                }
+            }
+        }
+        if(buf_status & (1 << 1)) { // EP0 OUT
+            if(ep0_state == EP0State::ExpectTxDataStatusComp) {
+                ep0_state = EP0State::ExpectTxDataComp;
+            } else if(ep0_state == EP0State::ExpectTxStatusComp) {
+                ep0_state = EP0State::Ready;
+            } else if(ep0_state == EP0State::ExpectRxDataComp) {
+                ep0_tx({}); // Queue IN buffer for Status Stage
+                ep0_state = EP0State::ExpectRxStatusComp;
+            }
         }
         if(buf_status & (1 << 5)) { // EP2 OUT
             const auto len = USBCTRL_DPRAM.ep_buf_ctrl[2].out & hw::usbctrl::BufCtrl::LenMask;
-            for(auto i = 0u; i < len; ++i) {
-                const auto c    = USBCTRL_DPRAM.epx_data[ep2_out_offset - dpram_epx_base + i];
+            for(auto i = 0u; i < len; i += 1) {
+                const auto c    = USBCTRL_DPRAM.epx_data[ep_offset(2, false) + i];
                 const auto next = (rx_head + 1) % rx_buf_size;
                 if(next != rx_tail) {
                     rx_buf[rx_head] = c;
                     rx_head         = next;
                 }
             }
-            const auto data1                 = (USBCTRL_DPRAM.ep_buf_ctrl[2].out & hw::usbctrl::BufCtrl::Data1Pid) != 0;
-            USBCTRL_DPRAM.ep_buf_ctrl[2].out = hw::usbctrl::BufCtrl::Avail | pid(data1) | 64;
+            USBCTRL_DPRAM.ep_buf_ctrl[2].out = hw::usbctrl::BufCtrl::Avail | pid(ep2_out_data1) | 64;
+            ep2_out_data1                    = !ep2_out_data1;
             read_event.notify();
         }
         if(buf_status & (1 << 4)) { // EP2 IN
-            static auto data1 = false;
-            auto        chunk = usize(0);
-            while(tx_tail != tx_head && chunk < 64) {
-                USBCTRL_DPRAM.epx_data[ep2_in_offset - dpram_epx_base + chunk] = tx_buf[tx_tail];
-                tx_tail                                                        = (tx_tail + 1) % tx_buf_size;
-                chunk += 1;
-            }
-            if(chunk > 0) {
-                data1                           = !data1;
-                USBCTRL_DPRAM.ep_buf_ctrl[2].in = COMBINE(hw::usbctrl::BufCtrl, ::Avail, ::Full) | pid(data1) | chunk;
-            }
-            write_event.notify();
+            ep2_in_resume();
         }
     }
 }
@@ -334,17 +407,7 @@ auto write(noxx::Span<const u8> buf) -> usize {
 
     __disable_irq();
     if(configured && !(USBCTRL_DPRAM.ep_buf_ctrl[2].in & hw::usbctrl::BufCtrl::Full)) {
-        static auto data1 = false;
-        auto        chunk = usize(0);
-        while(tx_tail != tx_head && chunk < 64) {
-            USBCTRL_DPRAM.epx_data[ep2_in_offset - dpram_epx_base + chunk] = tx_buf[tx_tail];
-            tx_tail                                                        = (tx_tail + 1) % tx_buf_size;
-            chunk += 1;
-        }
-        if(chunk > 0) {
-            data1                           = !data1;
-            USBCTRL_DPRAM.ep_buf_ctrl[2].in = COMBINE(hw::usbctrl::BufCtrl, ::Avail, ::Full) | pid(data1) | chunk;
-        }
+        ep2_in_resume();
     }
     __enable_irq();
 
