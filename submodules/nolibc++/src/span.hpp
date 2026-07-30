@@ -16,7 +16,9 @@ template <>
 struct ExtentStorage<dynamic_extent> {
     usize size;
 
-    constexpr ExtentStorage(const usize size = 0) : size(size) {}
+    constexpr ExtentStorage(const usize size = 0)
+        : size(size) {
+    }
 
     constexpr operator usize() const {
         return size;
