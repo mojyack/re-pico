@@ -8,6 +8,7 @@ auto read(noxx::Span<u8> buf) -> usize;
 auto write(noxx::Span<const u8> buf) -> usize;
 
 auto current_config() -> u8; // 0: unconfigured
+auto disconnect() -> void;
 
 // control events
 enum class Event : u8 {
@@ -41,7 +42,7 @@ struct ControlEvent : coop::ExtEvent {
     }
 };
 
-inline auto read_event  = ReadEvent();
-inline auto write_event = WriteEvent();
+inline auto read_event    = ReadEvent();
+inline auto write_event   = WriteEvent();
 inline auto control_event = ControlEvent();
 } // namespace usb

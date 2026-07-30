@@ -438,6 +438,14 @@ auto write(noxx::Span<const u8> buf) -> usize {
     return n;
 }
 
+auto current_config() -> u8 {
+    return configured;
+}
+
+auto disconnect() -> void {
+    USBCTRL_REGS_CLEAR.sie_ctrl = hw::usbctrl::SieCtrl::PullupEn;
+}
+
 auto read_available() -> bool {
     return rx_head != rx_tail;
 }
@@ -450,10 +458,6 @@ auto write_available() -> bool {
     const auto ready = ((tx_head + 1) % tx_buf_size) != tx_tail;
     __enable_irq();
     return ready;
-}
-
-auto current_config() -> u8 {
-    return configured;
 }
 
 auto event_available() -> bool {

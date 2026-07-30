@@ -12,6 +12,7 @@
 #include <noxx/string.hpp>
 #include <split.hpp>
 
+#include "hal/time.hpp"
 #include "hal/uart.hpp"
 #include "hal/usb.hpp"
 #include "hw/m0plus.hpp"
@@ -77,8 +78,12 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
     if(elms[0] == "help") {
         co_await con.print(help);
     } else if(elms[0] == "reboot") {
+        usb::disconnect();
+        time::delay(100'000);
         M0PLUS_REGS.app_int_and_reset_control = COMBINE(hw::m0plus::AppIntAndResetControl, ::VECTKey(0x05fa), ::SysResetReq(1));
     } else if(elms[0] == "bootsel") {
+        usb::disconnect();
+        time::delay(100'000);
         ((hw::rom::reset_to_usb_boot*)hw::rom::lookup_func(hw::rom::code::reset_to_usb_boot))(0, 0);
     } else if(elms[0] == "version") {
         co_await con.print((const char*)hw::rom::lookup_data(hw::rom::code::copyright_string));
