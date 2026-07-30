@@ -5,6 +5,7 @@
 #include <hal/uart.hpp>
 #include <hal/usb.hpp>
 #include <noxx/bits.hpp>
+#include <noxx/charconv.hpp>
 #include <noxx/format.hpp>
 #include <noxx/macros/join.hpp>
 #include <noxx/malloc.hpp>
@@ -62,6 +63,7 @@ constexpr auto help = R"(commands:
   ps                print process tree
   mem               dump heap chunks and usage
   con uart|acm      switch console device
+  gpio PIN 0|1      set/clear gpio output
 )";
 
 auto handle_command(noxx::StringView line) -> coop::Async<bool> {
@@ -100,6 +102,14 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
         } else {
             co_ensure(co_await con.printf<"invalid console device '{}'\n">(elms[1]));
         }
+    } else if(elms[0] == "gpio") {
+        co_ensure(elms.size() == 3, "usage: gpio PIN 0|1");
+        co_unwrap(pin, noxx::from_chars<u8>(elms[1]));
+        co_ensure(pin < 30);
+        const auto dis = elms[2] == "0";
+        gpio_en(pin);
+        gpio_set(pin, !dis);
+        co_ensure(co_await con.printf<"pin {} {}\n">(pin, dis ? "cleared" : "set"));
     } else {
         co_ensure(co_await con.printf<"invalid command '{}': try help\n">(elms[0]));
     }
@@ -141,7 +151,7 @@ auto entry() -> void {
     }
     const auto heap_end = (usize)&stack_top - 8 * 1024; // 8KB for stack
     noxx::set_heap(&heap_start, heap_end - (usize)&heap_start);
-    enable_led();
+    gpio_en(led_pin);
     init_system();
     uart::init(921600);
     switch_console(false);
@@ -157,13 +167,13 @@ loop:
 
 extern "C" {
 [[noreturn]] auto default_int_handler() -> void {
-    enable_led();
+    gpio_en(led_pin);
     while(true) {
         for(auto i = 0; i < 300000; i += 1) {
-            led(true);
+            gpio_set(led_pin, true);
         }
         for(auto i = 0; i < 300000; i += 1) {
-            led(false);
+            gpio_set(led_pin, false);
         }
     }
 }

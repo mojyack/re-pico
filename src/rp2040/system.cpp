@@ -23,17 +23,17 @@ auto unreset(const u32 reset_num) -> void {
     wait_for_bit(RESETS_REGS.reset_done, reset_num);
 }
 
-auto enable_led() -> void {
+auto gpio_en(const u32 pin) -> void {
     unreset(hw::resets::ResetNum::IOBank0);
-    IO_BANK0_REGS.status_control[led_pin].control = hw::iobank0::GPIOControl::FuncSelect(hw::iobank0::GPIOControlFuncSelect::SIO);
-    SIO_REGS.gpio_out_en_set                      = 1 << led_pin;
+    IO_BANK0_REGS.status_control[pin].control = hw::iobank0::GPIOControl::FuncSelect(hw::iobank0::GPIOControlFuncSelect::SIO);
+    SIO_REGS.gpio_out_en_set                  = 1 << pin;
 }
 
-auto led(const bool on) -> void {
+auto gpio_set(const u32 pin, const bool on) -> void {
     if(on) {
-        SIO_REGS.gpio_out_set = 1 << led_pin;
+        SIO_REGS.gpio_out_set = 1 << pin;
     } else {
-        SIO_REGS.gpio_out_clear = 1 << led_pin;
+        SIO_REGS.gpio_out_clear = 1 << pin;
     }
 }
 

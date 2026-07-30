@@ -7,8 +7,8 @@ auto init_system() -> void;
 
 inline auto con = console::Console();
 
-// on-board led (gpio25)
-constexpr auto led_pin = u32(25);
+// gpio
+auto gpio_en(u32 pin) -> void;
+auto gpio_set(u32 pin, bool on) -> void;
 
-auto enable_led() -> void;
-auto led(bool on) -> void;
+constexpr auto led_pin = u32(25); // on-board led (gpio25)
