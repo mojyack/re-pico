@@ -108,6 +108,8 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
     co_return true;
 }
 
+auto console_task = coop::TaskHandle();
+
 auto console_task_main() -> coop::Async<bool> {
     constexpr auto error_value = false;
 loop:
@@ -127,11 +129,14 @@ auto usb_monitor_task_main() -> coop::Async<bool> {
     while(true) {
         co_await coop::wait_for_event(usb::control_event);
         const auto e = usb::pop_event();
-        if(e == usb::Event::Configured) {
-            switch_console(true);
-        } else if(e == usb::Event::Deconfigured) {
-            switch_console(false);
+        if(e != usb::Event::Configured && e != usb::Event::Deconfigured) {
+            continue;
         }
+
+        const auto acm = e == usb::Event::Configured;
+        console_task.cancel();
+        switch_console(acm);
+        (co_await coop::reveal_runner())->push_task(console_task_main(), &console_task);
     }
     co_return true;
 }
@@ -164,7 +169,7 @@ auto entry() -> void {
     con.print_blocking("ready\n");
 loop:
     auto runner = coop::Runner();
-    runner.push_task(console_task_main());
+    runner.push_task(console_task_main(), &console_task);
     runner.push_task(usb_monitor_task_main());
     runner.run();
     goto loop;
