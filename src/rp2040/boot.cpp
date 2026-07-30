@@ -92,7 +92,7 @@ __attribute__((optnone)) auto init_memory() -> void {
 [[noreturn]] auto entry() -> void {
     init_memory();
     M0PLUS_REGS.vector_table_offset = u32(usize(&vector[0]));
-    enable_led();
+    gpio_en(led_pin);
     init_system();
     uart::init(921600);
     con.read        = uart::read;
@@ -102,18 +102,18 @@ __attribute__((optnone)) auto init_memory() -> void {
 
     while(true) {
 #pragma push_macro("error_act")
-#define error_act                    \
-    for(auto k = 0; k < 6; k += 1) { \
-        led(k % 2 == 0);             \
-        time::delay(80'000);         \
-    }                                \
+#define error_act                      \
+    for(auto k = 0; k < 6; k += 1) {   \
+        gpio_set(led_pin, k % 2 == 0); \
+        time::delay(80'000);           \
+    }                                  \
     continue;
 
-        led(false); // ready
+        gpio_set(led_pin, false); // ready
         con.print_blocking("\nbootloader\n");
 
         wait_for_magic();
-        led(true); // receiving
+        gpio_set(led_pin, true); // receiving
         const auto comp_len = get_u32();
         const auto orig_len = get_u32();
         const auto want_crc = get_u32();
@@ -137,13 +137,13 @@ __attribute__((optnone)) auto init_memory() -> void {
 extern "C" {
 [[noreturn]] auto default_int_handler() -> void {
     // fast blink signals a fault in the bootloader
-    enable_led();
+    gpio_en(led_pin);
     while(true) {
         for(auto i = 0; i < 300000; i += 1) {
-            led(true);
+            gpio_set(led_pin, true);
         }
         for(auto i = 0; i < 300000; i += 1) {
-            led(false);
+            gpio_set(led_pin, false);
         }
     }
 }
