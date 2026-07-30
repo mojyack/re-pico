@@ -48,11 +48,19 @@ auto init_system() -> void {
     wait_for_bit(PLL_SYS_REGS.control_and_status, hw::pll::ControlAndStatus::Lock);
     PLL_SYS_REGS.primary          = COMBINE(hw::pll::Primary, ::Postdiv1(6), ::Postdiv2(2)); // 1.2GHz / 6 / 2 = 100MHz
     PLL_SYS_REGS_CLEAR.power_down = hw::pll::PowerDown::Postdiv(1);
+    // enable usb pll
+    unreset(hw::resets::ResetNum::PLLUSB);
+    PLL_USB_REGS.feedback_div     = 40; // VCO clock = 12MHz * 40 = 480MHz
+    PLL_USB_REGS_CLEAR.power_down = COMBINE(hw::pll::PowerDown, ::Core(1), ::VCO(1));
+    wait_for_bit(PLL_USB_REGS.control_and_status, hw::pll::ControlAndStatus::Lock);
+    PLL_USB_REGS.primary          = COMBINE(hw::pll::Primary, ::Postdiv1(5), ::Postdiv2(2)); // 480MHz / 5 / 2 = 48MHz
+    PLL_USB_REGS_CLEAR.power_down = hw::pll::PowerDown::Postdiv(1);
     // setup clock generators
     CLOCKS_REGS_SET.clock_ref.control = hw::clocks::RefClockControl::Source(hw::clocks::RefClockSource::XOSC);
     wait_for_bit(CLOCKS_REGS.clock_ref.selected, 1 << hw::clocks::RefClockSource::XOSC);
     CLOCKS_REGS_SET.clock_sys.control = hw::clocks::SysClockControl::Source(hw::clocks::SysClockSource::Aux);
     wait_for_bit(CLOCKS_REGS.clock_sys.selected, 1 << hw::clocks::SysClockSource::Aux);
+    CLOCKS_REGS_SET.clock_usb.control = COMBINE(hw::clocks::USBClockControl, ::Enable(1), ::AuxSource(hw::clocks::USBClockAuxSource::PLLUSB));
     // stop rosc
     ROSC_REGS_SET.control = hw::rosc::Control::Enable.Disable;
     // enable 64-bit timer
