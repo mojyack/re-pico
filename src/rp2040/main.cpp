@@ -42,20 +42,6 @@ auto dump_task_tree(const coop::Task& task, const int indent = 0) -> void {
     }
 }
 
-auto switch_console(const bool acm) -> void {
-    if(acm) {
-        con.read        = usb::read;
-        con.write       = usb::write;
-        con.read_event  = &usb::read_event;
-        con.write_event = &usb::write_event;
-    } else {
-        con.read        = uart::read;
-        con.write       = uart::write;
-        con.read_event  = &uart::read_event;
-        con.write_event = &uart::write_event;
-    }
-}
-
 constexpr auto help = R"(commands:
   help              print this message
   reboot            reboot the board

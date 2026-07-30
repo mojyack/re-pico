@@ -1,10 +1,12 @@
 #include <console.hpp>
 #include <hal/uart.hpp>
+#include <hal/usb.hpp>
 #include <inflate.hpp>
 #include <noxx/array.hpp>
 
 #include "hal/time.hpp"
 #include "hal/uart.hpp"
+#include "hal/usb.hpp"
 #include "hw/m0plus.hpp"
 #include "hw/nvic.hpp"
 #include "hw/uart.hpp"
@@ -35,12 +37,6 @@ auto get_u32() -> u32 {
     return u32(buf[0]) << 0 | u32(buf[1]) << 8 | u32(buf[2]) << 16 | u32(buf[3]) << 24;
 }
 
-auto get_u8() -> u8 {
-    auto buf = noxx::Array<u8, 1>();
-    serial::read_blocking(con.read, buf);
-    return buf[0];
-}
-
 auto crc32(noxx::Span<u8> buf) -> u32 {
     auto crc = u32(0xffffffff);
     for(auto i = u32(0); i < buf.size(); i += 1) {
@@ -58,7 +54,18 @@ auto wait_for_magic() -> void {
 
     auto matched = u32(0);
     while(matched < 4) {
-        const auto c = get_u8();
+        const auto e = usb::pop_event();
+        if(e == usb::Event::Configured) {
+            switch_console(true);
+        } else if(e == usb::Event::Deconfigured) {
+            switch_console(false);
+        }
+
+        auto buf = noxx::Array<u8, 1>();
+        if(con.read(buf) == 0) {
+            continue;
+        }
+        const auto c = buf[0];
         if(c == magic[matched]) {
             matched += 1;
         } else {
@@ -95,10 +102,8 @@ __attribute__((optnone)) auto init_memory() -> void {
     gpio_en(led_pin);
     init_system();
     uart::init(921600);
-    con.read        = uart::read;
-    con.write       = uart::write;
-    con.read_event  = &uart::read_event;
-    con.write_event = &uart::write_event;
+    switch_console(false);
+    usb::init();
 
     while(true) {
 #pragma push_macro("error_act")
@@ -128,6 +133,9 @@ __attribute__((optnone)) auto init_memory() -> void {
         while(!(UART0_REGS.flag & hw::uart::Flag::TXFIFOEmpty) || (UART0_REGS.flag & hw::uart::Flag::Busy)) {
         }
         uart::deinit();
+        usb::disconnect();
+        time::delay(100'000);
+        usb::deinit();
         launch(fw_load_base);
 #pragma pop_macro("error_act")
     }
@@ -171,6 +179,7 @@ __attribute__((section(".vector"))) void* vector[16 + u32(hw::nvic::IRQ::Uart0) 
     nullptr,
     (void*)&pend_sv_call_handler,
     (void*)&systick_handler,
-    [16 + u32(hw::nvic::IRQ::Uart0)] = (void*)&uart::uart0_handler,
+    [16 + u32(hw::nvic::IRQ::UsbCtrl)] = (void*)&usb::usb_control_irq_handler,
+    [16 + u32(hw::nvic::IRQ::Uart0)]   = (void*)&uart::uart0_handler,
 };
 }

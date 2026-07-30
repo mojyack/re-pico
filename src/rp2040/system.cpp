@@ -1,4 +1,6 @@
 #include <hal/time.hpp>
+#include <hal/uart.hpp>
+#include <hal/usb.hpp>
 #include <noxx/bits.hpp>
 #include <noxx/macros/join.hpp>
 
@@ -66,6 +68,20 @@ auto init_system() -> void {
     // enable 64-bit timer
     WATCHDOG_REGS_SET.tick = hw::wd::Tick::Cycles(12); // 1us = 12cycles / 12MHz
     unreset(hw::resets::ResetNum::Timer);
+}
+
+auto switch_console(const bool acm) -> void {
+    if(acm) {
+        con.read        = usb::read;
+        con.write       = usb::write;
+        con.read_event  = &usb::read_event;
+        con.write_event = &usb::write_event;
+    } else {
+        con.read        = uart::read;
+        con.write       = uart::write;
+        con.read_event  = &uart::read_event;
+        con.write_event = &uart::write_event;
+    }
 }
 
 // noxx support
