@@ -18,8 +18,8 @@ struct PowerDown {
 };
 
 struct Primary {
-    constexpr static auto Postdiv2 = FIELD(0b0000'0000'0000'0000'0111'0000'0000'0000);
-    constexpr static auto Postdiv1 = FIELD(0b0000'0000'0000'0111'0000'0000'0000'0000);
+    constexpr static auto Postdiv1 = FIELD(0b0000'0000'0000'0000'0111'0000'0000'0000);
+    constexpr static auto Postdiv2 = FIELD(0b0000'0000'0000'0111'0000'0000'0000'0000);
 };
 
 struct Regs {
