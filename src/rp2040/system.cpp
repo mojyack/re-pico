@@ -1,3 +1,4 @@
+#include <abi.hpp>
 #include <hal/time.hpp>
 #include <hal/uart.hpp>
 #include <hal/usb.hpp>
@@ -108,6 +109,10 @@ auto memcmp(const void* a, const void* b, usize size) -> int {
         }
     }
     return 0;
+}
+
+auto strlen(const char* const str) -> usize {
+    return ::strlen(str);
 }
 } // namespace noxx
 

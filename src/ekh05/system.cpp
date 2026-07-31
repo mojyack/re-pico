@@ -1,3 +1,4 @@
+#include <abi.hpp>
 #include <noxx/macros/join.hpp>
 
 #include "hal/time.hpp"
@@ -90,6 +91,10 @@ auto memcmp(const void* a, const void* b, usize size) -> int {
         }
     }
     return 0;
+}
+
+auto strlen(const char* const str) -> usize {
+    return ::strlen(str);
 }
 } // namespace noxx
 

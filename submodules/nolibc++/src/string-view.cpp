@@ -1,17 +1,8 @@
 #include "string-view.hpp"
+#include "platform.hpp"
 #include "string.hpp"
 
 namespace noxx {
-namespace {
-auto strlen(const char* const str) -> usize {
-    auto ptr = str;
-    while(*ptr != '\0') {
-        ptr += 1;
-    }
-    return ptr - str;
-}
-} // namespace
-
 auto StringView::size() const -> usize {
     return length;
 }

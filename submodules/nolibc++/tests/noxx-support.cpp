@@ -20,4 +20,8 @@ auto memset(void* a, u8 c, usize size) -> void {
 auto memcmp(const void* a, const void* b, usize size) -> int {
     return ::memcmp(a, b, size);
 }
+
+auto strlen(const char* const str) -> usize {
+    return ::strlen(str);
+}
 } // namespace noxx
