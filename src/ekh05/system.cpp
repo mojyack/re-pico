@@ -71,15 +71,11 @@ auto console_out(const char* ptr) -> bool {
 }
 
 auto memcpy(void* dest, const void* src, usize size) -> void {
-    for(auto i = usize(0); i < size; i += 1) {
-        ((u8*)dest)[i] = ((const u8*)src)[i];
-    }
+    __aeabi_memcpy(dest, src, size);
 }
 
 auto memset(void* dest, const u8 c, usize size) -> void {
-    for(auto i = usize(0); i < size; i += 1) {
-        ((u8*)dest)[i] = c;
-    }
+    __aeabi_memset(dest, size, c);
 }
 
 auto memcmp(const void* a, const void* b, usize size) -> int {

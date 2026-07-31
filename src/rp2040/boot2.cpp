@@ -63,5 +63,5 @@ __attribute__((section(".boot2"))) auto boot_stage2() -> void {
     asm("bx %0" ::"r"(((void**)M0PLUS_REGS.vector_table_offset)[1]));       // jump to entry
 }
 
-__attribute__((section(".crc"))) u8 crc[4] = {'c', 'r', 'c', 'p'};
+__attribute__((used, section(".crc"))) u8 crc[4] = {'c', 'r', 'c', 'p'};
 }

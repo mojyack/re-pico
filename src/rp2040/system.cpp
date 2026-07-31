@@ -85,6 +85,25 @@ auto switch_console(const bool acm) -> void {
     }
 }
 
+// builtins override
+extern "C" {
+auto __aeabi_memcpy(void* dest, const void* src, usize size) -> void {
+    hw::rom::memcpy((u8*)dest, (u8*)src, size);
+}
+
+auto __aeabi_memcpy4(void* dest, const void* src, usize size) -> void {
+    hw::rom::memcpy44((u8*)dest, (u8*)src, size);
+}
+
+auto __aeabi_memset(void* dest, usize size, int value) -> void {
+    hw::rom::memset((u8*)dest, value, size);
+}
+
+auto __aeabi_memset4(void* dest, usize size, int value) -> void {
+    hw::rom::memset4((u8*)dest, value, size);
+}
+}
+
 // noxx support
 namespace noxx {
 auto console_out(const char* ptr) -> bool {
@@ -93,11 +112,11 @@ auto console_out(const char* ptr) -> bool {
 }
 
 auto memcpy(void* dest, const void* src, usize size) -> void {
-    hw::rom::memcpy((u8*)dest, (u8*)src, size);
+    __aeabi_memcpy(dest, src, size);
 }
 
 auto memset(void* dest, const u8 c, usize size) -> void {
-    hw::rom::memset((u8*)dest, c, size);
+    __aeabi_memset(dest, size, c);
 }
 
 auto memcmp(const void* a, const void* b, usize size) -> int {

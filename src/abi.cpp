@@ -1,5 +1,6 @@
-#include "noxx/bits.hpp"
-#include "noxx/platform.hpp"
+#include <noxx/bits.hpp>
+
+#include "abi.hpp"
 
 namespace {
 constexpr auto clz64(u64 num) -> int {
@@ -90,29 +91,136 @@ __attribute__((used)) auto __udivmoddi4(u64 numerator, u64 denominator, u64* rem
 }
 
 __attribute__((used)) auto __aeabi_memcpy(void* dest, const void* src, usize size) -> void {
-    noxx::memcpy(dest, src, size);
-}
+    auto d8 = (u8*)dest;
+    auto s8 = (const u8*)src;
+    if((usize(d8) & 3) == (usize(s8) & 3)) {
+        while(size > 0 && (usize(d8) & 3) != 0) {
+            *d8 = *s8;
+            d8 += 1;
+            s8 += 1;
+            size -= 1;
+        }
+        __aeabi_memcpy4(d8, s8, size);
+        return;
+    }
 
-__attribute__((used)) auto __aeabi_memcpy4(void* dest, const void* src, usize size) -> void {
-    __aeabi_memcpy(dest, src, size);
-}
-
-__attribute__((used)) auto __aeabi_memcpy8(void* dest, const void* src, usize size) -> void {
-    __aeabi_memcpy(dest, src, size);
-}
-
-__attribute__((used)) auto __aeabi_memset(void* dest, usize size, int value) -> void {
-    for(auto i = usize(0); i < size; i += 1) {
-        ((u8*)dest)[i] = u8(value);
+    while(size > 0) {
+        *d8 = *s8;
+        d8 += 1;
+        s8 += 1;
+        size -= 1;
     }
 }
 
+__attribute__((used)) auto __aeabi_memcpy4(void* dest, const void* src, usize size) -> void {
+    auto d32 = (u32*)dest;
+    auto s32 = (const u32*)src;
+    if((usize(d32) & 7) == (usize(s32) & 7)) {
+        if(size >= 4 && (usize(d32) & 7) != 0) {
+            *d32 = *s32;
+            d32 += 1;
+            s32 += 1;
+            size -= 4;
+        }
+        __aeabi_memcpy8(d32, s32, size);
+        return;
+    }
+
+    while(size >= 16) {
+        d32[0] = s32[0];
+        d32[1] = s32[1];
+        d32[2] = s32[2];
+        d32[3] = s32[3];
+        d32 += 4;
+        s32 += 4;
+        size -= 16;
+    }
+    while(size >= 4) {
+        *d32 = *s32;
+        d32 += 1;
+        s32 += 1;
+        size -= 4;
+    }
+    auto d8 = (u8*)d32;
+    auto s8 = (const u8*)s32;
+    while(size > 0) {
+        *d8 = *s8;
+        d8 += 1;
+        s8 += 1;
+        size -= 1;
+    }
+}
+
+__attribute__((used)) auto __aeabi_memcpy8(void* dest, const void* src, usize size) -> void {
+    auto d = (u64*)dest;
+    auto s = (const u64*)src;
+    while(size >= 32) {
+        d[0] = s[0];
+        d[1] = s[1];
+        d[2] = s[2];
+        d[3] = s[3];
+        d += 4;
+        s += 4;
+        size -= 32;
+    }
+    while(size >= 8) {
+        d[0] = s[0];
+        d += 1;
+        s += 1;
+        size -= 8;
+    }
+    auto d8 = (u8*)d;
+    auto s8 = (const u8*)s;
+    while(size > 0) {
+        *d8 = *s8;
+        d8 += 1;
+        s8 += 1;
+        size -= 1;
+    }
+}
+
+__attribute__((used)) auto __aeabi_memset(void* dest, usize size, int value) -> void {
+    auto d = (u8*)dest;
+    while(size > 0 && (usize(d) & 3) != 0) {
+        *d = u8(value);
+        d += 1;
+        size -= 1;
+    }
+    __aeabi_memset4(d, size, value);
+}
+
 __attribute__((used)) auto __aeabi_memset4(void* dest, usize size, int value) -> void {
-    __aeabi_memset(dest, size, value);
+    auto d = (u32*)dest;
+    if(size >= 4 && (usize(d) & 7) != 0) {
+        *d = u32(u8(value)) * 0x01010101;
+        d += 1;
+        size -= 4;
+    }
+    __aeabi_memset8(d, size, value);
 }
 
 __attribute__((used)) auto __aeabi_memset8(void* dest, usize size, int value) -> void {
-    __aeabi_memset(dest, size, value);
+    auto       d = (u64*)dest;
+    const auto v = u64(u8(value)) * 0x0101010101010101ULL;
+    while(size >= 32) {
+        d[0] = v;
+        d[1] = v;
+        d[2] = v;
+        d[3] = v;
+        d += 4;
+        size -= 32;
+    }
+    while(size >= 8) {
+        d[0] = v;
+        d += 1;
+        size -= 8;
+    }
+    auto d8 = (u8*)d;
+    while(size > 0) {
+        *d8 = u8(value);
+        d8 += 1;
+        size -= 1;
+    }
 }
 
 __attribute__((used)) auto __aeabi_memclr(void* dest, usize size) -> void {
@@ -125,11 +233,6 @@ __attribute__((used)) auto __aeabi_memclr4(void* dest, usize size) -> void {
 
 __attribute__((used)) auto __aeabi_memclr8(void* dest, usize size) -> void {
     __aeabi_memclr(dest, size);
-}
-
-// registered global destructors never run on this bare-metal target
-auto atexit(void (*)()) -> int {
-    return 0;
 }
 
 __attribute__((used)) auto __aeabi_llsr(u64 value, int shift) -> u64 {
@@ -170,5 +273,9 @@ __attribute__((used)) auto strlen(const char* str) -> usize {
         len += 1;
     }
     return len;
+}
+
+auto atexit(void (*)()) -> int {
+    return 0;
 }
 }
