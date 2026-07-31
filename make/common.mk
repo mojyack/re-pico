@@ -3,7 +3,7 @@ CXX     := clang++ --target=arm-none-eabi
 LD      := ld.lld
 OBJCOPY := llvm-objcopy
 
-CFLAGS += -Os -nostdinc -Isrc -ffunction-sections -MMD -MP
+CFLAGS += -Oz -nostdinc -Isrc -ffunction-sections -MMD -MP -flto
 CXXFLAGS += $(CFLAGS) -std=c++23 -fno-exceptions -fno-rtti -fno-use-cxa-atexit
 LDFLAGS += -nostdlib --gc-sections
 
