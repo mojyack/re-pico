@@ -1,6 +1,7 @@
 #pragma once
 #include <noxx/int.hpp>
 #include <noxx/macros/field.hpp>
+
 namespace connect::ie {
 struct Id {
     enum : u8 {
