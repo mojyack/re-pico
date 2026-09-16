@@ -17,6 +17,7 @@
 #include "hal/usb.hpp"
 #include "hw/m0plus.hpp"
 #include "hw/rom.hpp"
+#include "hw/sio.hpp"
 #include "system.hpp"
 
 #include <noxx/assert.hpp>
@@ -94,13 +95,19 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
             co_ensure(co_await con.printf<"invalid console device '{}'\n">(elms[1]));
         }
     } else if(elms[0] == "gpio") {
-        co_ensure(elms.size() == 3, "usage: gpio PIN 0|1");
+        co_ensure(elms.size() == 3, "usage: gpio PIN 0|1|read");
         co_unwrap(pin, noxx::from_chars<u8>(elms[1]));
         co_ensure(pin < 30);
-        const auto dis = elms[2] == "0";
-        gpio_en(pin);
-        gpio_set(pin, !dis);
-        co_ensure(co_await con.printf<"pin {} {}\n">(pin, dis ? "cleared" : "set"));
+        if(elms[2] == "0" || elms[2] == "1") {
+            const auto dis = elms[2] == "0";
+            gpio_en(pin);
+            gpio_set(pin, !dis);
+            co_ensure(co_await con.printf<"pin {} {}\n">(pin, dis ? "cleared" : "set"));
+        } else if(elms[2] == "read") {
+            SIO_REGS.gpio_out_en_clear = 1 << pin;
+            co_ensure(co_await con.printf<"pin {} {}\n">(pin, bool(SIO_REGS.gpio_in & 1 << pin)));
+            co_await con.printf<"debug: {b}">(u32(SIO_REGS.gpio_in));
+        }
     } else {
         co_ensure(co_await con.printf<"invalid command '{}': try help\n">(elms[0]));
     }
