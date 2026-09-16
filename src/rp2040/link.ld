@@ -15,6 +15,8 @@ SECTIONS {
     .text : {
         KEEP(*(.vector))
         *(.text*)
+        *(.rodata*)
+        . = ALIGN(4);
     } > flash
 
     .bss : {
@@ -33,7 +35,7 @@ SECTIONS {
     } > sram
 
     bss_start = ADDR(.bss);
-    bss_end = data_start + SIZEOF(.bss);
+    bss_end = bss_start + SIZEOF(.bss);
     data_start = ADDR(.data);
     data_end = data_start + SIZEOF(.data);
     data_load = LOADADDR(.data);
