@@ -6,7 +6,7 @@
 
 extern "C" {
 namespace {
-inline auto wait_and_read(u8 count) -> u32 {
+INLINE auto wait_and_read(u8 count) -> u32 {
     while(!(SSI_REGS.status & hw::ssi::Status::TXFIFOEmpty) || SSI_REGS.status & hw::ssi::Status::SSIBusy) {
     }
     auto result = 0;
@@ -17,7 +17,7 @@ inline auto wait_and_read(u8 count) -> u32 {
     return result;
 }
 
-inline auto read_flash_sreg(const u8 status_command) -> u8 {
+INLINE auto read_flash_sreg(const u8 status_command) -> u8 {
     SSI_REGS.data_register[0] = status_command;
     SSI_REGS.data_register[0] = status_command;
     return wait_and_read(2);

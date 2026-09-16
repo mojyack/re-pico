@@ -8,11 +8,11 @@ static_assert(v.A == 1);
 
 template <u32 Mask>
 struct Field {
-    static constexpr auto extract(const u32 reg) -> u32 {
+    INLINE static constexpr auto extract(const u32 reg) -> u32 {
         return (reg & Mask) >> lsb(Mask);
     }
 
-    constexpr static auto operator()(const u32 val) -> u32 {
+    INLINE constexpr static auto operator()(const u32 val) -> u32 {
         return val << lsb(Mask);
     }
 

@@ -1,11 +1,12 @@
 #pragma once
 #include "int.hpp"
+#include "macros/inline.hpp"
 
 namespace noxx {
 template <class T>
 constexpr auto top_bit = T(1) << (sizeof(T) * 8 - 1);
 
-constexpr auto lsb(usize num) -> usize {
+INLINE constexpr auto lsb(usize num) -> usize {
     auto ret = usize(0);
     while(!(num & 1)) {
         num >>= 1;
@@ -16,7 +17,7 @@ constexpr auto lsb(usize num) -> usize {
 static_assert(lsb(1) == 0);
 static_assert(lsb(8) == 3);
 
-constexpr auto msb(usize num) -> usize {
+INLINE constexpr auto msb(usize num) -> usize {
     auto ret = usize(0);
     while(!(num & top_bit<usize>)) {
         num <<= 1;
