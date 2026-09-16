@@ -162,7 +162,7 @@ __attribute__((weak, alias("default_int_handler"))) auto sv_call_handler() -> vo
 __attribute__((weak, alias("default_int_handler"))) auto pend_sv_call_handler() -> void;
 __attribute__((weak, alias("default_int_handler"))) auto systick_handler() -> void;
 
-__attribute__((section(".vector"))) void* vector[16 + u32(hw::nvic::IRQ::Uart0) + 1] = {
+__attribute__((used, section(".vector"))) void* vector[16 + u32(hw::nvic::IRQ::Uart0) + 1] = {
     (void*)&stack_top,
     (void*)&entry,
     (void*)&nmi_handler,

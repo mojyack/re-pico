@@ -222,7 +222,7 @@ __attribute__((weak, alias("default_int_handler"))) auto i2c_0_irq_handler() -> 
 __attribute__((weak, alias("default_int_handler"))) auto i2c_1_irq_handler() -> void;
 __attribute__((weak, alias("default_int_handler"))) auto rtc_irq_handler() -> void;
 
-__attribute__((section(".vector"))) void* vector[48] = {
+__attribute__((used, section(".vector"))) void* vector[48] = {
     // internal
     (void*)&stack_top,
     (void*)&entry,
