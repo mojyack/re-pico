@@ -12,7 +12,10 @@
 #ifndef CONFIG_SOC_RP2040
 #define CONFIG_SOC_RP2040 0
 #endif
-#if CONFIG_SOC_STM32U5 + CONFIG_SOC_RP2040 != 1
+#ifndef CONFIG_SOC_AC636N
+#define CONFIG_SOC_AC636N 0
+#endif
+#if CONFIG_SOC_STM32U5 + CONFIG_SOC_RP2040 + CONFIG_SOC_AC636N != 1
 #error "select exactly one CONFIG_SOC_*"
 #endif
 
@@ -26,12 +29,19 @@
 #define CONFIG_BOOTLOADER 0
 #endif
 
+#if CONFIG_BOOTLOADER && CONFIG_SOC_AC636N
+#error "CONFIG_BOOTLOADER is not supported on ac636n (the mask rom download mode is used)"
+#endif
+
 // console uart
 #ifndef CONFIG_UART
 #define CONFIG_UART 0
 #endif
 #if (CONFIG_SOC_STM32U5 || CONFIG_SOC_RP2040) && !CONFIG_UART
 #error "CONFIG_UART is required on stm32u5 and rp2040 (the console and the bootloader use it)"
+#endif
+#if CONFIG_UART && CONFIG_SOC_AC636N
+#error "CONFIG_UART is not supported on ac636n yet"
 #endif
 #if CONFIG_UART && (!defined(CONFIG_UART_TX) || !defined(CONFIG_UART_RX) || !defined(CONFIG_UART_BAUD))
 #error "CONFIG_UART requires CONFIG_UART_TX, CONFIG_UART_RX and CONFIG_UART_BAUD"
@@ -49,6 +59,9 @@
 #endif
 #if CONFIG_USB_CDC && !CONFIG_USB
 #error "CONFIG_USB_CDC requires CONFIG_USB"
+#endif
+#if CONFIG_USB && CONFIG_SOC_AC636N
+#error "CONFIG_USB is not supported on ac636n yet"
 #endif
 
 // halow (mm8108 over spi)

@@ -1,0 +1,45 @@
+# Running from ram on the AC636N (mask rom download mode)
+
+The ac636n firmware (`make -f make/ac636n.mk CONFIG=configs/free3`) is not written to the flash yet. It is run
+from ram by the mask rom's usb download mode (usb msd "UBOOT1.00"), whose scsi vendor commands write memory
+(`FB 06`), read memory (`FD 07`) and call an address (`FB 08`). Transfers are scrambled with the rom's
+CrcDecode cipher. `tools/ac636n-ram.py` uses only these three commands; it never writes or erases the flash.
+
+## Host setup (disposable, in /tmp/re-pico)
+`tools/ac636n-ram.py` imports kagaimiq/jl-uboot-tool (scsi access, the rom protocol and the cipher).
+It is not kept in this repository; set it up again when /tmp is cleared:
+```
+mkdir -p /tmp/re-pico && cd /tmp/re-pico
+git clone https://github.com/kagaimiq/jl-uboot-tool jlut
+git -C jlut checkout adb3f18
+# linux port fix: open the scsi device non-blocking
+sed -i 's/self.fd = os.open(path, os.O_RDWR)$/self.fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)/' jlut/scsiio/linuxport.py
+python3 -m venv venv
+venv/bin/pip install -r jlut/requirements.txt
+```
+`make/ac636n.mk` uses `JLUT=/tmp/re-pico/jlut` and `PYTHON=/tmp/re-pico/venv/bin/python3` by default
+(override on the make command line). The device needs root (`doas`).
+
+## Run
+```
+# enter the download mode from the freex firmware (it enters at the next boot's early stage;
+# entering it directly from the running firmware leaves the rom loader broken)
+python3 ref/freex/tools/fxctl.py --port /dev/serial/by-id/usb-freex_Free3_*-if02 download
+lsblk -o NAME,MODEL      # the device with model UBOOT1.00
+make -f make/ac636n.mk CONFIG=configs/free3 DEVICE=/dev/sdX send
+# back to the firmware in the flash ("Transfer failed" is expected, the chip resets before answering)
+doas /tmp/re-pico/venv/bin/python3 /tmp/re-pico/jlut/jluboottool.py --device /dev/sdX reset
+```
+Holding the button on PB1 for 8 s also resets the chip (the rom's PINR).
+Only use the commands above; the flash commands of jl-uboot-tool are not needed.
+
+## How a run works
+- `send` runs `tools/ac636n-ram.py run build/<board>/firmware-ram.elf`: it writes the loadable segments
+  (refusing ranges used by the rom: `0x10880-0x115ff`, `0x31b00-0x31fff`), reads them back, clears the result
+  block (symbol `ram_result`, `src/soc/ac636n/result.hpp`), calls the elf entry (`ram_entry`) and prints the log.
+- `ram_entry` clears bss, sets the heap (end of bss to `0x30000`), runs `app_main()` once and returns to the rom.
+  It runs on the rom's stack (~1 KiB) and must return within 5 s (host timeout; the rom watchdog is 4 s).
+- there is no console: `noxx::console_out` appends to the 2 KiB log of the result block.
+- `ac636n-ram.py read ADDR LENGTH` dumps ram. Never read peripheral registers with it: the rom deciphers the
+  memory in place for `FD 07` and ciphers it back, which writes the registers. Copy them to ram in code instead.
+- one client per device at a time (lock file in /tmp).

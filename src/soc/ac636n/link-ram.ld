@@ -1,0 +1,41 @@
+/* ram image, run by the mask rom's download mode (usb msd "UBOOT1.00"): the host writes the loadable
+   sections with scsi FB 06 and calls ram_entry with FB 08 on the rom's stack (~1 KiB).
+   the rom uses 0x10880-0x115xx and 0x31bxx-0x31fff in this mode. */
+ENTRY(ram_entry)
+
+#include "rom.ld"
+
+MEMORY {
+    ram(rwx) : ORIGIN = 0x14000, LENGTH = 0x30000 - 0x14000
+}
+
+SECTIONS {
+    .text : {
+        KEEP(*(.text.entry))
+        *(.text*)
+        *(.rodata*)
+        . = ALIGN(4);
+    } > ram
+
+    .data : {
+        *(.data*)
+        *(.sdata*)
+        . = ALIGN(4);
+    } > ram
+
+    .bss (NOLOAD) : {
+        *(.bss*)
+        *(.sbss*)
+        *(COMMON)
+        . = ALIGN(4);
+    } > ram
+
+    heap_start = ALIGN(8);
+    heap_end = ORIGIN(ram) + LENGTH(ram);
+
+    bss_start = ADDR(.bss);
+    bss_end = bss_start + SIZEOF(.bss);
+
+    /* no constructors are run, globals must be constant-initialized */
+    ASSERT(SIZEOF(.init_array) == 0, "dynamic initialization of globals is not supported")
+}

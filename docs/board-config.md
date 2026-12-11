@@ -4,7 +4,8 @@
 ```
 make -f make/<soc>.mk CONFIG=configs/<board> [target]
 ```
-- `make/<soc>.mk` (stm32u5, rp2040) holds the soc objects, link rules and flash commands. it includes `make/common.mk`.
+- `make/<soc>.mk` (stm32u5, rp2040, ac636n) sets the toolchain and holds the soc objects, link rules and flash commands.
+  it includes `make/common.mk`.
 - outputs go to `build/<board>/` (`build/$(notdir $(CONFIG))`).
 - the soc makefile checks the config selects its soc (`$(call require-config,CONFIG_SOC_X)`).
 
@@ -32,11 +33,12 @@ and the link uses `$(OBJS-1)`.
 ## Options
 | macro | meaning |
 | --- | --- |
-| `CONFIG_SOC_STM32U5`, `CONFIG_SOC_RP2040` | the soc, exactly one |
+| `CONFIG_SOC_STM32U5`, `CONFIG_SOC_RP2040`, `CONFIG_SOC_AC636N` | the soc, exactly one |
 | `CONFIG_APP` | app directory under `apps/`, as a string |
-| `CONFIG_BOOTLOADER` | build the uart bootloader (`flash-boot`) and the ram firmware for it (`send SERIAL=...`) |
+| `CONFIG_BOOTLOADER` | build the uart bootloader (`flash-boot`) and the ram firmware for it (`send SERIAL=...`), not on ac636n |
 | `CONFIG_LED_FAULT`, `CONFIG_LED_ACTIVITY`, `CONFIG_LED_READY` | optional status leds, may share one line |
-| `CONFIG_UART_TX`, `CONFIG_UART_RX`, `CONFIG_UART_BAUD` | console uart, `CONFIG_UART_AF` on stm32u5 |
+| `CONFIG_UART` | console uart (required on stm32u5 and rp2040, not supported on ac636n yet) |
+| `CONFIG_UART_TX`, `CONFIG_UART_RX`, `CONFIG_UART_BAUD` | its pins and baud rate, `CONFIG_UART_AF` on stm32u5 |
 | `CONFIG_USB`, `CONFIG_USB_CDC` | usb device and the cdc-acm console (rp2040) |
 | `CONFIG_NET` | ip stack |
 | `CONFIG_HALOW` | mm8108 driver (stm32u5, requires `CONFIG_NET`), with `CONFIG_HALOW_PIN_*`, `CONFIG_HALOW_SPI_AF` (spi2), the firmware store address and the firmware/bcf files |
@@ -49,6 +51,9 @@ and the link uses `$(OBJS-1)`.
   - `hal/`: implementations of the interfaces in `src/hal/` (gpio, led, uart, time, ...)
   - `cmd.cpp`: soc console commands (`cmd::soc_table`)
   - `boot.cpp`, `link-boot.ld`: the uart bootloader
+  - ac636n has no console yet: `ram_entry` (startup.cpp) is called by the mask rom's download mode, runs
+    `app_main()` once and returns. `noxx::console_out` appends to the result block (`result.hpp`, symbol
+    `ram_result`), which `tools/ac636n-ram.py` reads back after the call (docs/ac636n-ram-run.md).
 - `src/hal/`: soc independent driver interfaces. `led-impl.hpp` implements the leds over the gpio hal.
 - `src/cmd/`: console command tables (`{name, help, handler}`), one per feature.
 - `apps/<app>/`: apps. `app.mk` adds the app objects to `OBJS-1`. `apps/shell` is the console over the uart

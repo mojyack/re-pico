@@ -1,4 +1,4 @@
-re-pico is baremetal firmware for RP2040/STM32U5 written in modern C++
+re-pico is baremetal firmware for RP2040/STM32U5/AC636N written in modern C++
 
 # files
 - build/: object outputs
@@ -41,4 +41,10 @@ make -f make/stm32u5.mk CONFIG=configs/ekh05 build/ekh05/firmware-ram.elf
 openocd -f interface/stlink.cfg -f target/stm32u5x.cfg -c init -c "reset run" -c shutdown
 # send firmware (uart is the STLINK-V3 virtual com port)
 make -f make/stm32u5.mk CONFIG=configs/ekh05 SERIAL=/dev/ttyACM2 send
+```
+
+# build and run (ac636n, configs/free3, ram only)
+see docs/ac636n-ram-run.md (host setup of jl-uboot-tool in /tmp/re-pico, entering the download mode, send, reset)
+```
+make -f make/ac636n.mk CONFIG=configs/free3 DEVICE=/dev/sdX send
 ```
