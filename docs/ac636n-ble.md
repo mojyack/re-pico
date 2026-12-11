@@ -86,6 +86,26 @@ right. Found by setting every `FRQ_TBL0` / `FRQ_TBL1` entry to one candidate fre
 (MediaTek 0489:e0cd, BlueZ 5.86, its own afh: 17 map changes in 30 s) the remapped events are received as the
 others (4 missed of ~520) and the master is always on the csa #1 channel of the new map.
 
+## Slave latency
+`le_hw_ioctrl` sets anchor 2 `latency_en << 11 | latency` (latency_en = latency != 0) at the connection start
+and at an update. With bit 11 set the hardware skips up to `latency` events by itself: no event interrupt for
+a skipped event, anchor 3 then jumps by latency + 1 (seen: every 5th event at latency 4). Anchor 9 bits 7+
+read the latency count (`__get_latency_cnt`), `__set_latency_enable` also sets anchor 9 bit 6. The sdk's event
+interrupt keeps a hold count of events that must be listened to and clears bit 11 while it is not 0
+(`__set_latency_disable`), else sets it: hold 1 while a pdu is queued or unacknowledged, or when the event had
+no good pdu acknowledging ours (`RXSTAT` bit 8); hold 3 after a received data pdu (not ll control); hold 2 and
+bit 11 cleared at once when a pdu is sent (`ble_latency_manualhold`). Here also hold 1 while an update or a
+map change is pending, so the event before the instant is there to apply it (seen: every event from the
+LL_CHANNEL_MAP_IND to the instant, the latency resumed after).
+
+## Receive window after missed events
+`ble_window_autozoom` (sdk event interrupt, `config_vendor_le_bb` 0): each listened event without any pdu
+moves the next anchor 100 us earlier and widens the window of its first packet by 200 us (up to a widening
+of 2 ms), `__hw_set_widen_drift`: anchor 16 = whole slots, anchor 7 = the bit offset (12-bit signed, `| 0x8000`),
+`WINCNTL0/1` = the window; the bit offset is relative to `625 - (0x1c800c & 0x3ff) - (0x1c8014 & 0xff)`.
+The next pdu (good or bad) puts the normal window (2 widenings + 50 us) back; the hardware resyncs the anchor.
+Not applied while the window is still the transmit window (connection start, update).
+
 ## Radio (`bt-rf.cpp`)
 - crystal load capacitors: WLA_CON8 bits 11-14 / 15-18, the sdk sets 10 / 10 (`clk_init_osc_cap`), the rom
   leaves 3 / 3 (`CONFIG_AC636N_OSC_CAP`).

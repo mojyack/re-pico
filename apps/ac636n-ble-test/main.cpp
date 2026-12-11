@@ -17,6 +17,9 @@
 namespace {
 constexpr auto run_ms       = u32(60'000);
 constexpr auto terminate_ms = u32(35'000); // after the start, the connection is ended from here
+#ifndef BLE_TEST_LATENCY
+#define BLE_TEST_LATENCY 0 // the slave latency asked for in the connection parameter update request
+#endif
 #ifndef BLE_TEST_VBG_TRIM
 #define BLE_TEST_VBG_TRIM -1 // the ram run has no band gap trim (the Free3's: 5), the trims are not stored
 #endif
@@ -510,9 +513,9 @@ auto run() -> void {
         }
         if(st == ble::State::connected) {
             if(!param_requested && now - connected_at > 5'000'000) {
-                // connection parameter update request: 7.5-15 ms, latency 0, timeout 2 s
+                // connection parameter update request: 7.5-15 ms, the latency, timeout 2 s
                 param_requested = true;
-                const u8 req[]  = {0x12, 1, 8, 0, 6, 0, 12, 0, 0, 0, 200, 0};
+                const u8 req[]  = {0x12, 1, 8, 0, 6, 0, 12, 0, BLE_TEST_LATENCY, 0, 200, 0};
                 l2cap::send(l2cap::cid_signal, req, sizeof(req));
                 print<"{} sig: param request\n">(now_ms());
             }

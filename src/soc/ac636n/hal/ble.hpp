@@ -48,7 +48,7 @@ struct Stats {
     u32 rx;      // good pdus
     u32 rx_bad;  // crc errors and the like
     u32 rx_drop; // rx queue full
-    u32 missed;  // connection events without a pdu received
+    u32 missed;  // connection events listened to without a pdu received (skipped ones not counted)
     u32 tx;      // pdus acknowledged
     u32 scan_req;
     u32 connects;
@@ -91,7 +91,7 @@ auto channel_map_update(const u8 (&channels)[5], u16 instant) -> bool;
 // end the connection (after the LL_TERMINATE_IND was acknowledged, or on receiving one)
 auto disconnect() -> void;
 // debugging: a trace of the events of the last connection (kind 'c' start, 'e' event, 'r' rx, 'b' bad rx,
-// 'u' update applied)
+// 'u' update applied, 'm' map applied, 'l' latency: hold count and anchor 9, 'w' window widened: the widening added)
 struct Trace {
     u32  t;
     char kind;

@@ -186,6 +186,49 @@ auto set_winoffset(const u32 slots) -> void {
     anchor_set(4, slots != 0 ? slots | 0x8000 : 0);
 }
 
+// __set_latency_enable / __set_latency_disable: the hardware may skip events (up to the latency) or not
+auto set_latency_skip(const bool skip) -> void {
+    const auto a2 = anchor_get(2) & ~0x800u;
+    if(!skip) {
+        anchor_set(2, a2);
+        return;
+    }
+    set_prio(30);
+    anchor_set(2, a2 | 0x800);
+    anchor_set(9, anchor_get(9) | 0x40);
+}
+
+// __hw_set_widen_drift: the next anchor earlier by widen us (anchor 16: whole slots, anchor 7: the bit
+// offset), and the window of its first packet. false: not set
+auto set_widen_drift(const u32 widen, const u32 win) -> bool {
+    const auto div   = i32(widen / 625);
+    const auto rem   = i32(widen % 625);
+    const auto clkn  = (anchor_get(0) & 0xffff) | (anchor_get(14) << 16 & 0xff'0000);
+    const auto phase = i32(625 - (ble(0x0c) & 0x3ff) - (ble(0x14) & 0xff)) & 0xffff;
+    auto       a7    = anchor_get(7);
+    if(i16(a7) & 0x800) {
+        a7 |= 0xf800;
+    }
+    const auto bitoff = i32(i16(a7));
+    const auto sum    = bitoff + phase;
+    auto       slots  = div;
+    auto       off    = bitoff - rem;
+    if((sum > 624 && sum - rem < 625) || u32(sum) < u32(rem)) {
+        slots = div + 1;
+    } else if(sum < 0 && sum - rem < -625) {
+        slots = div + 1;
+        off   = 625 - rem + bitoff;
+    }
+    if(u32(slots & 0xffff) >= clkn) {
+        return false;
+    }
+    anchor_set(16, u32(slots & 0xffff));
+    anchor_set(7, u32(u16(i16(off)) | 0x8000));
+    fp().wincntl0 = u16(win);
+    fp().wincntl1 = u16(win >> 16);
+    return true;
+}
+
 // le_hw_open's __set_hw_frame_init_4_2 and the local address (__set_local_addr)
 u8 local_addr[6];
 
@@ -268,9 +311,17 @@ bool           tx_busy[2];
 u32            widening; // us
 u32            timeout_us;
 u64            last_rx_us;
-bool           got_rx; // since the connection started
-bool           rx_in_event;
-u32            evts_since_start;
+bool           got_rx;         // since the connection started
+bool           rx_in_event;    // any pdu, good or bad, in the current event
+bool           acked_in_event; // a good pdu that acknowledged ours
+// slave latency (anchor 2 bit 11, the sdk's latency_en / latency_substate / hold_cnt): the events the
+// hardware must not skip from the next one on
+bool latency_on;
+u16  hold_cnt;
+// the receive window after missed events (ble_window_autozoom): the normal window, the widening added
+u32 window;
+u32 widen_auto;
+u32 evts_since_start;
 
 // a pending connection update or channel map update, applied by the event interrupt before its instant
 struct Pending {
@@ -284,9 +335,26 @@ struct Pending {
 };
 Pending pending;
 
+constexpr auto widen_step = u32(100); // us (config_vendor_le_bb 0)
+constexpr auto widen_max  = u32(2000);
+
 // the receive window is reset to the normal one (2 widenings) by the first good pdu after the
 // connection start or an update (link_layer.c __set_conn_winsize)
 bool reset_window;
+
+// __set_latency_hold_cnt(0, ...): the next n events at least are listened to
+auto hold_latency(const u16 n) -> void {
+    if(hold_cnt < n) {
+        hold_cnt = n;
+    }
+}
+
+// ble_latency_manualhold: no skipping from now on
+auto latency_manual_hold() -> void {
+    if(latency_on) {
+        set_latency_skip(false);
+    }
+}
 
 Trace trace_buf[trace_size];
 u32   trace_n;
@@ -348,7 +416,9 @@ auto connect_start(const u8* const data, const u8 txadd) -> void {
     f.anchor       = (f.anchor & 0x8000) | 4; // __set_conn_dead_times, 1M phy
     anchor_set(5, 0);                         // no instant
     set_winoffset(conn.win_offset != 0 ? conn.win_offset * 2 - 1 : 0);
-    set_hw_state(7, 0, conn.latency); // the slave latency is not used: every event is listened to
+    latency_on = conn.latency != 0;
+    hold_cnt   = 0;
+    set_hw_state(7, latency_on ? 1 : 0, conn.latency);
     set_widen(widening);
     anchor_set(8, 0); // no advertising delay
     anchor_set(3, 0);
@@ -374,6 +444,9 @@ auto connect_start(const u8* const data, const u8 txadd) -> void {
     trace('c', conn.win_offset, conn.interval);
     got_rx           = false;
     rx_in_event      = false;
+    acked_in_event   = false;
+    widen_auto       = 0;
+    window           = 0;
     evts_since_start = 0;
     last_rx_us       = time::now();
     rx_queue.clear();
@@ -443,10 +516,14 @@ auto conn_rx(const u32 slot) -> void {
     }
     got_rx     = true;
     last_rx_us = time::now();
+    if(stat & 0x100) {
+        acked_in_event = true;
+    }
     trace('r', f.evtcount, u16(dhdr), ch);
     if(reset_window) {
         reset_window = false;
-        set_winsize(50, 2 * widening + 50);
+        window       = 2 * widening + 50;
+        set_winsize(50, window);
     }
     const auto llid = u8(dhdr & 3);
     const auto len  = u8(dhdr >> 8);
@@ -462,6 +539,9 @@ auto conn_rx(const u32 slot) -> void {
     pdu->len  = len;
     __builtin_memcpy(pdu->data, rx_data(slot), len);
     rx_queue.push();
+    if(llid != 3) {
+        hold_latency(3); // an answer may follow
+    }
     time::wake();
 }
 
@@ -525,7 +605,8 @@ auto before_instant(const u16 evt, const u16 instant) -> bool {
 auto apply_update() -> void {
     const auto& p = pending.params;
     set_winsize(50, u32(p.win_size) * 1250 + 625 + pending.widening_offset);
-    set_hw_state(7, 0, p.latency);
+    latency_on = p.latency != 0;
+    set_hw_state(7, latency_on ? 1 : 0, p.latency);
     widening = cal_widening(p);
     if(widening > 500) {
         widening = 500; // config_btctler_le_slave_conn_update_winden
@@ -541,6 +622,7 @@ auto apply_update() -> void {
     conn.timeout    = p.timeout;
     timeout_us      = u32(p.timeout) * 10'000;
     reset_window    = true;
+    widen_auto      = 0;
 }
 
 [[gnu::interrupt]] auto event_isr() -> void {
@@ -566,10 +648,13 @@ auto apply_update() -> void {
     evt_count      = evt;
     trace('e', evt, fp().evtcount);
     evts_since_start += 1;
-    if(!rx_in_event) {
+    const auto rx_any = rx_in_event;
+    const auto acked  = acked_in_event;
+    if(!rx_any) {
         stats_.missed += 1;
     }
-    rx_in_event = false;
+    rx_in_event    = false;
+    acked_in_event = false;
     if(pending.update && !before_instant(evt, u16(pending.update_instant - 1))) {
         pending.update = false;
         apply_update();
@@ -580,6 +665,35 @@ auto apply_update() -> void {
         pending.chmap = false;
         __builtin_memcpy(conn.channels, pending.channels, 5);
         set_channel_map(pending.channels);
+    }
+    if(latency_on) {
+        // every event while something is to be sent, after one without an acknowledgement, and before
+        // an instant (the event before it applies the change)
+        if(tx_busy[0] || tx_busy[1] || tx_queue.size() != 0 || !acked || pending.update || pending.chmap) {
+            hold_latency(1);
+        }
+        if(hold_cnt != 0) {
+            hold_cnt -= 1;
+            set_latency_skip(false);
+        } else {
+            set_latency_skip(true);
+        }
+        trace('l', hold_cnt, u16(anchor_get(9)));
+    }
+    // ble_window_autozoom: each event without a pdu moves the next anchor 100 us earlier and widens its
+    // window by 200 us (up to 2 ms of widening), the next pdu restores the normal window
+    if(!reset_window) {
+        if(rx_any) {
+            if(widen_auto != 0) {
+                widen_auto    = 0;
+                fp().wincntl0 = u16(window);
+                fp().wincntl1 = u16(window >> 16);
+            }
+        } else if(widening + widen_step + widen_auto < widen_max &&
+                  set_widen_drift(widen_step, window + 2 * (widen_auto + widen_step))) {
+            widen_auto += widen_step;
+            trace('w', evt, u16(widen_auto));
+        }
     }
     // ll_conn_fast_supervision_timer_handler (6 events) and the supervision timeout
     if(!got_rx ? evts_since_start >= 6 : time::now() - last_rx_us > timeout_us) {
@@ -729,6 +843,8 @@ auto send(const Pdu& pdu) -> bool {
     *p = pdu;
     tx_queue.push();
     tx_process();
+    hold_latency(2);
+    latency_manual_hold();
     return true;
 }
 
