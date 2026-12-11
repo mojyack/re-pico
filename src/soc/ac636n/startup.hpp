@@ -5,6 +5,17 @@ namespace startup {
 // true in the flashed firmware (startup-flash.cpp), false in the ram run (startup.cpp)
 extern bool from_flash;
 
+// what the flashed firmware's early start-up saw (all 0 in the ram run)
+struct BootInfo {
+    u32  unhealthy; // the crash counter at this boot, this boot included
+    u32  boots;
+    bool keep_valid; // the kept record was there
+    bool usb;        // usb power
+    bool key;        // the boot key held
+    bool requested;  // the previous boot asked for the download mode
+};
+auto boot_info() -> BootInfo;
+
 // called by the idle loop (coop::idle): clears the watchdog and marks the boot healthy after a while
 // (the flashed firmware, nothing in the ram run)
 auto service(u64 now) -> void;

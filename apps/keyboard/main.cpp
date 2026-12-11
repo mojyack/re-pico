@@ -1,0 +1,363 @@
+// the freex keyboard (subprojects/freex) on the free3: usb (cdc: the configuration protocol, hid: the
+// reports), the keys, the leds. the ram run takes the usb over from the rom and ends in the download
+// mode again (the log stays in ram).
+#include <app.hpp>
+#include <coop/ext-event.hpp>
+#include <coop/promise.hpp>
+#include <coop/runner.hpp>
+#include <coop/timer.hpp>
+#include <hal/usb.hpp>
+#include <noxx/array.hpp>
+
+#include "../../src/soc/ac636n/boot.hpp"
+#include "../../src/soc/ac636n/hal/time.hpp"
+#include "../../src/soc/ac636n/print.hpp"
+#include "../../src/soc/ac636n/startup.hpp"
+#include "keyboard.hpp"
+
+namespace kb {
+namespace {
+// cdc transmit ring: the protocol's responses, sent by tx_task
+constexpr auto tx_size = usize(2048);
+
+noxx::Array<u8, tx_size> tx_ring;
+usize                    tx_head; // next write
+usize                    tx_tail; // next read
+u32                      tx_dropped;
+
+// hid reports (id + report) queued for the interrupt endpoint, sent by hid_task
+constexpr auto hid_queue_size = usize(16);
+
+struct QueuedReport {
+    u8                                       size;
+    noxx::Array<u8, 1 + freex::hid_max_size> data;
+};
+
+noxx::Array<QueuedReport, hid_queue_size> hid_queue;
+usize                                     hid_head;
+usize                                     hid_tail;
+
+// host slots and their profiles
+u8                          host = host_usb;
+noxx::Array<u8, host_count> host_profiles;
+
+// an action of the protocol, run after its response is out
+auto pending_action = freex::PlatformAction::None;
+auto pending_at     = u32(0);
+
+[[noreturn]] auto enter_download_mode() -> void {
+    print<"download mode at {} ms\n">(now_ms());
+    leds::off();
+    usb::deinit();
+    if(startup::from_flash) {
+        boot::reset_to_download_mode();
+    }
+    boot::enter_download_mode();
+}
+
+[[noreturn]] auto reboot() -> void {
+    leds::off();
+    usb::deinit();
+    boot::reset();
+}
+
+auto run_pending_action(const u32 now) -> void {
+    if(pending_action == freex::PlatformAction::None || i32(now - pending_at) < 0) {
+        return;
+    }
+    switch(pending_action) {
+    case freex::PlatformAction::Reboot:
+        reboot();
+    case freex::PlatformAction::EnterDownloadMode:
+        enter_download_mode();
+    default:
+        pending_action = freex::PlatformAction::None;
+        break;
+    }
+}
+
+auto tx_task() -> coop::Async<void> {
+    while(true) {
+        if(tx_head == tx_tail) {
+            co_await coop::sleep_us(scan_ms * 1000);
+            continue;
+        }
+        if(!usb_configured()) {
+            tx_tail = tx_head;
+            continue;
+        }
+        const auto end = tx_head > tx_tail ? tx_head : tx_size;
+        const auto n   = usb::write({tx_ring.data + tx_tail, end - tx_tail});
+        tx_tail        = (tx_tail + n) % tx_size;
+        if(n == 0) {
+            co_await coop::wait_for_event(usb::write_event, 100'000);
+        }
+    }
+}
+
+auto rx_task() -> coop::Async<void> {
+    auto buf = noxx::Array<u8, 64>();
+    while(true) {
+        co_await coop::wait_for_event(usb::read_event, 1'000'000);
+        while(true) {
+            const auto n = usb::read(buf);
+            if(n == 0) {
+                break;
+            }
+            proto.feed({buf.data, n}, now_ms());
+        }
+    }
+}
+
+auto hid_task() -> coop::Async<void> {
+    while(true) {
+        if(hid_head == hid_tail) {
+            co_await coop::sleep_us(1000);
+            continue;
+        }
+        if(!usb_configured()) {
+            hid_tail = hid_head;
+            continue;
+        }
+        const auto& r = hid_queue[hid_tail];
+        if(usb::hid::send({r.data.data, r.size})) {
+            hid_tail = (hid_tail + 1) % hid_queue_size;
+        } else {
+            co_await coop::wait_for_event(usb::hid::send_event, 100'000);
+        }
+    }
+}
+
+auto control_task() -> coop::Async<void> {
+    while(true) {
+        co_await coop::wait_for_event(usb::control_event);
+        const auto e = usb::pop_event();
+        if(e == usb::Event::Configured) {
+            print<"usb: configured at {} ms\n">(now_ms());
+        } else if(e == usb::Event::Deconfigured) {
+            print<"usb: deconfigured at {} ms\n">(now_ms());
+            engine.release_all();
+        }
+    }
+}
+
+auto scan_task() -> coop::Async<void> {
+    auto next = now_ms();
+    while(true) {
+        const auto now = now_ms();
+        keys_scan(now);
+        engine.tick(now);
+        // a report lost (or sent while the output was not ready): send the state again
+        if(hid.pending != 0 && output_ready()) {
+            hid.flush();
+        }
+        leds::tick(now);
+        run_pending_action(now);
+        next += scan_ms;
+        if(i32(next - now_ms()) < 0) {
+            next = now_ms();
+        }
+        co_await coop::sleep_us(u64(next - now_ms()) * 1000);
+    }
+}
+
+auto run() -> void {
+    print<"keyboard: start at {} ms\n">(now_ms());
+    config.init(CONFIG_KB_CONFIG_SECTOR_A, CONFIG_KB_CONFIG_SECTOR_B);
+    engine.init(hid, config.keymap);
+    engine.set_profile(host_profiles[host]);
+    leds::init();
+    keys_init();
+    lights.show_profile(engine.profile, now_ms());
+    print<"config: {}, {} bytes\n">(config.source == freex::ConfigSource::Stored ? "stored" : "default", config.size);
+    if(usb_power()) {
+        usb::init();
+    }
+    auto runner = coop::Runner();
+    runner.push_task(control_task());
+    runner.push_task(rx_task());
+    runner.push_task(tx_task());
+    runner.push_task(hid_task());
+    runner.push_task(scan_task());
+    runner.run();
+}
+} // namespace
+
+auto now_ms() -> u32 {
+    return u32(time::now() / 1000);
+}
+
+auto usb_power() -> bool {
+    return boot::usb_power();
+}
+
+auto usb_configured() -> bool {
+    return usb::current_config() != 0;
+}
+
+auto output_ready() -> bool {
+    return usb_configured();
+}
+
+auto host_profile_note() -> void {
+    if(host < host_count) {
+        host_profiles[host] = engine.base_profile;
+    }
+}
+} // namespace kb
+
+namespace freex::platform {
+using namespace kb;
+
+auto send(const noxx::Span<const u8> frame) -> void {
+    const auto used = (tx_head + tx_size - tx_tail) % tx_size;
+    if(frame.size() > tx_size - 1 - used) {
+        tx_dropped += 1;
+        return;
+    }
+    for(auto i = usize(0); i < frame.size(); i += 1) {
+        tx_ring[tx_head] = frame[i];
+        tx_head          = (tx_head + 1) % tx_size;
+    }
+}
+
+auto info(noxx::SpanWriter& out) -> bool {
+    const auto     boot    = startup::boot_info();
+    const auto     sleep   = time::sleep_stats();
+    const auto     flags   = u8((boot.keep_valid ? 1 : 0) | (boot.usb ? 2 : 0) | (boot.key ? 4 : 0) |
+                                (usb_configured() ? 8 : 0) | (boot.requested ? 16 : 0));
+    constexpr char build[] = "freex on re-pico";
+    return out.append_obj<u8>(info_version) &&
+           out.append_obj<u8>(CONFIG_KB_MODEL_ID) &&
+           out.append_obj<u16>(fw_version) &&
+           out.append_obj<u32>(now_ms()) &&
+           out.append_obj<u32>(boot.boots) &&
+           out.append_obj<u32>(boot.unhealthy) &&
+           out.append_obj<u8>(flags) &&
+           out.append_obj<u8>(0) &&  // reset source
+           out.append_obj<u16>(0) && // battery mv
+           out.append_obj<u32>(proto.frames_ok) &&
+           out.append_obj<u32>(proto.frames_bad) &&
+           out.append_obj<u32>(tx_dropped) &&
+           out.append_obj<u8>(0) && // charge state
+           out.append_obj<u8>(usb_power() ? 1 : 0) &&
+           out.append_obj<u8>(keys_state()) &&
+           out.append_obj<u8>(0) &&
+           out.append_obj<u8>(engine.profile) &&
+           out.append_obj<u8>(u8(kb::config.source)) &&
+           out.append_obj<u16>(freex::blob_version) &&
+           out.append_obj<u16>(freex::blob_max_size) &&
+           out.append_obj<u32>(kb::config.source == freex::ConfigSource::Stored ? kb::config.store.sequence : 0) &&
+           out.append_obj<u32>(sleep.sleeps) &&
+           out.append_obj<u32>(u32(sleep.slept_us / 1000)) &&
+           out.append_obj<u32>(0) && // time in the fast scan
+           out.append_span({(const u8*)build, sizeof(build)});
+}
+
+auto action_allowed(const PlatformAction action) -> bool {
+    return action == PlatformAction::Reboot || action == PlatformAction::EnterDownloadMode;
+}
+
+auto action(const PlatformAction action, u8 /*arg*/) -> void {
+    // let the response leave the device first; the download mode is shown a little before (purple)
+    pending_action = action;
+    pending_at     = now_ms() + (action == PlatformAction::EnterDownloadMode ? 400 : 100);
+    if(action == PlatformAction::EnterDownloadMode) {
+        leds::download(LightsDownload::Requested);
+    }
+}
+
+auto hid_send(const u8 report_id, const noxx::Span<const u8> report) -> bool {
+    const auto next = (hid_head + 1) % hid_queue_size;
+    if(!output_ready() || next == hid_tail || report.size() > hid_max_size) {
+        return false;
+    }
+    auto& r   = hid_queue[hid_head];
+    r.size    = u8(1 + report.size());
+    r.data[0] = report_id;
+    for(auto i = usize(0); i < report.size(); i += 1) {
+        r.data[1 + i] = report[i];
+    }
+    hid_head = next;
+    return true;
+}
+
+auto hid_report(const u8 report_id, const noxx::Span<const u8> report) -> u8 {
+    constexpr u8 sizes[HidReport::Count] = {0, hid_keyboard_size, hid_consumer_size, hid_mouse_size, hid_absolute_size, hid_touch_size};
+    if(report_id == 0 || report_id >= HidReport::Count || report.size() != sizes[report_id]) {
+        return Status::BadParameter;
+    }
+    if(!output_ready()) {
+        return Status::Unsupported;
+    }
+    return hid_send(report_id, report) ? Status::Ok : Status::Busy;
+}
+
+auto ble(noxx::SpanReader& /*payload*/, noxx::SpanWriter& /*out*/) -> u8 {
+    return Status::Unsupported;
+}
+
+auto led(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
+    return leds::request(payload, out);
+}
+
+auto profile(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
+    const auto size = payload.buf.size;
+    if(size > 1 || (size == 1 && payload.buf.data[0] >= engine_profiles)) {
+        return Status::BadParameter;
+    }
+    if(size == 1) {
+        engine.set_profile(payload.buf.data[0]);
+        profile_changed(engine.profile);
+    }
+    return out.append_obj<u8>(host) &&
+                   out.append_obj<u8>(engine.profile) &&
+                   out.append_obj<u8>(host_count) &&
+                   out.append_span(host_profiles) &&
+                   out.append_span(host_profiles) // stored (P5c)
+               ? Status::Ok
+               : Status::BadParameter;
+}
+
+auto power(noxx::SpanReader& /*payload*/, noxx::SpanWriter& /*out*/) -> u8 {
+    return Status::Unsupported;
+}
+
+auto body(noxx::SpanReader& /*payload*/, noxx::SpanWriter& /*out*/) -> u8 {
+    return Status::Unsupported;
+}
+
+auto config(const u8 command, noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
+    const auto status = kb::config.command(command, payload, out);
+    if(command == Command::ConfigCommit) {
+        leds::shot(status == Status::Ok ? LightsShot::ConfigOk : LightsShot::ConfigBad, now_ms());
+    }
+    return status;
+}
+
+auto config_changing() -> void {
+    // back to the profile the keys were in before any momentary one; everything released
+    engine.set_profile(engine.base_profile);
+}
+
+// the config store: in ram only for now (P5c: the flash)
+auto flash_read(u32 /*addr*/, noxx::Span<u8> /*buf*/) -> bool {
+    return false;
+}
+
+auto flash_erase(u32 /*addr*/) -> bool {
+    return false;
+}
+
+auto flash_write(u32 /*addr*/, noxx::Span<const u8> /*data*/) -> bool {
+    return false;
+}
+} // namespace freex::platform
+
+auto app_main() -> void {
+    if(!startup::from_flash) {
+        print<"take over the usb from the rom\n">();
+        startup::take_over(kb::run);
+    }
+    kb::run();
+}

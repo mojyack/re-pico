@@ -35,6 +35,10 @@ alignas(8) u8 take_over_stack[0x1000];
 namespace startup {
 bool from_flash = false;
 
+auto boot_info() -> BootInfo {
+    return {};
+}
+
 auto service(const u64 now) -> void {
     if(taken_over && now - last_wdt_clear >= 500'000) {
         wdt::clear();

@@ -25,4 +25,15 @@
 #define CONFIG_USB_MANUFACTURER "re-pico"
 #define CONFIG_USB_PRODUCT      "Free3"
 
-#define CONFIG_APP "ac636n-usb-test"
+// the keyboard (apps/keyboard): keys active low with pull-ups, k1..k3 from the strap loop end
+#define CONFIG_KB_MODEL_ID        1 // info: 1 free3, 2 free2
+#define CONFIG_KB_PIN_POWER       GPIO_LINE(A, 5)
+#define CONFIG_KB_PIN_K1          GPIO_LINE(B, 3)
+#define CONFIG_KB_PIN_K2          GPIO_LINE(B, 1)
+#define CONFIG_KB_PIN_K3          GPIO_LINE(A, 6)
+#define CONFIG_KB_KEYS            3
+// the config store: two 4 KiB sectors right below the vm area
+#define CONFIG_KB_CONFIG_SECTOR_A 0x75000
+#define CONFIG_KB_CONFIG_SECTOR_B 0x76000
+
+#define CONFIG_APP "keyboard"

@@ -110,6 +110,19 @@ auto early_boot() -> void {
 }
 } // namespace
 
+auto boot_info() -> BootInfo {
+    const auto& b = boot_state;
+    const auto  k = boot::keep_get();
+    return {
+        .unhealthy  = b.keep_valid ? b.keep_at_boot.unhealthy + 1 : 1,
+        .boots      = k.boots,
+        .keep_valid = b.keep_valid,
+        .usb        = b.usb,
+        .key        = b.key,
+        .requested  = b.requested,
+    };
+}
+
 auto service(const u64 now) -> void {
     if(now - last_wdt_clear >= 1'000'000) {
         last_wdt_clear = now;

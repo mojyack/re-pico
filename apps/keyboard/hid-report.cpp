@@ -1,4 +1,4 @@
-// the report map of hanlinyue-freex (platform/jl/usb_hid.c, DESIGN.md §7)
+// the hid report map of the freex keyboard (report ids and layouts: src/freex/hid.hpp)
 #include <hal/usb.hpp>
 
 namespace {

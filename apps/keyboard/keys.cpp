@@ -1,0 +1,221 @@
+// the key scan: debounce, power button gestures, the brightness mode, the key engine
+//
+// power button gestures: keys pressed while the power button is down, and every key in the
+// brightness mode, are taken here and never reach the key engine (nor their release)
+// - power click: next profile
+// - power held 3 s, released: soft-off (refused with usb power)
+// - power + k1 released before 3 s: brightness mode (k1 darker, k2 brighter, power: mode leds <->
+//   keycap lights, ends after 3 s without a key); held 3 s: ble pairing (P6)
+// - power + k2: the battery level
+#include "../../src/soc/ac636n/hal/gpio.hpp"
+#include "keyboard.hpp"
+
+namespace kb {
+namespace {
+constexpr auto power_off_hold_ms = u32(3000);
+constexpr auto bright_idle_ms    = u32(3000); // the brightness mode ends after this long without a key
+constexpr auto bright_repeat_ms  = u32(400);  // auto-repeat: first after this, then every bright_rate_ms
+constexpr auto bright_rate_ms    = u32(150);
+
+constexpr gpio::Line pins[] = {
+    CONFIG_KB_PIN_POWER,
+    CONFIG_KB_PIN_K1,
+    CONFIG_KB_PIN_K2,
+#if CONFIG_KB_KEYS > 2
+    CONFIG_KB_PIN_K3,
+#endif
+};
+constexpr auto pin_count = sizeof(pins) / sizeof(pins[0]);
+
+auto key_bit(const u8 key) -> u8 {
+    return u8(KeyBit::K1 << key);
+}
+
+u8   state;       // debounced KeyBit
+u8   last_raw;    // the last sample
+u8   captured;    // engine keys (bit k) taken by a gesture, until released
+u8   power_combo; // engine keys pressed while the power button is down
+bool power_done;  // the current power press has done its gesture
+u32  power_down_ms;
+bool bright_mode;
+u32  bright_last_ms;
+u32  bright_next_ms;  // next auto-repeat step (0: none)
+bool battery_keys;    // the battery display waits for power and k2 to be released
+bool momentary_shown; // a momentary profile was active at the last profile change
+
+auto bright_end() -> void {
+    bright_mode = false;
+    lights.set_bright_mode(false); // P5c: stores b and k
+}
+
+auto power_edge(const bool down, const u32 now) -> void {
+    if(down) {
+        power_down_ms = now;
+        power_combo   = 0;
+        power_done    = false;
+        if(bright_mode) {
+            // a power press in the brightness mode only switches the target
+            power_done = true;
+            lights.set_bright_target(lights.bright_target == freex::LightsTarget::Mode ? freex::LightsTarget::Keys : freex::LightsTarget::Mode);
+            bright_last_ms = now;
+        }
+        return;
+    }
+    lights.set_hold(freex::LightsHold::None, now);
+    if(power_done) {
+        return;
+    }
+    if(power_combo & 1) {
+        // power + k1 released before the pairing: brightness mode; keys still held stay captured
+        bright_mode    = true;
+        bright_last_ms = now;
+        bright_next_ms = 0;
+        lights.set_bright_mode(true);
+    } else if(power_combo != 0) {
+        // another combination: nothing
+    } else if(now - power_down_ms >= power_off_hold_ms) {
+        // P5d: soft-off without usb power
+        leds::shot(freex::LightsShot::PowerOffRefused, now);
+    } else {
+        engine.set_profile(u8((engine.base_profile + 1) % freex::engine_profiles));
+        freex::platform::profile_changed(engine.profile);
+    }
+}
+
+// power button held: progress bars, pairing at 3 s (power + k1)
+auto power_tick(const u32 now) -> void {
+    if(battery_keys && !(state & (KeyBit::Power | key_bit(1)))) {
+        battery_keys = false;
+        lights.release_shot(now);
+    }
+    if(!(state & KeyBit::Power)) {
+        return;
+    }
+    auto hold = u8(freex::LightsHold::None);
+    if(!power_done && (power_combo & 1) && (state & key_bit(0))) {
+        if(now - power_down_ms >= power_off_hold_ms) {
+            power_done = true; // P6: pairing
+        } else {
+            hold = freex::LightsHold::Pairing;
+        }
+    } else if(!power_done && power_combo == 0) {
+        hold = freex::LightsHold::PowerOff; // the bar stays full until the release
+    }
+    lights.set_hold(hold, power_down_ms);
+}
+
+auto bright_step(const u8 key, const bool flash_at_end, const u32 now) -> void {
+    if(key <= 1) {
+        lights.bright_step(key == 0 ? -1 : 1, flash_at_end, now);
+    }
+}
+
+// an engine key changed
+auto engine_key_edge(const u8 key, const bool down, const u32 now) -> void {
+    const auto bit = u8(1 << key);
+    if(!down) {
+        if(captured & bit) {
+            captured &= u8(~bit);
+        } else {
+            engine.key(key, false, now);
+        }
+        return;
+    }
+    if(bright_mode) {
+        captured |= bit;
+        bright_last_ms = now;
+        bright_next_ms = now + bright_repeat_ms;
+        bright_step(key, true, now);
+    } else if(state & KeyBit::Power) {
+        captured |= bit;
+        power_combo |= bit;
+        // power + k2 (without k1): battery level
+        if(key == 1 && !(power_combo & 1) && !power_done) {
+            power_done   = true;
+            battery_keys = true;
+            leds::shot(freex::LightsShot::Battery, now);
+        }
+    } else {
+        engine.key(key, true, now);
+    }
+}
+
+auto bright_tick(const u32 now) -> void {
+    if(!bright_mode) {
+        return;
+    }
+    const auto held = u8(captured & (state >> 1) & 3); // k1 / k2 held in the mode
+    if(held != 0) {
+        bright_last_ms = now;
+        if(bright_next_ms != 0 && i32(now - bright_next_ms) >= 0) {
+            bright_next_ms = now + bright_rate_ms;
+            bright_step(held & 1 ? 0 : 1, false, now);
+        }
+    } else if(state & KeyBit::Power) {
+        bright_last_ms = now; // the power button held (a target switch): not idle
+    } else if(now - bright_last_ms >= bright_idle_ms) {
+        bright_end();
+    }
+}
+} // namespace
+
+auto keys_init() -> void {
+    for(const auto& pin : pins) {
+        gpio::configure(pin, gpio::Pull::Up);
+        gpio::configure(pin, gpio::Mode::Input);
+    }
+}
+
+auto keys_scan(const u32 now) -> void {
+    auto raw = u8(0);
+    for(auto i = usize(0); i < pin_count; i += 1) {
+        if(!gpio::get(pins[i])) {
+            raw |= u8(1 << i);
+        }
+    }
+    // a key is taken when two samples in a row agree
+    const auto stable  = u8(~(raw ^ last_raw));
+    const auto next    = u8((state & ~stable) | (raw & stable));
+    const auto changed = u8(next ^ state);
+    state              = next;
+    last_raw           = raw;
+    if(changed != 0) {
+        lights.note_activity(now);
+    }
+    if(changed & KeyBit::Power) {
+        power_edge(state & KeyBit::Power, now);
+    }
+    for(auto key = u8(0); key < CONFIG_KB_KEYS; key += 1) {
+        if(changed & key_bit(key)) {
+            const auto down = (state & key_bit(key)) != 0;
+            lights.key(key, down, now);
+            engine_key_edge(key, down, now);
+        }
+    }
+    bright_tick(now);
+    power_tick(now);
+    if(engine.momentary_key < 0) {
+        momentary_shown = false;
+    }
+}
+
+auto keys_state() -> u8 {
+    return state;
+}
+
+auto keys_busy() -> bool {
+    return state != 0 || last_raw != 0 || captured != 0 || bright_mode;
+}
+} // namespace kb
+
+namespace freex::platform {
+auto profile_changed(const u8 profile) -> void {
+    // a momentary profile (pressed / released) is shown dimmed while held, not blinked
+    const auto momentary = kb::engine.momentary_key >= 0;
+    if(!momentary && !kb::momentary_shown) {
+        kb::lights.show_profile(profile, kb::now_ms());
+    }
+    kb::momentary_shown = momentary;
+    kb::host_profile_note();
+}
+} // namespace freex::platform
