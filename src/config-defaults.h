@@ -21,6 +21,11 @@
 #error "CONFIG_APP is required"
 #endif
 
+// uart bootloader (src/soc/<soc>/boot.cpp), the firmware is downloaded to ram with make send
+#ifndef CONFIG_BOOTLOADER
+#define CONFIG_BOOTLOADER 0
+#endif
+
 // console uart
 #if !defined(CONFIG_UART_TX) || !defined(CONFIG_UART_RX) || !defined(CONFIG_UART_BAUD)
 #error "CONFIG_UART_TX, CONFIG_UART_RX and CONFIG_UART_BAUD are required"

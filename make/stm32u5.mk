@@ -7,9 +7,6 @@ $(call require-config,CONFIG_SOC_STM32U5)
 
 CFLAGS += -mcpu=cortex-m33 -mfloat-abi=soft -I$(OUT) -Wno-c99-designator
 
-# UART bootloader download settings (see src/soc/stm32u5/boot.cpp, tools/send-firmware.py)
-SERIAL ?= /dev/ttyACM0
-
 # firmware objects, shared by flash and ram link variants
 OBJS-1 += $(OUT)/soc/stm32u5/startup.o \
 		  $(OUT)/soc/stm32u5/system.o \
@@ -38,6 +35,7 @@ all: $(OUT)/firmware.bin
 $(OUT)/firmware.elf: $(OUT)/soc/stm32u5/link.ld $(OBJS-1)
 	$(LD) $(LDFLAGS) -T $^ -o $@
 
+ifeq ($(CONFIG_BOOTLOADER),1)
 # ram variant
 $(OUT)/firmware-ram.elf: $(OUT)/soc/stm32u5/link-ram.ld $(OBJS-1)
 	$(LD) $(LDFLAGS) -T $^ -o $@
@@ -58,13 +56,17 @@ $(OUT)/boot.elf: $(OUT)/soc/stm32u5/link-boot.ld \
 				 $(OUT)/inflate.o \
 				 $(OUT)/serial.o
 	$(LD) $(LDFLAGS) -T $^ -o $@
+endif
 
 # custom commands
-.PHONY: flash flash-boot send
+.PHONY: flash
 
 # halow firmware store, written along with the firmware or the bootloader
 ifeq ($(CONFIG_HALOW),1)
-flash flash-boot: flash-halow-fw-store
+flash: flash-halow-fw-store
+ifeq ($(CONFIG_BOOTLOADER),1)
+flash-boot: flash-halow-fw-store
+endif
 
 .PHONY: flash-halow-fw-store
 flash-halow-fw-store: $(OUT)/halow-fw-store.bin
@@ -75,9 +77,9 @@ endif
 flash: $(OUT)/firmware.bin
 	st-flash --reset write $< 0x08000000
 
+ifeq ($(CONFIG_BOOTLOADER),1)
 # flash bootloader
+.PHONY: flash-boot
 flash-boot: $(OUT)/boot.bin
 	st-flash --reset write $< 0x08000000
-
-send: $(OUT)/firmware-ram.bin
-	python3 tools/send-firmware.py -p $(SERIAL) -b $(CONFIG_UART_BAUD) $<
+endif

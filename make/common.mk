@@ -93,6 +93,14 @@ ifneq ($(CONFIG_LOADED),)
 include apps/$(CONFIG_APP)/app.mk
 endif
 
+# uart bootloader (src/soc/<soc>/boot.cpp): send the ram firmware with make SERIAL=/dev/... send
+ifeq ($(CONFIG_BOOTLOADER),1)
+.PHONY: send
+send: $(OUT)/firmware-ram.bin
+	@test -n "$(SERIAL)" || { echo "set SERIAL=<port of the bootloader>"; exit 1; }
+	python3 tools/send-firmware.py -p $(SERIAL) -b $(CONFIG_UART_BAUD) $<
+endif
+
 # halow firmware blob
 
 ifeq ($(CONFIG_HALOW),1)

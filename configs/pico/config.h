@@ -14,3 +14,6 @@
 #define CONFIG_USB_CDC 1
 
 #define CONFIG_APP "shell"
+
+// build the uart bootloader (make flash-boot) and the ram firmware for it (make send)
+#define CONFIG_BOOTLOADER 1

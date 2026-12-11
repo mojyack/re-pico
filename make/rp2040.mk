@@ -7,9 +7,6 @@ $(call require-config,CONFIG_SOC_RP2040)
 
 CFLAGS += -mcpu=cortex-m0 -Wno-atomic-alignment -Wno-c99-designator
 
-# UART bootloader download settings (see src/soc/rp2040/boot.cpp, tools/send-firmware.py)
-SERIAL ?= /dev/ttyUSB0
-
 # firmware objects, shared by flash and ram link variants (boot2 is flash-only)
 OBJS-1 += $(OUT)/soc/rp2040/startup.o \
 		  $(OUT)/soc/rp2040/atomic.o \
@@ -35,6 +32,7 @@ OBJS-1 += $(OUT)/soc/rp2040/hw/rom.o \
 $(OUT)/firmware.elf: $(OUT)/soc/rp2040/link.ld $(OUT)/soc/rp2040/boot2.o $(OBJS-1)
 	$(LD) $(LDFLAGS) -T $^ -o $@
 
+ifeq ($(CONFIG_BOOTLOADER),1)
 # ram variant (downloaded to SRAM by the bootloader)
 $(OUT)/firmware-ram.elf: $(OUT)/soc/rp2040/link-ram.ld $(OBJS-1)
 	$(LD) $(LDFLAGS) -T $^ -o $@
@@ -59,6 +57,7 @@ $(OUT)/boot.elf: $(OUT)/soc/rp2040/link-boot.ld \
 				 $(OUT)/inflate.o \
 				 $(OUT)/serial.o
 	$(LD) $(LDFLAGS) -T $^ -o $@
+endif
 
 # flash images carry the boot2 crc and are packed into uf2
 $(OUT)/%-crc.bin: $(OUT)/%.bin
@@ -68,16 +67,15 @@ $(OUT)/%.uf2: $(OUT)/%-crc.bin
 	python tools/uf2/utils/uf2conv.py -b 0x10000000 -f 0xe48bff56 -c $< -o $@
 
 # custom commands
-.PHONY: flash flash-boot send
+.PHONY: flash
 
 # flash firmware
 flash: $(OUT)/firmware.uf2
 	picotool load -x $<
 
+ifeq ($(CONFIG_BOOTLOADER),1)
 # flash bootloader
+.PHONY: flash-boot
 flash-boot: $(OUT)/boot.uf2
 	picotool load -x $<
-
-# send ram firmware to the running bootloader over uart
-send: $(OUT)/firmware-ram.bin
-	python3 tools/send-firmware.py -p $(SERIAL) -b $(CONFIG_UART_BAUD) $<
+endif
