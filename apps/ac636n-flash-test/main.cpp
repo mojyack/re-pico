@@ -55,6 +55,18 @@ auto keys() -> coop::Async<void> {
     }
 }
 
+#if defined(AC636N_FLASH_TEST_HANG)
+// the watchdog check: a hang 3 s after the boot (interrupts off, no idle), before the boot is healthy.
+// expected: watchdog resets, the 4th boot enters the download mode (crash counter)
+auto hang() -> coop::Async<void> {
+    co_await coop::sleep_us(3'000'000);
+    print<"hang: now\n">();
+    asm volatile("cli");
+    while(true) {
+    }
+}
+#endif
+
 auto report() -> coop::Async<void> {
     co_await coop::sleep_us(15'000'000);
     const auto s = time::sleep_stats();
@@ -69,5 +81,8 @@ auto app_main() -> void {
     runner.push_task(blink());
     runner.push_task(keys());
     runner.push_task(report());
+#if defined(AC636N_FLASH_TEST_HANG)
+    runner.push_task(hang());
+#endif
     runner.run();
 }
