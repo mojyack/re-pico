@@ -10,6 +10,7 @@
 #include <noxx/array.hpp>
 
 #include "../../src/soc/ac636n/boot.hpp"
+#include "../../src/soc/ac636n/hal/flash.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
 #include "../../src/soc/ac636n/print.hpp"
 #include "../../src/soc/ac636n/startup.hpp"
@@ -37,16 +38,38 @@ noxx::Array<QueuedReport, hid_queue_size> hid_queue;
 usize                                     hid_head;
 usize                                     hid_tail;
 
-// host slots and their profiles
-u8                          host = host_usb;
-noxx::Array<u8, host_count> host_profiles;
-
 // an action of the protocol, run after its response is out
 auto pending_action = freex::PlatformAction::None;
 auto pending_at     = u32(0);
 
+// usb serial number: the first 8 bytes of the flash's unique id in hex (as the jieli sdk)
+noxx::Array<char, 17> serial;
+
+auto make_serial() -> void {
+    auto uid = noxx::Array<u8, flash::uid_size>();
+    flash::read_uid(uid.data);
+    constexpr auto hex = "0123456789ABCDEF";
+    for(auto i = 0; i < 8; i += 1) {
+        serial[i * 2]     = hex[uid[i] >> 4];
+        serial[i * 2 + 1] = hex[uid[i] & 0xf];
+    }
+    serial[16] = '\0';
+}
+
+// the sectors of the stores
+auto flash_allowed(const u32 addr, const usize size) -> bool {
+    constexpr u32 sectors[] = {CONFIG_KB_CONFIG_SECTOR_A, CONFIG_KB_CONFIG_SECTOR_B, CONFIG_KB_STATE_SECTOR_A, CONFIG_KB_STATE_SECTOR_B};
+    for(const auto s : sectors) {
+        if(addr >= s && size <= freex::store_sector && addr - s <= freex::store_sector - size) {
+            return true;
+        }
+    }
+    return false;
+}
+
 [[noreturn]] auto enter_download_mode() -> void {
     print<"download mode at {} ms\n">(now_ms());
+    persist::flush();
     leds::off();
     usb::deinit();
     if(startup::from_flash) {
@@ -56,6 +79,7 @@ auto pending_at     = u32(0);
 }
 
 [[noreturn]] auto reboot() -> void {
+    persist::flush();
     leds::off();
     usb::deinit();
     boot::reset();
@@ -152,6 +176,7 @@ auto scan_task() -> coop::Async<void> {
             hid.flush();
         }
         leds::tick(now);
+        persist::tick(now);
         run_pending_action(now);
         next += scan_ms;
         if(i32(next - now_ms()) < 0) {
@@ -163,10 +188,14 @@ auto scan_task() -> coop::Async<void> {
 
 auto run() -> void {
     print<"keyboard: start at {} ms\n">(now_ms());
+    const auto s = flash::state();
+    print<"flash: id {06x}, sfc con {08x}\n">(flash::read_id(), s.sfc_con);
+    make_serial();
     config.init(CONFIG_KB_CONFIG_SECTOR_A, CONFIG_KB_CONFIG_SECTOR_B);
+    leds::init();
+    persist::init(); // after leds::init(): b and k into the lights
     engine.init(hid, config.keymap);
     engine.set_profile(host_profiles[host]);
-    leds::init();
     keys_init();
     lights.show_profile(engine.profile, now_ms());
     print<"config: {}, {} bytes\n">(config.source == freex::ConfigSource::Stored ? "stored" : "default", config.size);
@@ -200,11 +229,16 @@ auto output_ready() -> bool {
 }
 
 auto host_profile_note() -> void {
-    if(host < host_count) {
+    if(host < host_count && host_profiles[host] != engine.base_profile) {
         host_profiles[host] = engine.base_profile;
+        persist::changed(now_ms());
     }
 }
 } // namespace kb
+
+auto usb::serial_number() -> const char* {
+    return kb::serial.data;
+}
 
 namespace freex::platform {
 using namespace kb;
@@ -314,7 +348,7 @@ auto profile(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
                    out.append_obj<u8>(engine.profile) &&
                    out.append_obj<u8>(host_count) &&
                    out.append_span(host_profiles) &&
-                   out.append_span(host_profiles) // stored (P5c)
+                   out.append_span(persist::stored_profiles())
                ? Status::Ok
                : Status::BadParameter;
 }
@@ -323,8 +357,17 @@ auto power(noxx::SpanReader& /*payload*/, noxx::SpanWriter& /*out*/) -> u8 {
     return Status::Unsupported;
 }
 
-auto body(noxx::SpanReader& /*payload*/, noxx::SpanWriter& /*out*/) -> u8 {
-    return Status::Unsupported;
+auto body(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
+    if(payload.buf.size > 1) {
+        return Status::BadParameter;
+    }
+    if(payload.buf.size == 1 && payload.buf.data[0] != kb::body) {
+        kb::body = payload.buf.data[0];
+        if(!persist::save_now()) {
+            return Status::StorageError;
+        }
+    }
+    return out.append_obj<u8>(kb::body) ? Status::Ok : Status::BadParameter;
 }
 
 auto config(const u8 command, noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
@@ -340,17 +383,21 @@ auto config_changing() -> void {
     engine.set_profile(engine.base_profile);
 }
 
-// the config store: in ram only for now (P5c: the flash)
-auto flash_read(u32 /*addr*/, noxx::Span<u8> /*buf*/) -> bool {
-    return false;
+// the stores (config, state): only their sectors
+auto flash_read(const u32 addr, const noxx::Span<u8> buf) -> bool {
+    if(!kb::flash_allowed(addr, buf.size())) {
+        return false;
+    }
+    flash::read(addr, buf.data, buf.size());
+    return true;
 }
 
-auto flash_erase(u32 /*addr*/) -> bool {
-    return false;
+auto flash_erase(const u32 addr) -> bool {
+    return kb::flash_allowed(addr, freex::store_sector) && addr % freex::store_sector == 0 && flash::erase_sector(addr);
 }
 
-auto flash_write(u32 /*addr*/, noxx::Span<const u8> /*data*/) -> bool {
-    return false;
+auto flash_write(const u32 addr, const noxx::Span<const u8> data) -> bool {
+    return kb::flash_allowed(addr, data.size()) && flash::program(addr, data.data, data.size());
 }
 } // namespace freex::platform
 

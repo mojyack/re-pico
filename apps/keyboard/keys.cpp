@@ -43,9 +43,10 @@ u32  bright_next_ms;  // next auto-repeat step (0: none)
 bool battery_keys;    // the battery display waits for power and k2 to be released
 bool momentary_shown; // a momentary profile was active at the last profile change
 
-auto bright_end() -> void {
+auto bright_end(const u32 now) -> void {
     bright_mode = false;
-    lights.set_bright_mode(false); // P5c: stores b and k
+    lights.set_bright_mode(false);
+    persist::changed(now);
 }
 
 auto power_edge(const bool down, const u32 now) -> void {
@@ -154,7 +155,7 @@ auto bright_tick(const u32 now) -> void {
     } else if(state & KeyBit::Power) {
         bright_last_ms = now; // the power button held (a target switch): not idle
     } else if(now - bright_last_ms >= bright_idle_ms) {
-        bright_end();
+        bright_end(now);
     }
 }
 } // namespace

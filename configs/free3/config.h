@@ -24,6 +24,7 @@
 #define CONFIG_USB_PID          0x4658
 #define CONFIG_USB_MANUFACTURER "re-pico"
 #define CONFIG_USB_PRODUCT      "Free3"
+#define CONFIG_USB_SERIAL       1 // the flash's unique id
 
 // the keyboard (apps/keyboard): keys active low with pull-ups, k1..k3 from the strap loop end
 #define CONFIG_KB_MODEL_ID        1 // info: 1 free3, 2 free2
@@ -35,5 +36,8 @@
 // the config store: two 4 KiB sectors right below the vm area
 #define CONFIG_KB_CONFIG_SECTOR_A 0x75000
 #define CONFIG_KB_CONFIG_SECTOR_B 0x76000
+// the small state (profiles per host, brightness, body colour): the first two sectors of the vm area
+#define CONFIG_KB_STATE_SECTOR_A 0x77000
+#define CONFIG_KB_STATE_SECTOR_B 0x78000
 
 #define CONFIG_APP "keyboard"

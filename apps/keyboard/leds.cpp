@@ -98,7 +98,7 @@ auto mode_frame(const u32 now) -> void {
 } // namespace
 
 auto init() -> void {
-    lights = freex::Lights(); // P5c: b and k from the state store
+    lights = freex::Lights(); // b and k: persist::init() afterwards
     lights.note_activity(now_ms());
 }
 
