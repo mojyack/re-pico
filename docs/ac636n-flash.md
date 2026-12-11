@@ -6,7 +6,8 @@
 ## Boot
 The mask rom loads uboot from the flash, uboot jumps to `_start` at 0x1e00120 (the flash through the sfc, the app
 area's entry) with its boot info in r0. `src/soc/ac636n/startup-flash.cpp`:
-1. stack (4 KiB, outside bss), the boot info copied, bss cleared, `.data` and `.data_code` (ram code,
+1. stacks (outside bss): the main stack (4 KiB, `sp`) and the interrupt stack (2 KiB, `ssp`, interrupts switch
+   to it; one stack for both let interrupts overwrite the main stack's outer frames, session 006), the boot info copied, bss cleared, `.data` and `.data_code` (ram code,
    `gnu::section(".ram_code")` + `noinline`) copied, icfg bits 8-9 cleared (interrupts off as the sdk's
    startup.S), the rom's cli / sti nesting counter (0x31c84) zeroed (the sdk's `maskrom_init()` does that; the rom's
    p33 functions use it).
@@ -30,6 +31,9 @@ the rom's usb loader failed in freex (sessions 6-7). `boot::reset_to_download_mo
 - the firmware's request (`boot::reset_to_download_mode()`; apps/ac636n-flash-test: k1 + k2 held 2 s)
 
 ## Log
+A cpu exception (irq 0-2) stores its registers (reti, rets, psr, sp, the debug unit's messages) in a record
+after the result block (0x31810) and hangs until the watchdog resets; the next boot prints it to the log.
+
 No console yet: the result block (`result.hpp`) is at 0x31000 in the flashed firmware and kept across resets.
 From the download mode, before anything else (jl-uboot-tool's loader may use the ram):
 ```

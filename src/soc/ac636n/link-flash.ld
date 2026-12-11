@@ -42,11 +42,15 @@ SECTIONS {
         . = ALIGN(4);
     } > ram
 
-    /* the main stack, outside bss (the start-up clears bss on it) */
+    /* the main stack (sp) and the interrupt stack (ssp), outside bss (the start-up clears bss on them) */
     .stack (NOLOAD) : ALIGN(8) {
         . += 0x1000;
     } > ram
     stack_top = ADDR(.stack) + SIZEOF(.stack);
+    .irq_stack (NOLOAD) : ALIGN(8) {
+        . += 0x800;
+    } > ram
+    irq_stack_top = ADDR(.irq_stack) + SIZEOF(.irq_stack);
 
     heap_start = ALIGN(8);
     heap_end = ORIGIN(ram) + LENGTH(ram);
@@ -54,6 +58,9 @@ SECTIONS {
     /* the log of the last boot (result.hpp), kept across resets */
     .ram_result (NOLOAD) : {
         KEEP(*(.ram_result))
+        /* the record of a cpu exception (startup-flash.cpp) */
+        . = ALIGN(4);
+        KEEP(*(.crash_record))
     } > result
 
     /* boot::Keep (boot.cpp), kept across resets */

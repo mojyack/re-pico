@@ -20,6 +20,9 @@
 #include "hal/time.hpp"
 #include "hal/wdt.hpp"
 #include "hw/clock.hpp"
+#include "hw/debug.hpp"
+#include "hw/q32dsp.hpp"
+#include "irq.hpp"
 #include "print.hpp"
 #include "result.hpp"
 #include "startup.hpp"
@@ -133,6 +136,11 @@ auto boot_state_log() -> void {
     print<"boot: record {} (unhealthy {} boots {} request {x}), usb {} key {} hung {} requested {}\n">(
         b.keep_valid ? "valid" : "new", k.unhealthy, k.boots, k.request, b.usb, b.key, b.hung, b.requested);
     print<"boot: pinr {x} wdt {x}\n">(boot::get_pinr_raw(), wdt::get_config());
+    u32 sp, usp, ssp;
+    asm volatile("%0 = sp" : "=r"(sp));
+    asm volatile("%0 = usp" : "=r"(usp));
+    asm volatile("%0 = ssp" : "=r"(ssp));
+    print<"boot: sp {x} usp {x} ssp {x}\n">(sp, usp, ssp);
     const auto& c = CLOCK_REGS;
     print<"clock: pwr_con {x} sys_div {x} clk_con0 {x} clk_con1 {x} clk_con2 {x} pll_con {x}\n">(
         u32(c.pwr_con), u32(c.sys_div), u32(c.clk_con0), u32(c.clk_con1), u32(c.clk_con2), u32(c.pll_con));
@@ -141,6 +149,65 @@ auto boot_state_log() -> void {
 } // namespace startup
 
 namespace {
+// cpu exceptions (irq 0 emulator, 1 exception, 2 syscall; the sdk's debug.c exception_analyze()):
+// the registers to a record kept across resets, then a hang until the watchdog resets.
+// the next boot prints and clears it.
+struct Crash {
+    u32 magic;
+    u32 reti;
+    u32 rets;
+    u32 psr;
+    u32 sp;
+    u32 debug_msg;
+    u32 prp_mmu_msg;
+    u32 lsb_mmu_msg_ch;
+    u32 prp_wr_limit_msg;
+    u32 lsb_wr_limit_ch;
+    u32 prp_wr_limh;
+    u32 prp_wr_liml;
+    u32 emu_msg;
+};
+constexpr auto crash_magic = u32(0x48535243); // "CRSH"
+
+[[gnu::section(".crash_record")]] volatile Crash crash_record;
+
+[[gnu::interrupt]] auto exception_isr() -> void {
+    u32 reti, rets, psr, sp;
+    asm volatile("%0 = reti" : "=r"(reti));
+    asm volatile("%0 = rets" : "=r"(rets));
+    asm volatile("%0 = psr" : "=r"(psr));
+    asm volatile("%0 = sp" : "=r"(sp));
+    auto&       c      = crash_record;
+    const auto& d      = DEBUG_REGS;
+    c.reti             = reti;
+    c.rets             = rets;
+    c.psr              = psr;
+    c.sp               = sp;
+    c.debug_msg        = d.msg;
+    c.prp_mmu_msg      = d.prp_mmu_msg;
+    c.lsb_mmu_msg_ch   = d.lsb_mmu_msg_ch;
+    c.prp_wr_limit_msg = d.prp_wr_limit_msg;
+    c.lsb_wr_limit_ch  = d.lsb_wr_limit_ch;
+    c.prp_wr_limh      = d.prp_wr_limh;
+    c.prp_wr_liml      = d.prp_wr_liml;
+    c.emu_msg          = Q32DSP_REGS.emu_msg;
+    c.magic            = crash_magic;
+    while(true) {
+    }
+}
+
+auto crash_log() -> void {
+    auto& c = crash_record;
+    if(c.magic != crash_magic) {
+        return;
+    }
+    print<"crash: reti {x} rets {x} psr {x} sp {x}\n">(u32(c.reti), u32(c.rets), u32(c.psr), u32(c.sp));
+    print<"crash: debug msg {x} prp mmu {x} lsb mmu ch {x} prp wr limit {x} lsb wr limit ch {x}\n">(
+        u32(c.debug_msg), u32(c.prp_mmu_msg), u32(c.lsb_mmu_msg_ch), u32(c.prp_wr_limit_msg), u32(c.lsb_wr_limit_ch));
+    print<"crash: prp wr lim {x}-{x} emu msg {x}\n">(u32(c.prp_wr_liml), u32(c.prp_wr_limh), u32(c.emu_msg));
+    c.magic = 0;
+}
+
 [[noreturn]] auto flash_main(const u32* const info) -> void {
     // uboot's boot info, before the ram is cleared
     u32 info_copy[6] = {};
@@ -186,9 +253,13 @@ namespace {
         asm volatile("icfg = %0" ::"r"(icfg | 0x100));
         asm volatile("sti");
     }
+    for(auto i = u8(0); i < 3; i += 1) {
+        irq::install(i, 7, exception_isr);
+    }
     time::init();
     led::init();
     startup::boot_state_log();
+    crash_log();
     app_main();
     ram_result.state = u32(result::State::Returned);
     // nothing left to do: keep the watchdog and the health check going
@@ -201,7 +272,7 @@ namespace {
 // the entry point (uboot jumps here): the stack, then C with uboot's r0
 extern "C" [[gnu::naked, gnu::section(".text.start")]] auto _start() -> void {
     asm volatile("sp = stack_top\n"
-                 "ssp = stack_top\n"
+                 "ssp = irq_stack_top\n"
                  "goto flash_start\n");
 }
 

@@ -46,5 +46,5 @@ the sdk's `cpu.a` (usb.c, usb_phy.c, usb_setup.c, gpio.c; llvm ir) and the regis
   in: copy to the buffer, `EPn_CNT`, tx csr | 1, an interrupt when sent. out: an interrupt with rx pkt rdy,
   rx count, copy, then rx csr = `(csr & ~0x175) | 0x10` releases the buffer. Single buffered (the sdk double
   buffers bulk endpoints in software: rx buffers at +0 / +68, tx at +0 / +64).
-- measured on the free3 (ram run): enumerates in 0.4 s; cdc echo of 512-byte freex protocol frames
-  117 KiB/s both ways.
+- measured on the free3: configured 0.4 s after the start (ram run and flashed); cdc echo of 512-byte freex
+  protocol frames 111-117 KiB/s both ways; hid keyboard reports, unplug / replug re-enumerates.
