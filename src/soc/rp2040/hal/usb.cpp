@@ -219,6 +219,18 @@ volatile auto tx_tail = usize(0);
 
 auto ep2_in_data1  = false;
 auto ep2_out_data1 = false;
+auto ep2_out_armed = false; // a rx buffer is given to the controller
+
+// receive the next packet only when rx_buf can hold it, the host is NAKed meanwhile
+auto ep2_out_rearm() -> void {
+    const auto used = (rx_head - rx_tail + rx_buf_size) % rx_buf_size;
+    if(ep2_out_armed || rx_buf_size - 1 - used < 64) {
+        return;
+    }
+    USBCTRL_DPRAM.ep_buf_ctrl[2].out = hw::usbctrl::BufCtrl::Avail | pid(ep2_out_data1) | 64;
+    ep2_out_data1                    = !ep2_out_data1;
+    ep2_out_armed                    = true;
+}
 
 auto ep2_in_resume() -> void {
     auto chunk = usize(0);
@@ -333,8 +345,8 @@ auto usb_control_irq_handler() -> void {
                 USBCTRL_DPRAM.ep_ctrl[2 - 1].in  = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Bulk, ::BufferOffset(epx_data_base + ep_offset(2, true)));
                 USBCTRL_DPRAM.ep_ctrl[2 - 1].out = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer, ::BufferType.Bulk, ::BufferOffset(epx_data_base + ep_offset(2, false)));
 
-                USBCTRL_DPRAM.ep_buf_ctrl[2].out = COMBINE(hw::usbctrl::BufCtrl, ::Avail, ::Data0Pid) | 64;
-                ep2_out_data1                    = true;
+                ep2_out_armed = false;
+                ep2_out_rearm();
 
                 // notify user
                 configured = new_config;
@@ -387,16 +399,13 @@ auto usb_control_irq_handler() -> void {
         }
         if(buf_status & (1 << 5)) { // EP2 OUT
             const auto len = USBCTRL_DPRAM.ep_buf_ctrl[2].out & hw::usbctrl::BufCtrl::LenMask;
+            // ep2_out_rearm() made sure the packet fits
             for(auto i = 0u; i < len; i += 1) {
-                const auto c    = USBCTRL_DPRAM.epx_data[ep_offset(2, false) + i];
-                const auto next = (rx_head + 1) % rx_buf_size;
-                if(next != rx_tail) {
-                    rx_buf[rx_head] = c;
-                    rx_head         = next;
-                }
+                rx_buf[rx_head] = USBCTRL_DPRAM.epx_data[ep_offset(2, false) + i];
+                rx_head         = (rx_head + 1) % rx_buf_size;
             }
-            USBCTRL_DPRAM.ep_buf_ctrl[2].out = hw::usbctrl::BufCtrl::Avail | pid(ep2_out_data1) | 64;
-            ep2_out_data1                    = !ep2_out_data1;
+            ep2_out_armed = false;
+            ep2_out_rearm();
             read_event.notify();
         }
         if(buf_status & (1 << 4)) { // EP2 IN
@@ -415,6 +424,11 @@ auto read(noxx::Span<u8> buf) -> usize {
         rx_tail = (rx_tail + 1) % rx_buf_size;
         __enable_irq();
         n += 1;
+    }
+    if(n > 0 && configured != 0) {
+        __disable_irq();
+        ep2_out_rearm();
+        __enable_irq();
     }
     return n;
 }
