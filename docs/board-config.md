@@ -1,0 +1,55 @@
+# Board configuration and source layout
+
+## Building
+```
+make -f make/<soc>.mk CONFIG=configs/<board> [target]
+```
+- `make/<soc>.mk` (stm32u5, rp2040) holds the soc objects, link rules and flash commands. it includes `make/common.mk`.
+- outputs go to `build/<board>/` (`build/$(notdir $(CONFIG))`).
+- the soc makefile checks the config selects its soc (`$(call require-config,CONFIG_SOC_X)`).
+
+## configs/<board>/config.h
+A plain header of `CONFIG_*` macros, the only place where a board differs from another.
+- feature flags are 0 or 1 and tested with `#if CONFIG_X` (never `#ifdef`, `-Wundef` is on).
+- values (pins, addresses, strings) may be optional and are tested with `#if defined(CONFIG_X)`.
+- pins are written with the soc's `GPIO_LINE()` from `src/soc/<soc>/hal/gpio.hpp`:
+  `GPIO_LINE(B, 15)` (port, pin) on stm32u5, `GPIO_LINE(25)` on rp2040. it expands to a constexpr `gpio::Line`.
+- app specific values use `CONFIG_APP_*` (or an app prefix), the core does not read them.
+
+`src/config-defaults.h` defines the default of every flag and checks the dependencies with `#error`.
+
+Both headers are force-included (`-include`) into every C++ source and every linker script
+(`src/soc/<soc>/*.ld` are run through the preprocessor into `build/<board>/soc/<soc>/*.ld`).
+
+For make, the macros are exported to `build/<board>/config.mk` (`clang -E -dM`, surrounding quotes stripped),
+which make regenerates and reloads. Objects are selected with
+```
+OBJS-1 += always.o
+OBJS-$(CONFIG_X) += only-with-x.o
+```
+and the link uses `$(OBJS-1)`.
+
+## Options
+| macro | meaning |
+| --- | --- |
+| `CONFIG_SOC_STM32U5`, `CONFIG_SOC_RP2040` | the soc, exactly one |
+| `CONFIG_APP` | app directory under `apps/`, as a string |
+| `CONFIG_BOOTLOADER` | build the uart bootloader (`flash-boot`) and the ram firmware for it (`send SERIAL=...`) |
+| `CONFIG_LED_FAULT`, `CONFIG_LED_ACTIVITY`, `CONFIG_LED_READY` | optional status leds, may share one line |
+| `CONFIG_UART_TX`, `CONFIG_UART_RX`, `CONFIG_UART_BAUD` | console uart, `CONFIG_UART_AF` on stm32u5 |
+| `CONFIG_USB`, `CONFIG_USB_CDC` | usb device and the cdc-acm console (rp2040) |
+| `CONFIG_NET` | ip stack |
+| `CONFIG_HALOW` | mm8108 driver (stm32u5, requires `CONFIG_NET`), with `CONFIG_HALOW_PIN_*`, `CONFIG_HALOW_SPI_AF` (spi2), the firmware store address and the firmware/bcf files |
+
+## Source layout
+- `src/soc/<soc>/`: soc support
+  - `startup.cpp`: memory init, clocks, console, enabled drivers, then `app_main()` (`src/app.hpp`). it also has
+    the vector table, whose entries are weak aliases of `default_int_handler`; a driver overrides its entry by
+    defining the `extern "C"` handler, so unlinked drivers need no `#if`.
+  - `hal/`: implementations of the interfaces in `src/hal/` (gpio, led, uart, time, ...)
+  - `cmd.cpp`: soc console commands (`cmd::soc_table`)
+  - `boot.cpp`, `link-boot.ld`: the uart bootloader
+- `src/hal/`: soc independent driver interfaces. `led-impl.hpp` implements the leds over the gpio hal.
+- `src/cmd/`: console command tables (`{name, help, handler}`), one per feature.
+- `apps/<app>/`: apps. `app.mk` adds the app objects to `OBJS-1`. `apps/shell` is the console over the uart
+  (moved to the usb cdc while configured) with the command tables of the enabled features.
