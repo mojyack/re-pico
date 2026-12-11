@@ -90,6 +90,68 @@ __attribute__((used)) auto __udivmoddi4(u64 numerator, u64 denominator, u64* rem
         "pop  {r6, pc}\n");
 }
 
+// unaligned access helpers (RTABI), emitted for cortex-m0 which can't access unaligned words.
+// written in asm since the byte accesses in C could be merged back into these calls. Thumb-1 clean.
+[[gnu::naked]] __attribute__((used)) auto __aeabi_uread4(const void* /*address*/) -> int {
+    asm volatile(
+        "ldrb r1, [r0, #3]\n"
+        "lsls r1, r1, #8\n"
+        "ldrb r2, [r0, #2]\n"
+        "orrs r1, r2\n"
+        "lsls r1, r1, #8\n"
+        "ldrb r2, [r0, #1]\n"
+        "orrs r1, r2\n"
+        "lsls r1, r1, #8\n"
+        "ldrb r2, [r0, #0]\n"
+        "orrs r1, r2\n"
+        "movs r0, r1\n"
+        "bx   lr\n");
+}
+
+[[gnu::naked]] __attribute__((used)) auto __aeabi_uread8(const void* /*address*/) -> i64 {
+    asm volatile(
+        "push {r4, lr}\n"
+        "movs r4, r0\n"
+        "adds r0, r4, #4\n"
+        "bl   __aeabi_uread4\n"
+        "push {r0}\n"
+        "movs r0, r4\n"
+        "bl   __aeabi_uread4\n"
+        "pop  {r1}\n"
+        "pop  {r4, pc}\n");
+}
+
+[[gnu::naked]] __attribute__((used)) auto __aeabi_uwrite4(int /*value*/, void* /*address*/) -> int {
+    asm volatile(
+        "strb r0, [r1, #0]\n"
+        "lsrs r2, r0, #8\n"
+        "strb r2, [r1, #1]\n"
+        "lsrs r2, r0, #16\n"
+        "strb r2, [r1, #2]\n"
+        "lsrs r2, r0, #24\n"
+        "strb r2, [r1, #3]\n"
+        "bx   lr\n");
+}
+
+[[gnu::naked]] __attribute__((used)) auto __aeabi_uwrite8(i64 /*value*/, void* /*address*/) -> i64 {
+    asm volatile(
+        "strb r0, [r2, #0]\n"
+        "lsrs r3, r0, #8\n"
+        "strb r3, [r2, #1]\n"
+        "lsrs r3, r0, #16\n"
+        "strb r3, [r2, #2]\n"
+        "lsrs r3, r0, #24\n"
+        "strb r3, [r2, #3]\n"
+        "strb r1, [r2, #4]\n"
+        "lsrs r3, r1, #8\n"
+        "strb r3, [r2, #5]\n"
+        "lsrs r3, r1, #16\n"
+        "strb r3, [r2, #6]\n"
+        "lsrs r3, r1, #24\n"
+        "strb r3, [r2, #7]\n"
+        "bx   lr\n");
+}
+
 __attribute__((used)) auto __aeabi_memcpy(void* dest, const void* src, usize size) -> void {
     auto d8 = (u8*)dest;
     auto s8 = (const u8*)src;
