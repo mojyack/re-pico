@@ -2,9 +2,11 @@
 #include <hal/led.hpp>
 #include <noxx/malloc.hpp>
 
+#include "boot.hpp"
 #include "hal/time.hpp"
 #include "hal/wdt.hpp"
 #include "irq.hpp"
+#include "print.hpp"
 #include "result.hpp"
 #include "startup.hpp"
 
@@ -16,10 +18,41 @@ extern u32 bss_end;
 
 volatile result::Result ram_result;
 
+namespace {
+bool taken_over;
+u64  last_wdt_clear;
+
+alignas(8) u8 take_over_stack[0x1000];
+
+[[noreturn]] auto take_over_main(void (*fn)()) -> void {
+    fn();
+    print<"app returned after the take-over\n">();
+    ram_result.state = u32(result::State::Returned);
+    boot::enter_download_mode();
+}
+} // namespace
+
 namespace startup {
 bool from_flash = false;
 
-auto service(const u64 /*now*/) -> void {
+auto service(const u64 now) -> void {
+    if(taken_over && now - last_wdt_clear >= 500'000) {
+        wdt::clear();
+        last_wdt_clear = now;
+    }
+}
+
+auto take_over(void (*const fn)()) -> void {
+    taken_over     = true;
+    last_wdt_clear = time::now();
+    wdt::clear();
+    // r0: the first argument
+    asm volatile("r0 = %0\n"
+                 "sp = %1\n"
+                 "goto %2\n" ::"r"(fn),
+                 "r"(take_over_stack + sizeof(take_over_stack)), "r"(take_over_main)
+                 : "r0");
+    __builtin_unreachable();
 }
 } // namespace startup
 

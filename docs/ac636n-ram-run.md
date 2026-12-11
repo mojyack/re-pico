@@ -49,3 +49,16 @@ Only use the commands above; the flash commands of jl-uboot-tool are not needed.
 - `ac636n-ram.py read ADDR LENGTH` dumps ram. Never read peripheral registers with it: the rom deciphers the
   memory in place for `FD 07` and ciphers it back, which writes the registers. Copy them to ram in code instead.
 - one client per device at a time (lock file in /tmp).
+
+## Taking the usb over
+A ram run that needs the usb controller (the usb device driver) cannot return to the rom: the rom's download
+protocol runs on it. `startup::take_over(fn)` (src/soc/ac636n/startup.hpp) leaves the rom for good: it switches
+to a 4 KiB stack of its own and runs `fn`; `startup::service()` (the coop idle loop) clears the rom's watchdog
+(4 s) from then on. `usb::init()` detaches the rom's device for 50 ms and attaches ours.
+- `send` gets no answer to its `FB 08` (the host sees the device go); `tools/ac636n-ram.py` accepts that when
+  the elf has the take-over code.
+- the way back: `boot::enter_download_mode()` (nvram boot state + soft reset) brings the rom's download mode
+  back with the ram kept, so the log is read afterwards:
+  `doas ... tools/ac636n-ram.py --device /dev/sdX log build/free3/firmware-ram.elf`.
+  A reset (or the watchdog after a hang) boots the flash instead.
+- `apps/ac636n-usb-test` does this (it also gives up after 20 s without being configured).

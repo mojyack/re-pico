@@ -9,7 +9,9 @@ an address (FB 08). Transfers are scrambled with the ROM's CrcDecode cipher. Not
     ac636n-ram.py --device /dev/sdX log build/free3/firmware-flash.elf   # the log of the flashed firmware
 
 run: writes the loadable segments, clears the result block (symbol ram_result, src/soc/ac636n/result.hpp),
-calls the entry point and prints the log of the result block. The call must return within 5 s.
+calls the entry point and prints the log of the result block. The call must return within 5 s, unless the
+firmware takes the usb over from the rom (startup::take_over, the call fails then); it may come back to the
+download mode later with the log kept, read it with log and the ram elf.
 log: prints the result block of the last boot of the flashed firmware (kept in ram across the reset into
 the download mode).
 Needs kagaimiq/jl-uboot-tool (env JLUT, default /tmp/re-pico/jlut) and its python dependencies.
@@ -114,7 +116,15 @@ def cmd_run(rom, a):
         if rom.read(addr, len(data)) != data:
             raise SystemExit(f'read-back mismatch at {addr:#x}')
     rom.write(res, bytes(RESULT_HEADER))
-    rom.call(elf.entry)
+    try:
+        rom.call(elf.entry)
+    except Exception as e:
+        # the firmware took the usb over from the rom (startup::take_over), the call never answers
+        if not any('take_over' in name for name in elf.symbols):
+            raise
+        print(f'no answer ({e}): the firmware took the usb over.')
+        print('back in the download mode, the log: ac636n-ram.py --device DEV log ELF')
+        return
     state, heap_used = print_result(rom, res)
     print(f'[{STATES.get(state, hex(state))}, heap chunks in use {heap_used}]')
     if state != 2:

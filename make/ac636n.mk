@@ -36,6 +36,8 @@ OBJS-1 += $(OUT)/soc/ac636n/system.o \
 		  $(OUT)/soc/ac636n/hal/led-chain.o \
 		  $(OUT)/soc/ac636n/hal/time.o \
 		  $(OUT)/soc/ac636n/hal/wdt.o
+OBJS-$(CONFIG_USB) += $(OUT)/soc/ac636n/hal/usb.o \
+		  $(OUT)/usb/device.o
 
 # ram image, run in the mask rom's download mode
 $(OUT)/firmware-ram.elf: $(OUT)/soc/ac636n/link-ram.ld $(OUT)/soc/ac636n/startup.o $(OBJS-1)

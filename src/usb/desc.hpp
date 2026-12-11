@@ -9,6 +9,7 @@ struct DescriptorType {
         String        = 3,
         Interface     = 4,
         Endpoint      = 5,
+        IAD           = 11,
         CS_Interface  = 0x24,
         CS_Endpoint   = 0x25,
     };
@@ -54,6 +55,17 @@ struct InterfaceDescriptor {
     u8 iInterface;
 } __attribute__((packed));
 
+struct InterfaceAssociationDescriptor {
+    u8 bLength;
+    u8 bDescriptorType; // DescriptorType
+    u8 bFirstInterface;
+    u8 bInterfaceCount;
+    u8 bFunctionClass;
+    u8 bFunctionSubClass;
+    u8 bFunctionProtocol;
+    u8 iFunction;
+} __attribute__((packed));
+
 struct EndpointDescriptor {
     u8  bLength;
     u8  bDescriptorType; // DescriptorType
@@ -70,6 +82,14 @@ struct SetupPacket {
             DeviceToHost         = 0x80,
             HostToInterface      = 0x01,
             HostToClassInterface = 0x21,
+            DeviceToInterface    = 0x81,
+            // fields
+            DirMask            = 0x80,
+            TypeMask           = 0x60,
+            TypeStandard       = 0x00,
+            TypeClass          = 0x20,
+            RecipientMask      = 0x1f,
+            RecipientInterface = 0x01,
         };
     };
 

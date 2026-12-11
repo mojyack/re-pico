@@ -24,6 +24,87 @@ struct Regs {
     v32 ep4_radr; // 0x3c
 };
 static_assert(sizeof(Regs) == 0x40);
+
+// CON0 (the sdk's asm/usb.h)
+namespace con0 {
+constexpr auto phy_on   = u32(1 << 0);
+constexpr auto usb_nrst = u32(1 << 2); // the core registers (CON1) work only with it
+constexpr auto tm1      = u32(1 << 3);
+constexpr auto cid      = u32(1 << 4);
+constexpr auto vbus     = u32(1 << 5);
+constexpr auto sieie    = u32(1 << 11); // core interrupt enable
+constexpr auto sie_pnd  = u32(1 << 14);
+// bit 19 + n: endpoint n disabled
+constexpr auto ep_disable(const u32 n) -> u32 {
+    return u32(1) << (19 + n);
+}
+} // namespace con0
+
+// CON1: indirect access to the 8-bit core registers (mentor musb)
+namespace con1 {
+constexpr auto read = u32(1 << 14); // MC_RNW
+constexpr auto ack  = u32(1 << 15); // MACK
+} // namespace con1
+
+// the core registers (CON1 addresses), the same as the mentor musb
+namespace musb {
+constexpr auto faddr     = u8(0);
+constexpr auto power     = u8(1);
+constexpr auto intr_tx1  = u8(2);
+constexpr auto intr_tx2  = u8(3);
+constexpr auto intr_rx1  = u8(4);
+constexpr auto intr_rx2  = u8(5);
+constexpr auto intr_usb  = u8(6);
+constexpr auto intr_tx1e = u8(7);
+constexpr auto intr_tx2e = u8(8);
+constexpr auto intr_rx1e = u8(9);
+constexpr auto intr_rx2e = u8(10);
+constexpr auto intr_usbe = u8(11);
+constexpr auto frame1    = u8(12);
+constexpr auto frame2    = u8(13);
+constexpr auto index     = u8(14);
+constexpr auto tx_maxp   = u8(16);
+constexpr auto csr0      = u8(17); // TxCSR low byte for index != 0
+constexpr auto tx_csr2   = u8(18);
+constexpr auto rx_maxp   = u8(19);
+constexpr auto rx_csr1   = u8(20);
+constexpr auto rx_csr2   = u8(21);
+constexpr auto count0    = u8(22); // RxCount low byte for index != 0
+constexpr auto rx_count2 = u8(23);
+
+namespace power_bits {
+constexpr auto soft_conn = u8(0x40);
+} // namespace power_bits
+
+namespace intr_usb_bits {
+constexpr auto suspend = u8(0x01);
+constexpr auto resume  = u8(0x02);
+constexpr auto reset   = u8(0x04);
+} // namespace intr_usb_bits
+
+namespace csr0_bits {
+constexpr auto rx_pkt_rdy          = u8(0x01);
+constexpr auto tx_pkt_rdy          = u8(0x02);
+constexpr auto sent_stall          = u8(0x04);
+constexpr auto data_end            = u8(0x08);
+constexpr auto setup_end           = u8(0x10);
+constexpr auto send_stall          = u8(0x20);
+constexpr auto serviced_rx_pkt_rdy = u8(0x40);
+constexpr auto serviced_setup_end  = u8(0x80);
+} // namespace csr0_bits
+
+namespace tx_csr_bits {
+constexpr auto tx_pkt_rdy   = u16(0x0001);
+constexpr auto flush_fifo   = u16(0x0008);
+constexpr auto clr_data_tog = u16(0x0040);
+} // namespace tx_csr_bits
+
+namespace rx_csr_bits {
+constexpr auto rx_pkt_rdy   = u16(0x0001);
+constexpr auto flush_fifo   = u16(0x0010);
+constexpr auto clr_data_tog = u16(0x0080);
+} // namespace rx_csr_bits
+} // namespace musb
 } // namespace hw::usb
 
 #define USB_REGS (*(hw::usb::Regs*)(USB_BASE))

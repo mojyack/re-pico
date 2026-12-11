@@ -78,8 +78,17 @@
 #if CONFIG_USB_CDC && !CONFIG_USB
 #error "CONFIG_USB_CDC requires CONFIG_USB"
 #endif
-#if CONFIG_USB && CONFIG_SOC_AC636N
-#error "CONFIG_USB is not supported on ac636n yet"
+#ifndef CONFIG_USB_HID
+#define CONFIG_USB_HID 0
+#endif
+#if CONFIG_USB_HID && !CONFIG_USB
+#error "CONFIG_USB_HID requires CONFIG_USB"
+#endif
+#if CONFIG_USB && CONFIG_SOC_STM32U5
+#error "CONFIG_USB is not supported on stm32u5"
+#endif
+#if CONFIG_USB && (!defined(CONFIG_USB_VID) || !defined(CONFIG_USB_PID) || !defined(CONFIG_USB_MANUFACTURER) || !defined(CONFIG_USB_PRODUCT))
+#error "CONFIG_USB requires CONFIG_USB_VID, CONFIG_USB_PID, CONFIG_USB_MANUFACTURER and CONFIG_USB_PRODUCT"
 #endif
 
 // halow (mm8108 over spi)

@@ -21,7 +21,7 @@ OBJS-1 += $(OUT)/soc/rp2040/startup.o \
 		  $(OUT)/soc/rp2040/hal/led.o \
 		  $(OUT)/soc/rp2040/hal/time.o \
 		  $(OUT)/soc/rp2040/hal/uart.o
-OBJS-$(CONFIG_USB) += $(OUT)/soc/rp2040/hal/usb.o
+OBJS-$(CONFIG_USB) += $(OUT)/soc/rp2040/hal/usb.o $(OUT)/usb/device.o
 OBJS-1 += $(OUT)/soc/rp2040/hw/rom.o \
 		  $(OUT)/noxx/malloc.o \
 		  $(OUT)/noxx/string.o \
@@ -53,6 +53,7 @@ $(OUT)/boot.elf: $(OUT)/soc/rp2040/link-boot.ld \
 				 $(OUT)/soc/rp2040/hal/time.o \
 				 $(OUT)/soc/rp2040/hal/uart.o \
 				 $(OUT)/soc/rp2040/hal/usb.o \
+				 $(OUT)/usb/device.o \
 				 $(OUT)/soc/rp2040/hw/rom.o \
 				 $(OUT)/noxx/string.o \
 				 $(OUT)/noxx/string-view.o \

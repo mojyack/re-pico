@@ -10,6 +10,18 @@ struct Regs {
     v32 con1; // 0x04
 };
 static_assert(sizeof(Regs) == 0x08);
+
+// CON0 (the sdk's asm/usb.h), dp / dm as gpio
+namespace con0 {
+constexpr auto dp_pd   = u32(1 << 4);
+constexpr auto dm_pd   = u32(1 << 5);
+constexpr auto dp_pu   = u32(1 << 6);
+constexpr auto dm_pu   = u32(1 << 7);
+constexpr auto dp_die  = u32(1 << 9);
+constexpr auto dm_die  = u32(1 << 10);
+constexpr auto io_mode = u32(1 << 11);
+constexpr auto sr      = u32(1 << 12);
+} // namespace con0
 } // namespace hw::usb_io
 
 #define USB_IO_REGS (*(hw::usb_io::Regs*)(USB_IO_BASE))

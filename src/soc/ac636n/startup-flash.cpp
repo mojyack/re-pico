@@ -6,9 +6,13 @@
 //    interrupt nesting counter (its p33 functions use it)
 // 2. early boot (before anything else touches the hardware): PINR to the power button, the crash
 //    counter, the ways into the rom's download mode, the watchdog
-// 3. clock, leds, app_main(). the boot is healthy after healthy_us in the idle loop.
+// 3. clock, leds, app_main(). the boot is healthy once usb is configured or after healthy_us, in the
+//    idle loop.
 #include <app.hpp>
 #include <hal/led.hpp>
+#if CONFIG_USB
+#include <hal/usb.hpp>
+#endif
 #include <noxx/malloc.hpp>
 
 #include "boot.hpp"
@@ -108,7 +112,13 @@ auto service(const u64 now) -> void {
         last_wdt_clear = now;
         wdt::clear();
     }
-    if(!healthy && now >= healthy_us) {
+    // healthy: usb configured, or alive for a while
+#if CONFIG_USB
+    const auto usb_ok = usb::current_config() != 0;
+#else
+    const auto usb_ok = false;
+#endif
+    if(!healthy && (usb_ok || now >= healthy_us)) {
         healthy      = true;
         const auto k = boot::keep_get();
         boot::keep_store(0, k.boots, boot::Request(k.request));
