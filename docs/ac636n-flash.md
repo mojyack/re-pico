@@ -55,6 +55,31 @@ firmware (its `fxctl download` then works again).
 
 Free3 backup before the first write: `var/dumps/free3-20261211-pre-p3/` (freex fw 0x0011, JieLi build).
 
+## Raw flash access (`src/soc/ac636n/hal/flash.hpp`)
+Reads, 4 KiB sector erases and page programs of the spi nor flash from the running firmware, after the jieli
+sdk's `vm.c` (cpu.a bitcode) and the mask rom's own flash code (disassembled from a copy of the rom in ram):
+- the sfc is stopped (wait for the cache, DSP CON bit 5, and SFC CON bit 31; SFC CON bit 0 off) and SPI0 talks to
+  the flash on the same pins; then SPI0 off, SFC CON bit 0 on (what the rom's `sfc_resume(1)` does).
+  Interrupts stay off and the code runs from ram for the whole operation (the handlers are in the flash).
+- pins: clk PD0, do PD1, hold PC4, cs / di PD3 / PD2 (port a) or PC1 / PC2 (port b). The Free3 is port a.
+  The sdk's `spi_get_port()` (IOMAP CON1 bit 5) tells the port; the rom's entry of that name reads IOMAP CON0
+  bit 2 (SPI0's port), which the download mode leaves at port b. During the access: IOMAP CON0 bit 2 = the
+  port, IOMAP CON1 bit 1 set (one data line; the rom pairs it with SPI0 CON bit 3 clear), cs an output, clk an
+  output (the download mode leaves it an input), do / di / hold inputs with pull-ups. All of it is put back.
+- SPI0: CON bit 5 (as the rom's flash init), BAUD 3; one byte: CON bit 12 = direction (1 in), write BUF, wait
+  for bit 15, clear with bit 14.
+- commands: 0x0b fast read, 0x06 + 0x20 sector erase, 0x06 + 0x02 page program, 0x05 status (busy bit 0),
+  0x9f jedec id, 0x4b unique id (4 dummy bytes, 16 bytes). With the sfc in a continuous read mode (SFC CON
+  bits 8-11 = 6 or 7: dual / quad io with the mode byte 0xa0) the flash is taken out of it first (0xff bytes)
+  and put back after (one read with 0xa0), as the sdk does; not seen on the Free3 yet.
+- the reads are raw (no sfc decryption). The sfc cache is not dropped, written ranges are not read mapped.
+
+Measured on the Free3 (download mode, `apps/ac636n-sfc-test`): jedec id 0xcd7013 (512 KiB), unique id
+`43 31 32 30 37 30 36 2e ...` (the first 8 bytes in hex are the usb serial number, as the sdk), SFC CON
+0x01580034 (mode 0, the sfc off until the rom resumes it), SPI0 BAUD 0, IOMAP CON0 0x0200000f. A 4 KiB
+read takes 8.6 ms, a sector erase 3 ms, 300 bytes of page program 2.6 ms; reads match a dump from the rom.
+Booted from the flash (uboot's setting): SFC CON 0x802802b5 (mode 2, dual output, not continuous).
+
 ## Tools (from hanlinyue-freex)
 - `tools/ac636n-lldlink.py`: ld.lld with the calls between the flash, ram and rom that reach through the 32 MiB
   wrap accepted (the 4-byte call reaches ±4 MiB)

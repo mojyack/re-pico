@@ -35,7 +35,8 @@ OBJS-1 += $(OUT)/soc/ac636n/system.o \
 		  $(OUT)/soc/ac636n/hal/led.o \
 		  $(OUT)/soc/ac636n/hal/led-chain.o \
 		  $(OUT)/soc/ac636n/hal/time.o \
-		  $(OUT)/soc/ac636n/hal/wdt.o
+		  $(OUT)/soc/ac636n/hal/wdt.o \
+		  $(OUT)/soc/ac636n/hal/flash.o
 OBJS-$(CONFIG_USB) += $(OUT)/soc/ac636n/hal/usb.o \
 		  $(OUT)/usb/device.o
 
