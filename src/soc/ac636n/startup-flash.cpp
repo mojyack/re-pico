@@ -120,6 +120,9 @@ auto boot_info() -> BootInfo {
         .usb        = b.usb,
         .key        = b.key,
         .requested  = b.requested,
+        .uboot      = b.info_addr >= 0x10000 && b.info_addr < 0x32000,
+        .chip_id    = u16(b.info[3]),
+        .trim       = u16(b.info[3] >> 16),
     };
 }
 
@@ -135,10 +138,14 @@ auto service(const u64 now) -> void {
     const auto usb_ok = false;
 #endif
     if(!healthy && (usb_ok || now >= healthy_us)) {
-        healthy      = true;
-        const auto k = boot::keep_get();
-        boot::keep_store(0, k.boots, boot::Request(k.request));
+        mark_healthy();
     }
+}
+
+auto mark_healthy() -> void {
+    healthy      = true;
+    const auto k = boot::keep_get();
+    boot::keep_store(0, k.boots, boot::Request(k.request));
 }
 
 auto boot_state_log() -> void {

@@ -8,6 +8,7 @@ p33_and_1byte = ABSOLUTE(0x117d50);
 p33_or_1byte = ABSOLUTE(0x117d54);
 p33_tx_1byte = ABSOLUTE(0x117d58);
 p33_rx_1byte = ABSOLUTE(0x117d5c);
+P33_CON_SET = ABSOLUTE(0x117d60);
 local_irq_enable_rom = ABSOLUTE(0x117d40);
 local_irq_disable_rom = ABSOLUTE(0x117d44);
 wdt_clr = ABSOLUTE(0x117fc4);

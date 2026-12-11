@@ -14,6 +14,8 @@ auto p33_tx_1byte(u16 addr, u8 data) -> void;
 auto p33_rx_1byte(u16 addr) -> u8;
 auto p33_or_1byte(u16 addr, u8 data) -> void;
 auto p33_and_1byte(u16 addr, u8 data) -> void;
+// bits start..start + len - 1 of the register = data
+auto P33_CON_SET(u16 addr, u8 start, u8 len, u8 data) -> void;
 
 // clears the watchdog (p33 WDT_CON bit 6)
 auto wdt_clr() -> void;

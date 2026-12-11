@@ -595,6 +595,8 @@ auto init() -> void {
 
 auto deinit() -> void {
     port::deinit();
+    // configured and the functions as after a bus reset (a later init() starts over)
+    core::bus_reset();
 }
 
 auto disconnect() -> void {

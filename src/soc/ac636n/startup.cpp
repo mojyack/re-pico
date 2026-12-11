@@ -39,6 +39,9 @@ auto boot_info() -> BootInfo {
     return {};
 }
 
+auto mark_healthy() -> void {
+}
+
 auto service(const u64 now) -> void {
     if(taken_over && now - last_wdt_clear >= 500'000) {
         wdt::clear();
