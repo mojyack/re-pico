@@ -67,16 +67,25 @@ auto tx_data(const u32 slot) -> u8* {
     return xmem + tx_off + slot * tx_stride + 20;
 }
 
-// the anchor registers, through 0x1c / 0x20 / 0x24
+auto csync() -> void {
+    asm volatile("csync" ::: "memory");
+}
+
+// the anchor registers, through 0x1c / 0x20 / 0x24, the accesses separated by csync as the sdk's
+// __set_ble_anchor_con / __get_ble_anchor_con (without it a read returns the previous read's value)
 auto anchor_set(const u32 idx, const u32 value) -> void {
-    auto lock           = irq::Lock();
-    ble(br::anchor_wr)  = value;
+    auto lock = irq::Lock();
+    csync();
+    ble(br::anchor_wr) = value;
+    csync();
     ble(br::anchor_cmd) = idx << 10 | hw_id << 4 | 5;
 }
 
 auto anchor_get(const u32 idx) -> u32 {
-    auto lock           = irq::Lock();
+    auto lock = irq::Lock();
+    csync();
     ble(br::anchor_cmd) = idx << 10 | hw_id << 4 | 2;
+    csync();
     return ble(br::anchor_rd);
 }
 
@@ -260,6 +269,7 @@ u32            widening; // us
 u32            timeout_us;
 u64            last_rx_us;
 bool           got_rx; // since the connection started
+bool           rx_in_event;
 u32            evts_since_start;
 
 // a pending connection update or channel map update, applied by the event interrupt before its instant
@@ -281,9 +291,9 @@ bool reset_window;
 Trace trace_buf[trace_size];
 u32   trace_n;
 
-auto trace(const char kind, const u16 a, const u16 b) -> void {
+auto trace(const char kind, const u16 a, const u16 b, const u8 ch = 0) -> void {
     if(trace_n < trace_size) {
-        trace_buf[trace_n] = {u32(time::now()), kind, a, b};
+        trace_buf[trace_n] = {u32(time::now()), kind, ch, a, b};
         trace_n += 1;
     }
 }
@@ -363,6 +373,7 @@ auto connect_start(const u8* const data, const u8 txadd) -> void {
     reset_window = true;
     trace('c', conn.win_offset, conn.interval);
     got_rx           = false;
+    rx_in_event      = false;
     evts_since_start = 0;
     last_rx_us       = time::now();
     rx_queue.clear();
@@ -416,15 +427,23 @@ auto conn_rx(const u32 slot) -> void {
     auto&      f    = fp();
     const auto stat = u32(f.rxstat[slot]);
     const auto dhdr = u32(f.rxdhdr[slot]);
+    const auto ch   = u8(f.lastchmap);
+    rx_in_event     = true;
     if((stat & 0xf) != 1) {
         stats_.rx_bad += 1;
-        trace('b', f.evtcount, u16(stat));
+        if(ch < 40) {
+            stats_.bad_ch[ch] += 1;
+        }
+        trace('b', f.evtcount, u16(stat), ch);
         return;
     }
     stats_.rx += 1;
+    if(ch < 40) {
+        stats_.rx_ch[ch] += 1;
+    }
     got_rx     = true;
     last_rx_us = time::now();
-    trace('r', f.evtcount, u16(dhdr));
+    trace('r', f.evtcount, u16(dhdr), ch);
     if(reset_window) {
         reset_window = false;
         set_winsize(50, 2 * widening + 50);
@@ -542,17 +561,22 @@ auto apply_update() -> void {
     if(state_ != State::connected) {
         return;
     }
-    // the counter of the event that just ended (the sdk's __get_conn_event_count is 1 less)
-    const auto evt = u16(anchor_get(3));
+    // the counter of the event that just ended: anchor 3 is the next one (__get_conn_event_count)
+    const auto evt = u16(anchor_get(3) - 1);
     evt_count      = evt;
     trace('e', evt, fp().evtcount);
     evts_since_start += 1;
+    if(!rx_in_event) {
+        stats_.missed += 1;
+    }
+    rx_in_event = false;
     if(pending.update && !before_instant(evt, u16(pending.update_instant - 1))) {
         pending.update = false;
         apply_update();
         trace('u', evt, pending.update_instant);
     }
     if(pending.chmap && !before_instant(evt, u16(pending.chmap_instant - 1))) {
+        trace('m', evt, pending.chmap_instant);
         pending.chmap = false;
         __builtin_memcpy(conn.channels, pending.channels, 5);
         set_channel_map(pending.channels);

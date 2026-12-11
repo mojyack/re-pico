@@ -48,9 +48,13 @@ struct Stats {
     u32 rx;      // good pdus
     u32 rx_bad;  // crc errors and the like
     u32 rx_drop; // rx queue full
+    u32 missed;  // connection events without a pdu received
     u32 tx;      // pdus acknowledged
     u32 scan_req;
     u32 connects;
+    // debugging: good / bad pdus by the channel of the event (LASTCHMAP)
+    u16 rx_ch[40];
+    u16 bad_ch[40];
 };
 
 // the exchange memory, the descriptor and the interrupts (irq 38 rx, 39 event). addr: the static random
@@ -91,6 +95,7 @@ auto disconnect() -> void;
 struct Trace {
     u32  t;
     char kind;
+    u8   ch; // LASTCHMAP for 'r' / 'b'
     u16  a;
     u16  b;
 };

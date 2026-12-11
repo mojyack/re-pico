@@ -15,15 +15,16 @@ descriptor fields are kept.
 
 ## Anchor registers
 Write: `[0x20] = value; [0x1c] = idx << 10 | id << 4 | 5`. Read: `[0x1c] = idx << 10 | id << 4 | 2; [0x24]`.
+Each access separated by `csync` (as the sdk): without it a read returns the value of the previous read.
 | idx | meaning |
 |---|---|
 | 0, 14 | anchor counter low / high (`0x8000` in 14 = run) |
 | 1, 15 | interval in 625 us slots, low / high (`0x8000` in 15 = event enable) |
 | 2 | `state << 12 | latency_en << 11 | latency` (state 2 advertising, 7 slave, 6 master, 1 scan, 3 initiating) |
-| 3 | connection event counter: in the event interrupt, the counter of the event that just ended |
+| 3 | connection event counter: in the event interrupt, the counter of the next event (the one that ended + 1) |
 | 4 | window offset of the next anchor in slots, `| 0x8000` (connection start and update) |
 | 5 | instant of a connection update (the hardware applies 1, 4, 2 there) |
-| 6 | channels: advertising `0x4000 | hop << 8 | ...`, connection `hop << 8 | hop | 0x8000` |
+| 6 | channels: advertising `0x4000 | hop << 8 | ...`, connection `0x8000 | hop << 8 | last unmapped channel` (csa #1; written as `hop` at the start, the hardware advances it) |
 | 7 | 0 before starting |
 | 8 | random advertising delay (`0xc000` on, 0 off) |
 | 10 | bit 6: channel selection algorithm #2 |
@@ -71,3 +72,25 @@ On LL_CONNECTION_UPDATE_IND: anchor 5 = instant. In the event interrupt of the e
 (anchor 3 = instant - 1): `WINCNTL = winsize * 1250 + 625 (+ a widening offset)`, state 7 again, the new
 widening (at most 500 us), anchor 4 = `winoffset * 2 - 1 | 0x8000`, the new interval. The hardware moves the anchor
 at the instant. LL_CHANNEL_MAP_IND: the new map is written in the same event interrupt.
+
+Open problem (session 013): after a LL_CHANNEL_MAP_IND that changes the map, the hardware keeps using a stale
+map for the remapped (unused) channels: `LASTCHMAP` of the received pdus and the missed events against the
+csa #1 sequence show the unused-channel check and / or the count of used channels (`CHMAP2` bits 5+) of an
+earlier map, while `FRQ_IDX1` / `FRQ_TBL1` are read fresh. Tried without success: writing the map 1 or 2
+events before the instant or after it, writing anchor 5 again after the map, writing anchor 5 only after the
+map (the first change then works, later ones not), writing anchor 2 again. Rewriting anchor 6 loses the
+connection. The sdk's sequence (anchor 5 on reception, the map in the interrupt after instant - 1) shows it too.
+The map in CONNECT_IND is always right.
+
+## Radio (`bt-rf.cpp`)
+- crystal load capacitors: WLA_CON8 bits 11-14 / 15-18, the sdk sets 10 / 10 (`clk_init_osc_cap`), the rom
+  leaves 3 / 3 (`CONFIG_AC636N_OSC_CAP`).
+- trims (`set_bt_trim_mode`, `bt_ldo_trim`, measured once and kept, the sdk's vm item 93 in the same 27-byte
+  layout): tx dc (mdm 0x08), tx iq (mdm 0x10), rx dc steps (WLA_CON1), rx iq (mdm 0x14) from the modem's
+  loopback measures; the ldo levels from the adc (bt mux: WLA_CON4 bit 6, the ldo selected by WLA_CON0
+  bits 11-13), so the band gap trim of the adc must be known. The Free3: freex's stored values
+  tx dc -6 -5, iq 120 120 6, rx dc 1 1, iq 121 -2, ldo 4 5 4 2 4 4 1 5; measured here (band gap +5 steps)
+  tx dc -6 -6, iq 120 120 7, rx dc 1 1, iq 119 -3, ldo 4 5 5 2 4 4 1 5. About 370 ms.
+- reception measured on the Free3 (15 ms interval, ~1700 events): the crc errors gather on the data channels
+  in the host's 2.4 GHz wi-fi (2447 MHz, -29 dBm); restricted by the host's channel classification to 0-14:
+  3 errors in 1720 pdus.

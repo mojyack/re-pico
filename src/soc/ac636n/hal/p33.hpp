@@ -10,6 +10,7 @@ constexpr auto ana_con1    = u16(0x01);
 constexpr auto ana_con2    = u16(0x02);
 constexpr auto ana_con4    = u16(0x04); // bit 0 pmu to the adc mux, bits 1-3 the pmu channel
 constexpr auto ana_con5    = u16(0x05); // bits 0-2 vddiom, 4-5 vddiow
+constexpr auto ana_con6    = u16(0x06); // bits 0-2 vdc13 (1.05 v + 0.05 v steps)
 constexpr auto vlvd_con    = u16(0x11);
 constexpr auto rst_src     = u16(0x12);
 constexpr auto lrc_con0    = u16(0x13);

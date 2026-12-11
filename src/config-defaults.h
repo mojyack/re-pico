@@ -44,6 +44,11 @@
 #error "CONFIG_AC636N_FLASH requires CONFIG_AC636N_PINR_KEY, CONFIG_AC636N_BOOT_KEY and CONFIG_AC636N_VM_START"
 #endif
 
+// the crystal's load capacitors (WLA_CON8, 0..15 each side), the sdk's clk_init_osc_cap() of the board
+#ifndef CONFIG_AC636N_OSC_CAP
+#define CONFIG_AC636N_OSC_CAP 10
+#endif
+
 #ifndef CONFIG_AC636N_LED_CHAIN
 #define CONFIG_AC636N_LED_CHAIN 0
 #endif

@@ -3,6 +3,9 @@
 #include "../hw/bt.hpp"
 #include "../hw/clock.hpp"
 #include "../hw/wl.hpp"
+#include "../irq.hpp"
+#include "adc.hpp"
+#include "p33.hpp"
 
 namespace bt_rf {
 namespace {
@@ -302,7 +305,587 @@ auto agc_init() -> void {
     mdm(0x7c)  = mdm(0x7c) | 1;
 }
 
-auto analog_init_all() -> void {
+// ---- trims (analog.c set_bt_trim_mode, bt_ldo_trim)
+
+Trim trim;
+
+auto mset(const u32 off, const u32 bits, const u32 wait = 2) -> void {
+    mdm(off) = mdm(off) | bits;
+    spin(wait);
+}
+
+auto mclr(const u32 off, const u32 bits, const u32 wait = 2) -> void {
+    mdm(off) = mdm(off) & ~bits;
+    spin(wait);
+}
+
+auto touch(v32& reg) -> void {
+    reg = reg;
+}
+
+// bits 8-23 of a modem result as a signed number
+auto s16_of(const u32 v) -> i32 {
+    return i32(v << 8) >> 16;
+}
+
+// the power of the tone at the modem's tx loopback (mdm 0x1d0 / 0x1d4), after a restart of the measure
+auto tx_measure(const u32 wait) -> u32 {
+    mdm(0x1c0) = mdm(0x1c0) & ~0x2'0000u;
+    spin(wait);
+    mdm(0x1c0) = mdm(0x1c0) | 0x2'0000;
+    while(mdm(0x1cc) & 0x400'0000) {
+    }
+    const auto i = s16_of(mdm(0x1d0));
+    const auto q = s16_of(mdm(0x1d4));
+    return u32(i * i) + u32(q * q);
+}
+
+// the same on the rx side (mdm 0x1dc / 0x1e0)
+auto rx_measure(const u32 wait) -> u32 {
+    mdm(0x1c0) = mdm(0x1c0) & ~0x200'0000u;
+    spin(wait);
+    mdm(0x1c0) = mdm(0x1c0) | 0x200'0000;
+    while(mdm(0x1d8) & 0x400'0000) {
+    }
+    const auto i = s16_of(mdm(0x1dc));
+    const auto q = s16_of(mdm(0x1e0));
+    return u32(i * i) + u32(q * q);
+}
+
+auto txtrim_analog_init() -> void {
+    analog_part_init();
+    ana(0) = ana(0) | 0x4'0000;
+    ana(1) = ana(1) & ~0x8'0000u;
+    ana(2) = ana(2) & ~0x80u;
+    ana(2) = ana(2) & ~0x7000u;
+    ana(3) = ana(3) & ~1u;
+    ana(2) = ana(2) & ~0x100'0000u;
+    ana(3) = ana(3) & ~0xf00u;
+    ana(3) = ana(3) & ~0x7cu;
+    ana(3) = ana(3) & ~0x10'0000u;
+    ana(3) = ana(3) & ~0x20'0000u;
+    ana(4) = ana(4) & ~8u;
+    ana(3) = ana(3) | 0x32'0a00;
+    ana(4) = ana(4) | 8;
+    ana(3) = ana(3) | 1;
+    ana(5) = ana(5) | 3;
+    ana(5) = ana(5) | 0x840;
+    touch(ana(6));
+    ana(7) = ana(7) | 0x1'8001;
+}
+
+auto trim_mdm_off() -> void {
+    mclr(0xa0, 0x1'0000);
+    mclr(0x7c, 2);
+    mclr(0x7c, 4);
+}
+
+auto trim_mdm_on() -> void {
+    mset(0xa0, 0x1'0000);
+    mset(0x7c, 2);
+    mset(0x7c, 4);
+}
+
+// the tx loopback for the tx trims: mdm 0x1c8 gets `con8` first
+auto tx_loop_on(const u32 con8) -> void {
+    mset(0x1c8, con8);
+    mset(0x1c8, 0x200'0000);
+}
+
+auto tx_dc_trim() -> void {
+    mdm(0x1c8) = 0;
+    spin(2);
+    mdm(0x1c4) = 0;
+    spin(2);
+    mdm(0x1c0) = 0;
+    spin(2);
+    trim_mdm_on();
+    tx_loop_on(32);
+    spin(2);
+    spin(2);
+    mset(0x1c0, 32);
+    mset(0x1c0, 0x100);
+    mclr(0x1c0, 0x200);
+    mset(0x1c0, 0xc00);
+    mset(0x1c0, 0x1'0000);
+    mset(0x1c0, 0x2'0000);
+    mset(0x1c0, 0x20'0000);
+    mset(0x1c4, 128);
+    mset(0x1c4, 64);
+    mdm(0x24) = mdm(0x24) | 0x800;
+    tx_measure(5);
+    // i, q, i, q from the top: offsets -40..39 in mdm 0x08 bits 0-9 (i) / 10-19 (q)
+    auto best = i16(0);
+    for(auto j = 3; j >= 0; j -= 1) {
+        auto min = ~u32(0);
+        for(auto i = -40; i < 40; i += 1) {
+            const auto v = u32(i) & 0x3ff;
+            if(j == 0 || j == 2) {
+                mdm(0x08) = (mdm(0x08) & ~0x3ffu) | v;
+            } else {
+                mdm(0x08) = (mdm(0x08) & ~0xf'fc00u) | v << 10;
+                if(j == 3) {
+                    mdm(0x08) = mdm(0x08) & ~0x3ffu;
+                }
+            }
+            const auto p = tx_measure(5);
+            if(p < min) {
+                min  = p;
+                best = i16(i);
+            }
+        }
+        const auto v = u32(best) & 0x3ff;
+        if(j == 0 || j == 2) {
+            mdm(0x08)    = (mdm(0x08) & ~0x3ffu) | v;
+            trim.tx_dc_i = best;
+        } else {
+            mdm(0x08)    = (mdm(0x08) & ~0xf'fc00u) | v << 10;
+            trim.tx_dc_q = best;
+        }
+    }
+    trim_mdm_off();
+    mdm(0x1c0) = 0;
+    mdm(0x1c4) = 0;
+    mdm(0x1c8) = 0;
+    spin(2);
+    mdm(0x24) = mdm(0x24) & ~0x800u;
+}
+
+auto tx_iq_trim() -> void {
+    txtrim_analog_init();
+    mdm(0x1c0) = 0;
+    mdm(0x1c4) = 0;
+    mdm(0x1c8) = 0;
+    trim_mdm_on();
+    tx_loop_on(21);
+    touch(mdm(0x1c8));
+    spin(2);
+    touch(mdm(0x1c8));
+    spin(2);
+    mset(0x1c0, 42);
+    mset(0x1c0, 0x100);
+    mclr(0x1c0, 0x200);
+    mset(0x1c0, 0xc00);
+    mset(0x1c0, 0x1'0000);
+    mset(0x1c0, 0x2'0000);
+    mset(0x1c0, 0x20'0000);
+    mset(0x1c4, 128);
+    mset(0x1c4, 64);
+    mdm(0x24) = mdm(0x24) | 0x800;
+    // gain: mdm 0x10 bits 0-7 = 30..89 with bits 8-15 = 0x40
+    mdm(0x10) = mdm(0x10) & ~0xff00u;
+    mdm(0x10) = mdm(0x10) | 0x4000;
+    tx_measure(2);
+    auto min  = ~u32(0);
+    auto gain = u16(0);
+    for(auto i = u32(30); i < 90; i += 1) {
+        mdm(0x10)    = (mdm(0x10) & ~0xffu) | i;
+        const auto p = tx_measure(2);
+        if(p < min) {
+            min  = p;
+            gain = u16(i);
+        }
+    }
+    mdm(0x10) = (mdm(0x10) & ~0xffu) | gain;
+    // phase: bits 16-23 = -30..29
+    mdm(0x10) = mdm(0x10) & ~0xff'0000u;
+    touch(mdm(0x10));
+    min        = ~u32(0);
+    auto phase = i16(0);
+    for(auto i = -30; i < 30; i += 1) {
+        mdm(0x10)    = (mdm(0x10) & ~0xff'0000u) | (u32(i) & 0xff) << 16;
+        const auto p = tx_measure(2);
+        if(p < min) {
+            min   = p;
+            phase = i16(i);
+        }
+    }
+    mdm(0x10) = (mdm(0x10) & ~0xff'0000u) | (u32(phase) & 0xff) << 16;
+    // the sdk's puk1: 1200 / (10 * (64 / gain or gain / 64)), puk2 = 120
+    const auto ratio = gain < 64 ? u16(64 / gain) : u16(gain >> 6);
+    const auto puk1  = u16(1200 / (ratio * 10));
+    trim.tx_psk3     = phase;
+    mdm(0x10)        = (mdm(0x10) & ~0xff00u) | 0x7800;
+    mdm(0x10)        = (mdm(0x10) & ~0xffu) | (puk1 & 0xff);
+    trim.tx_puk2     = 120;
+    trim.tx_puk1     = i16(puk1);
+    trim_mdm_off();
+    mdm(0x1c0) = 0;
+    mdm(0x1c4) = 0;
+    mdm(0x1c8) = 0;
+    spin(2);
+    mdm(0x24) = mdm(0x24) & ~0x800u;
+}
+
+// the rx adc's samples (mdm 0xb8 = the buffer, 0xb4 = the capture: bit 21 run, bit 0 the q channel)
+alignas(4) u32 adc_buf[65];
+
+auto rx_dc_trim() -> void {
+    analog_part_init();
+    ana(2)    = ana(2) & ~0x7000u;
+    ana(2)    = ana(2) | 0x7000;
+    ana(3)    = ana(3) & ~0xf00u;
+    ana(3)    = ana(3) | 0xa01;
+    ana(1)    = ana(1) & ~0x8'0000u;
+    ana(2)    = ana(2) | 128;
+    ana(2)    = ana(2) & ~0x100'0000u;
+    mdm(0x7c) = mdm(0x7c) | 2;
+    mdm(0xa0) = mdm(0xa0) | 0x1'0000;
+    mdm(0x7c) = mdm(0x7c) | 16;
+    touch(mdm(0x24));
+    mdm(0x00) = mdm(0x00) & ~0x400'0000u;
+    mdm(0xb8) = u32(reinterpret_cast<usize>(adc_buf));
+    for(auto i = 0; i < 64; i += 1) {
+        adc_buf[i] = 0;
+    }
+    ana(1) = ana(1) & ~0xffu;
+    touch(ana(1));
+    ana(1) = ana(1) & ~0x1'fe00u;
+    touch(ana(1));
+    ana(1) = ana(1) & ~0x4'0000u;
+    ana(1) = ana(1) | 0x4'0000;
+    for(auto i = 0; i < 3; i += 1) {
+        mdm(0xb4) = 0x20'0000;
+        while(mdm(0xb4) > 0xffff) {
+        }
+    }
+    // WLA_CON1: i steps bits 0-7 (sign bit 8), q steps bits 9-16 (sign bit 17), stepped until the dc is small
+    u16 count[2] = {0, 0};
+    for(auto k = u32(0); k < 2; k += 1) {
+        const auto sign  = k == 0 ? 0x100u : 0x2'0000u;
+        const auto shift = k == 0 ? 0u : 9u;
+        for(auto tries = 0;; tries += 1) {
+            mdm(0xb4) = k | 0x20'0000;
+            while(mdm(0xb4) > 0xffff) {
+            }
+            auto dc = i32(0);
+            for(auto n = 63; n > 0; n -= 1) {
+                const auto w = adc_buf[n];
+                dc           = i32(u32(dc) * 0xff8 + u32(i32(w << 16) >> 3)) / 0x1000;
+                dc           = i32(u32(dc) * 0xff8 + (u32(i32(w) >> 16) << 13)) / 0x1000;
+            }
+            const auto d   = dc / 128;
+            const auto mag = dc < -127 ? -d : d;
+            const auto adj = mag > 60 ? 8 : mag > 40 ? 4
+                                        : mag > 12   ? 2
+                                                     : 1;
+            ana(1)         = dc < -127 ? ana(1) | sign : ana(1) & ~sign;
+            count[k]       = u16(count[k] + adj);
+            ana(1)         = ana(1) & ~(0xffu << shift);
+            ana(1)         = ana(1) | (count[k] & 0xffu) << shift;
+            if(u32(d * d) < 26) {
+                break;
+            }
+            if(tries > 5000) {
+                ana(1) = ana(1) & ~0xffu;
+                touch(ana(1));
+                ana(1) = ana(1) & ~0x1'fe00u;
+                touch(ana(1));
+                break;
+            }
+        }
+    }
+    trim.rx_dc_i = i16(count[0]);
+    trim.rx_dc_q = i16(count[1]);
+    ana(1)       = ana(1) & ~0x4'0000u;
+    mdm(0x7c)    = mdm(0x7c) & ~2u;
+    mdm(0xa0)    = mdm(0xa0) & ~0x1'0000u;
+    mdm(0x7c)    = mdm(0x7c) & ~16u;
+    mdm(0x00)    = mdm(0x00) | 0x400'0000;
+}
+
+auto rx_iq_trim() -> void {
+    analog_part_init();
+    ana(6)     = ana(6) & ~0x1ff'c000u;
+    ana(6)     = ana(6) | 0x4000;
+    ana(5)     = ana(5) & ~0x180'0038u;
+    ana(5)     = ana(5) | 0x180'0000;
+    ana(2)     = ana(2) & ~0x7000u;
+    ana(1)     = ana(1) & ~0x3c0'0000u;
+    ana(3)     = ana(3) & ~0xffcu;
+    ana(2)     = ana(2) | 0x5000;
+    ana(1)     = ana(1) | 0x140'0000;
+    ana(3)     = ana(3) | 0xa01;
+    ana(1)     = ana(1) & ~0x4'0000u;
+    ana(1)     = ana(1) | 0x8'0000;
+    ana(2)     = ana(2) | 128;
+    ana(0)     = ana(0) | 0x4'0000;
+    ana(3)     = ana(3) | 0x32'0000;
+    ana(4)     = ana(4) | 8;
+    ana(5)     = ana(5) | 7;
+    ana(5)     = ana(5) | 0x840;
+    ana(6)     = ana(6) & ~0x2000u;
+    mdm(0x1c8) = 0;
+    spin(2);
+    mdm(0x1c4) = 0;
+    spin(2);
+    mdm(0x1c0) = 0;
+    spin(2);
+    trim_mdm_on();
+    mset(0x1c8, 32);
+    mset(0x1c8, 0x200'0000);
+    mset(0x1c8, 0x1'0000);
+    mset(0x1c8, 0x10'0000);
+    mset(0x1c0, 32);
+    mset(0x1c0, 0x100);
+    mclr(0x1c0, 0x200);
+    touch(mdm(0x1c0));
+    spin(2);
+    mset(0x1c0, 0x1'0000);
+    mset(0x1c0, 0x2'0000);
+    mset(0x1c0, 0x20'0000);
+    spin(2);
+    mset(0x1c0, 0x100'0000);
+    mset(0x1c0, 0x200'0000);
+    mset(0x1c0, 0x2000'0000);
+    mset(0x1c4, 128);
+    mset(0x1c4, 64);
+    mdm(0x24) = mdm(0x24) | 0x800;
+    mdm(0x10) = (mdm(0x10) & 0xff'ffff) | 0x8000'0000;
+    mdm(0x14) = mdm(0x14) & ~0xff00u;
+    // gain: mdm 0x14 bits 0-7 = 100..139, the 6th measure of each
+    auto min  = ~u32(0);
+    auto gain = i16(0);
+    for(auto i = u32(100); i < 140; i += 1) {
+        mdm(0x14) = (mdm(0x14) & ~0xffu) | i;
+        for(auto j = 0; j < 5; j += 1) {
+            rx_measure(5);
+        }
+        const auto iv = s16_of(mdm(0x1dc));
+        const auto qv = s16_of(mdm(0x1e0));
+        const auto p  = u32(iv * iv) + u32(qv * qv);
+        if(p < min) {
+            min  = p;
+            gain = i16(i);
+        }
+    }
+    mdm(0x14)    = (mdm(0x14) & ~0xffu) | (u32(gain) & 0xff);
+    trim.rx_puk2 = gain;
+    // phase: bits 8-15 = -20..19, the mean of 5 measures
+    mdm(0x14) = mdm(0x14) & ~0xff00u;
+    touch(mdm(0x14));
+    min        = ~u32(0);
+    auto phase = i16(0);
+    for(auto i = -20; i < 20; i += 1) {
+        mdm(0x14) = (mdm(0x14) & ~0xff00u) | (u32(i) << 8 & 0xff00);
+        auto sum  = u32(0);
+        for(auto j = 0; j < 5; j += 1) {
+            sum += rx_measure(2);
+        }
+        const auto mean = u32(i32(sum) / 5);
+        if(mean < min) {
+            min   = mean;
+            phase = i16(i);
+        }
+    }
+    mdm(0x14)    = mdm(0x14) & ~0xff00u;
+    mdm(0x14)    = mdm(0x14) | (u32(phase) << 8 & 0xff00);
+    trim.rx_psk3 = phase;
+    trim_mdm_off();
+    mclr(0x1c8, 0x300'0000);
+    mdm(0x24) = mdm(0x24) & ~0x800u;
+}
+
+// reset_trim_info: the modem / WLA_CON1 trims
+auto apply_trim() -> void {
+    mdm(0x08) = (mdm(0x08) & ~0x3ffu) | (u32(trim.tx_dc_i) & 0x3ff);
+    mdm(0x08) = (mdm(0x08) & ~0xf'fc00u) | (u32(trim.tx_dc_q) & 0x3ff) << 10;
+    mdm(0x10) = (mdm(0x10) & ~0xffu) | (u32(trim.tx_puk1) & 0xff);
+    mdm(0x10) = (mdm(0x10) & ~0xff00u) | (u32(trim.tx_puk2) & 0xff) << 8;
+    mdm(0x10) = (mdm(0x10) & ~0xff'0000u) | (u32(trim.tx_psk3) & 0xff) << 16;
+    ana(1)    = (ana(1) & ~0xffu) | (u32(trim.rx_dc_i) & 0xff);
+    ana(1)    = (ana(1) & ~0x1'fe00u) | (u32(trim.rx_dc_q) & 0xff) << 9;
+    mdm(0x14) = (mdm(0x14) & ~0xffu) | (u32(trim.rx_puk2) & 0xff);
+    mdm(0x14) = (mdm(0x14) & ~0xff00u) | (u32(trim.rx_psk3) & 0xff) << 8;
+}
+
+// the ldo levels: WLA_CON10 (charge pump, divider, vco 1 / 2), WLA_CON8 (crystal), WLA_CON3 (rx adc),
+// WLA_CON4 (rx adc reference), WLA_CON6 (mixer)
+struct LdoField {
+    u8  reg;
+    u8  shift;
+    u32 mask;
+};
+constexpr LdoField ldo_fields[8] = {
+    {10, 18, 0x1c'0000},
+    {10, 21, 0xe0'0000},
+    {10, 24, 0x700'0000},
+    {10, 2, 0x1c},
+    {8, 2, 0x8000'000c}, // bits 2-3 and 31
+    {3, 24, 0x700'0000},
+    {4, 9, 0x600},
+    {6, 10, 0x1c00},
+};
+
+// set_ldo_trim_res: not used with more than one level at 0 (not measured)
+auto apply_ldo_trim() -> void {
+    auto zeros = 0;
+    for(const auto l : trim.ldo) {
+        zeros += l == 0 ? 1 : 0;
+    }
+    spin(20);
+    if(zeros > 1) {
+        return;
+    }
+    for(auto n = 0; n < 8; n += 1) {
+        if(!(trim.ldo_en >> n & 1)) {
+            continue;
+        }
+        const auto& f = ldo_fields[n];
+        const auto  l = u32(trim.ldo[n]);
+        const auto  v = n == 4 ? (l & 3) << 2 | (l >> 2) << 31 : l << f.shift & f.mask;
+        ana(f.reg)    = ana(f.reg) & ~f.mask;
+        ana(f.reg)    = ana(f.reg) | v;
+    }
+}
+
+// BT_CP_EN: which ldo goes to the adc (WLA_CON0 bits 11-13)
+auto ldo_select(const u32 sel) -> void {
+    ana(0) = (ana(0) & ~0x3800u) | (sel & 7) << 11;
+}
+
+// get_ldo_voltage: the selected ldo through the bt mux (WLA_CON4 bit 6) to the adc's channel 15, in mv
+auto ldo_mv(const u32 sel, const u16 raw_vbg) -> u32 {
+    ldo_select(sel);
+    spin(200);
+    p33::set_field(p33::reg::ana_con4, 0, 1, 0);
+    ana(4) = ana(4) | 0x40;
+    return adc::to_mv(adc::sample(15, 5), raw_vbg);
+}
+
+// raise a level from 0 until the voltage exceeds `above` mv (7 at most). set(level) sets the registers
+template <class Set>
+auto ldo_search(const u32 sel, const u16 raw_vbg, const u32 above, const u8 max, Set set) -> u8 {
+    auto l = u8(0);
+    while(true) {
+        set(u32(l));
+        spin(10);
+        if(ldo_mv(sel, raw_vbg) > above || l == max) {
+            return l;
+        }
+        l += 1;
+    }
+}
+
+// btpll_trim_en: WLA_CON10 bit 27 on, bits 28-30 = what is measured
+auto pll_trim_select(const u32 sel) -> void {
+    ana(10) = ana(10) & ~0x7800'0000u;
+    ana(10) = ana(10) | (sel != 0 ? 1u << 27 | (sel & 7) << 28 : 0);
+}
+
+auto ldo_trim() -> void {
+    const auto saved0  = u32(ana(0));
+    const auto saved3  = u32(ana(3));
+    const auto saved4  = u32(ana(4));
+    const auto saved5  = u32(ana(5));
+    const auto saved6  = u32(ana(6));
+    const auto saved8  = u32(ana(8));
+    const auto saved9  = u32(ana(9));
+    const auto saved10 = u32(ana(10));
+    const auto saved18 = u32(ana(18));
+    const auto vdc13   = p33::read(p33::reg::ana_con6);
+    for(auto& l : trim.ldo) {
+        l = 0;
+    }
+    trim.ldo_en = 0;
+    auto lock   = irq::Lock();
+    ldo_select(0);
+    const auto raw_vbg = adc::sample(adc::Pmu::Vbg, 5);
+    const auto in      = [](const u8 l, const u8 lo, const u8 hi) { return l >= lo && l <= hi; };
+    const auto pll_ldo = [&](const u32 n, const u32 sel, const u32 above, const u32 base, const u8 lo, const u8 hi) {
+        pll_trim_select(sel);
+        const auto& f = ldo_fields[n];
+        trim.ldo[n]   = ldo_search(2, raw_vbg, above, 7, [&](const u32 l) {
+            ana(10) = ana(10) & ~0x7fc'001cu;
+            ana(10) = ana(10) | l << f.shift | base;
+        });
+        trim.ldo_en |= in(trim.ldo[n], lo, hi) ? 1 << n : 0;
+    };
+    pll_ldo(0, 2, 1050, 0x6a0'000c, 2, 6);
+    pll_ldo(1, 3, 1050, 0x614'000c, 2, 6);
+    pll_ldo(2, 4, 1050, 0xb4'000c, 2, 6);
+    pll_ldo(3, 5, 850, 0x6b4'0000, 0, 4);
+    ana(10) = saved10;
+    pll_trim_select(0);
+    // the crystal's: sdk values in WLA_CON8 / 9 while measuring
+    trim.ldo[4] = ldo_search(1, raw_vbg, 1100, 7, [](const u32 l) {
+        ana(8) = 0x376d'5281;
+        ana(9) = 0x5000'0702;
+        ana(8) = ana(8) & 0x7fff'fff3;
+        ana(8) = ana(8) | (l & 3) << 2 | (l >> 2) << 31;
+    });
+    trim.ldo_en |= in(trim.ldo[4], 3, 7) ? 1 << 4 : 0;
+    ana(8) = saved8;
+    ana(9) = saved9;
+    // the rx adc's and its reference
+    const auto rx_adc = [](const u32 con18, const u32 keep3, const u32 con3, const u32 con4) {
+        ana(0)  = ana(0) & 0xff00'3fc0;
+        ana(18) = ana(18) & ~0x1f'8000u;
+        ana(3)  = ana(3) & keep3;
+        ana(4)  = ana(4) & ~0x7f8u;
+        ana(0)  = ana(0) | 0x27'4025;
+        ana(18) = ana(18) | con18;
+        ana(3)  = ana(3) | con3;
+        ana(4)  = ana(4) | con4;
+    };
+    trim.ldo[5] = ldo_search(2, raw_vbg, 1100, 7, [&](const u32 l) { rx_adc(0x1d'8000, 0x3801'ffff, l << 24 | 0x4032'0000, 0x358); });
+    trim.ldo_en |= in(trim.ldo[5], 3, 7) ? 1 << 5 : 0;
+    ana(0)      = saved0;
+    ana(3)      = saved3;
+    ana(4)      = saved4;
+    ana(18)     = saved18;
+    trim.ldo[6] = ldo_search(2, raw_vbg, 850, 3, [&](const u32 l) { rx_adc(0x19'8000, 0x3805'ffff, 0x4532'0000, (l << 9 & 0x600) | 88); });
+    trim.ldo_en |= 1 << 6;
+    ana(0)  = saved0;
+    ana(3)  = saved3;
+    ana(4)  = saved4;
+    ana(18) = saved18;
+    // the mixer's, with vdc13 at 1.25 v
+    trim.ldo[7] = ldo_search(2, raw_vbg, 980, 7, [](const u32 l) {
+        p33::set_field(p33::reg::ana_con6, 0, 3, 4);
+        ana(0) = ana(0) & ~0x3'c03fu;
+        ana(5) = ana(5) & ~0x1fe0'8803u;
+        ana(6) = ana(6) & ~0x3ce0u;
+        ana(0) = 0x2'c025;
+        ana(5) = 0x8a0'8801;
+        ana(6) = (l << 10 & 0x1c00) | 224;
+    });
+    trim.ldo_en |= in(trim.ldo[7], 3, 7) ? 1 << 7 : 0;
+    ana(0) = saved0;
+    ana(5) = saved5;
+    ana(6) = saved6;
+    ldo_select(0);
+    // as after a boot with stored trims: the bt mux and vdc13 as before
+    ana(4) = ana(4) & ~0x40u;
+    p33::write(p33::reg::ana_con6, vdc13);
+}
+
+// set_bt_trim_mode
+auto trim_init(const Trim* const stored) -> void {
+    if(stored != nullptr) {
+        trim = *stored;
+        apply_trim();
+        apply_ldo_trim();
+        return;
+    }
+    txtrim_analog_init();
+    tx_dc_trim();
+    tx_iq_trim();
+    rx_dc_trim();
+    rx_iq_trim();
+    analog_part_init();
+    apply_trim();
+    ldo_trim();
+    apply_ldo_trim();
+}
+
+// clk_set_osc_cap: WLA_CON8 bits 11-14 / 15-18
+auto set_osc_cap(const u32 l, const u32 r) -> void {
+    ana(8) = ana(8) & ~0x7'f800u;
+    ana(8) = ana(8) | (l < 15 ? l : 15) << 11 | (r < 15 ? r : 15) << 15;
+}
+
+auto analog_init_all(const Trim* const stored) -> void {
     analog_init(false);
     mdm(0x50) = mdm(0x50) | 64;
     mdm_init();
@@ -317,10 +900,10 @@ auto analog_init_all() -> void {
     ana(9)          = ana(9) | 32;
     spin(fdv50 * 150);
     ana(9) = ana(9) | 128;
-    // sdk: set_bt_trim_mode(0) (trims from its vm, or measured), freq_2_cap: not ported
+    trim_init(stored);
     analog_init(true);
     pll_config_init();
-    // sdk: clk_set_default_osc_cap(): the crystal's load caps (WLA_CON8) are left as they are
+    set_osc_cap(CONFIG_AC636N_OSC_CAP, CONFIG_AC636N_OSC_CAP);
     agc_init();
 }
 } // namespace
@@ -342,7 +925,7 @@ auto tx_set(const u8 level) -> u32 {
     return txset_table[level > max_level ? max_level : level];
 }
 
-auto init() -> void {
+auto init(const Trim* const stored) -> const Trim& {
     ana(1) = ana(1) | 1u << 30;
     // fm tx mode off
     auto& clock    = CLOCK_REGS;
@@ -364,8 +947,9 @@ auto init() -> void {
     mdm(0x78) = 15;
     mdm(0x78) = mdm(0x78) | 0x1f0;
     mdm_init();
-    analog_init_all();
+    analog_init_all(stored);
     hw::bt::reg(hw::bt::bredr_base) = hw::bt::reg(hw::bt::bredr_base) | 0xc000'0000;
     spin(delay_sys * 10);
+    return trim;
 }
 } // namespace bt_rf

@@ -3,6 +3,7 @@
 // rom's usb over (no 5 s limit) and ends in the download mode again after run_ms, the log stays in ram.
 #include <app.hpp>
 
+#include "../../src/soc/ac636n/hal/adc.hpp"
 #include "../../src/soc/ac636n/hal/ble.hpp"
 #include "../../src/soc/ac636n/hal/bt-rf.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
@@ -415,14 +416,31 @@ auto start_adv() -> void {
 
 auto print_stats() -> void {
     const auto s = ble::stats();
-    print<"{} stats: events {} rx {} bad {} drop {} tx {} scan_req {} connects {}\n">(
-        now_ms(), s.events, s.rx, s.rx_bad, s.rx_drop, s.tx, s.scan_req, s.connects);
+    print<"{} stats: events {} rx {} bad {} missed {} drop {} tx {} scan_req {} connects {}\n">(
+        now_ms(), s.events, s.rx, s.rx_bad, s.missed, s.rx_drop, s.tx, s.scan_req, s.connects);
+}
+
+auto print_channels() -> void {
+    const auto s = ble::stats();
+    for(auto i = 0; i < 40; i += 1) {
+        if(s.rx_ch[i] != 0 || s.bad_ch[i] != 0) {
+            print<"  ch {} rx {} bad {}\n">(i, s.rx_ch[i], s.bad_ch[i]);
+        }
+    }
 }
 
 auto run() -> void {
-    const auto t0 = time::now();
-    bt_rf::init();
+    // the band gap trim for the ldo trims: uboot's, none in the ram run
+    const auto boot = startup::boot_info();
+    adc::set_vbg_trim(boot.uboot ? u8(boot.trim >> 4 & 0x3f) : 0);
+    const auto  t0 = time::now();
+    const auto& t  = bt_rf::init();
     print<"rf init {} us\n">(u32(time::now() - t0));
+    print<"trim: tx dc {} {} iq {} {} {} rx dc {} {} iq {} {}\n">(t.tx_dc_i, t.tx_dc_q, t.tx_puk1, t.tx_puk2,
+                                                                  t.tx_psk3, t.rx_dc_i, t.rx_dc_q, t.rx_puk2,
+                                                                  t.rx_psk3);
+    print<"trim: ldo {} {} {} {} {} {} {} {} en {02x}\n">(t.ldo[0], t.ldo[1], t.ldo[2], t.ldo[3], t.ldo[4],
+                                                          t.ldo[5], t.ldo[6], t.ldo[7], t.ldo_en);
     ble::init(address);
     start_adv();
     const auto start           = time::now();
@@ -454,6 +472,7 @@ auto run() -> void {
                 print<"{} disconnected: {}\n">(now_ms(), u32(ble::lost()));
 
                 print_stats();
+                print_channels();
                 start_adv();
             }
             prev = ble::state();
