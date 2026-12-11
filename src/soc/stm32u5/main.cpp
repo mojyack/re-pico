@@ -4,6 +4,7 @@
 #include <coop/promise.hpp>
 #include <coop/task-handle.hpp>
 #include <coop/timer.hpp>
+#include <hal/led.hpp>
 #include <hal/rng.hpp>
 #include <hal/uart.hpp>
 #include <halow/command.hpp>
@@ -33,7 +34,6 @@
 #include "hal/uart.hpp"
 #include "halow.hpp"
 #include "hw/dbgmcu.hpp"
-#include "hw/gpio.hpp"
 #include "hw/nvic.hpp"
 #include "hw/scb.hpp"
 #include "system.hpp"
@@ -453,10 +453,10 @@ auto entry() -> void {
     SCB_REGS.vector_table_offset = u32(usize(&vector[0]));       // flash or SRAM, per link script
     const auto heap_end          = (usize)&stack_top - 8 * 1024; // 8KB for stack
     noxx::set_heap(&heap_start, heap_end - (usize)&heap_start);
-    enable_leds();
-    GPIOE_REGS.bit_set_reset = 1 << led_blue;
+    led::init();
+    led::set(led::Id::Activity, true);
     init_system();
-    uart::init(921600);
+    uart::init(CONFIG_UART_BAUD);
     con.read        = uart::read;
     con.write       = uart::write;
     con.read_event  = &uart::read_event;
@@ -476,13 +476,13 @@ loop:
 
 extern "C" {
 [[noreturn]] auto default_int_handler() -> void {
-    enable_leds();
+    led::init();
     while(true) {
         for(auto i = 0; i < 500000; i += 1) {
-            GPIOE_REGS.bit_set_reset = 1 << led_red;
+            led::set(led::Id::Fault, true);
         }
         for(auto i = 0; i < 500000; i += 1) {
-            GPIOE_REGS.bit_set_reset = 1 << (led_red + 16);
+            led::set(led::Id::Fault, false);
         }
     }
 }
@@ -516,7 +516,9 @@ __attribute__((used, section(".vector"))) void* vector[16 + u32(hw::nvic::IRQ::L
     nullptr,
     (void*)&pend_sv_call_handler,
     (void*)&systick_handler,
-    [16 + u32(hw::nvic::IRQ::Exti15)]  = (void*)&exti15_handler,
+#if CONFIG_HALOW
+    [16 + halow_exti_irq] = (void*)&halow_irq_handler,
+#endif
     [16 + u32(hw::nvic::IRQ::LpUart1)] = (void*)&uart::lpuart1_handler,
 };
 }

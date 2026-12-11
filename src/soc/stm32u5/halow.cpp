@@ -5,8 +5,8 @@
 #include "../../halow/halow.hpp"
 #include "../../halow/platform.hpp"
 #include "hal/gpio.hpp"
+#include "halow.hpp"
 #include "hw/exti.hpp"
-#include "hw/gpio.hpp"
 #include "hw/nvic.hpp"
 #include "hw/rcc.hpp"
 #include "hw/spi.hpp"
@@ -15,14 +15,14 @@
 
 namespace {
 const gpio::Line lines[] = {
-    [u8(halow::Pin::Reset)] = {&GPIOE_REGS, 0},
-    [u8(halow::Pin::Wake)]  = {&GPIOD_REGS, 0},
-    [u8(halow::Pin::Busy)]  = {&GPIOB_REGS, 5},
-    [u8(halow::Pin::Irq)]   = {&GPIOB_REGS, 15},
-    [u8(halow::Pin::Cs)]    = {&GPIOB_REGS, 4},
-    [u8(halow::Pin::Sck)]   = {&GPIOD_REGS, 1},
-    [u8(halow::Pin::Miso)]  = {&GPIOD_REGS, 3},
-    [u8(halow::Pin::Mosi)]  = {&GPIOD_REGS, 4},
+    [u8(halow::Pin::Reset)] = CONFIG_HALOW_PIN_RESET,
+    [u8(halow::Pin::Wake)]  = CONFIG_HALOW_PIN_WAKE,
+    [u8(halow::Pin::Busy)]  = CONFIG_HALOW_PIN_BUSY,
+    [u8(halow::Pin::Irq)]   = CONFIG_HALOW_PIN_IRQ,
+    [u8(halow::Pin::Cs)]    = CONFIG_HALOW_PIN_CS,
+    [u8(halow::Pin::Sck)]   = CONFIG_HALOW_PIN_SCK,
+    [u8(halow::Pin::Miso)]  = CONFIG_HALOW_PIN_MISO,
+    [u8(halow::Pin::Mosi)]  = CONFIG_HALOW_PIN_MOSI,
 };
 } // namespace
 
@@ -36,43 +36,33 @@ auto get_gpio_line(const Pin pin) -> const gpio::Line& {
 auto prepare_pins_for_halow() -> bool {
     constexpr auto error_value = false;
 
-    // enable gpio pins and clocks
-    auto a = u32(hw::rcc::AHB2Enable1::GPIOB);
-    RCC_REGS.ahb2_enable1 |= COMBINE(hw::rcc::AHB2Enable1, ::GPIOB, ::GPIOD, ::GPIOE);
+    // enable gpio clocks
+    for(const auto& line : lines) {
+        gpio::enable(line);
+    }
 
-    // route the chip irq line (PB15, active low) to EXTI15 on the falling edge.
+    // route the chip irq line (active low) to its EXTI line on the falling edge.
     // the line is level-asserted; halow::ChipIrqEvent::available() samples the
     // pin, the edge interrupt only kicks the runner out of its idle loop
-    const auto pin_irq = lines[u8(halow::Pin::Irq)].pin;
+    constexpr auto irq = CONFIG_HALOW_PIN_IRQ;
 
-    EXTI_REGS.ext_int_select[pin_irq / 4] = (EXTI_REGS.ext_int_select[pin_irq / 4] & ~hw::exti::port_mask(pin_irq)) |
-                                            hw::exti::port(pin_irq, hw::exti::Port::B);
-    EXTI_REGS.falling_trigger |= 1 << pin_irq;
-    EXTI_REGS.falling_pending = 1 << pin_irq;
-    EXTI_REGS.int_mask |= 1 << pin_irq;
-
-    constexpr auto exti15_irq             = u32(hw::nvic::IRQ::Exti15);
-    NVIC_REGS.set_enable[exti15_irq / 32] = 1 << (exti15_irq % 32);
+    EXTI_REGS.ext_int_select[irq.pin / 4] = (EXTI_REGS.ext_int_select[irq.pin / 4] & ~hw::exti::port_mask(irq.pin)) |
+                                            hw::exti::port(irq.pin, u32(irq.port)); // hw::exti::Port matches gpio::Port
+    EXTI_REGS.falling_trigger |= 1 << irq.pin;
+    EXTI_REGS.falling_pending = 1 << irq.pin;
+    EXTI_REGS.int_mask |= 1 << irq.pin;
+    NVIC_REGS.set_enable[halow_exti_irq / 32] = 1 << (halow_exti_irq % 32);
 
     RCC_REGS.apb1_enable1 |= hw::rcc::APB1Enable1::SPI2;
     RCC_REGS.clock_config1 = (RCC_REGS.clock_config1 & ~hw::rcc::ClockConfig1::SPI2Source) |
                              hw::rcc::ClockConfig1::SPI2Source.SysClk;
 
     // spi pins
-    const auto pin_sck  = lines[u8(halow::Pin::Sck)].pin;
-    const auto pin_miso = lines[u8(halow::Pin::Miso)].pin;
-    const auto pin_mosi = lines[u8(halow::Pin::Mosi)].pin;
-
-    GPIOD_REGS.alt_function[0] = (GPIOD_REGS.alt_function[0] &
-                                  ~(hw::gpio::alt_function_mask(pin_sck) | hw::gpio::alt_function_mask(pin_miso) | hw::gpio::alt_function_mask(pin_mosi))) |
-                                 hw::gpio::alt_function(pin_sck, 5) |
-                                 hw::gpio::alt_function(pin_miso, 5) |
-                                 hw::gpio::alt_function(pin_mosi, 5);
-    GPIOD_REGS.output_speed    = (GPIOD_REGS.output_speed &
-                                  ~(hw::gpio::mode_mask(pin_sck) | hw::gpio::mode_mask(pin_miso) | hw::gpio::mode_mask(pin_mosi))) |
-                                 hw::gpio::mode(pin_sck, hw::gpio::Speed::VeryHigh) |
-                                 hw::gpio::mode(pin_miso, hw::gpio::Speed::VeryHigh) |
-                                 hw::gpio::mode(pin_mosi, hw::gpio::Speed::VeryHigh);
+    const gpio::Line spi_lines[] = {CONFIG_HALOW_PIN_SCK, CONFIG_HALOW_PIN_MISO, CONFIG_HALOW_PIN_MOSI};
+    for(const auto& line : spi_lines) {
+        gpio::configure_alt(line, CONFIG_HALOW_SPI_AF);
+        gpio::configure(line, gpio::Speed::VeryHigh);
+    }
 
     // mode 0, msb first, 8-bit frames, software cs, kernel clock / 8 = 20MHz
     SPI2_REGS.config1  = COMBINE(hw::spi::Config1, ::DataSize(8 - 1), ::BaudRate(2));
@@ -94,7 +84,7 @@ auto prepare_pins_for_halow() -> bool {
     return false;
 }
 
-extern "C" auto exti15_handler() -> void {
+extern "C" auto halow_irq_handler() -> void {
     EXTI_REGS.falling_pending = 1 << lines[u8(halow::Pin::Irq)].pin;
     halow::chip_irq_event.notify();
 }

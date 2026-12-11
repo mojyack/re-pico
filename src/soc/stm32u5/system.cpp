@@ -3,7 +3,6 @@
 
 #include "hal/time.hpp"
 #include "hw/flash.hpp"
-#include "hw/gpio.hpp"
 #include "hw/pwr.hpp"
 #include "hw/rcc.hpp"
 #include "system.hpp"
@@ -11,19 +10,6 @@
 auto wait_for_bit(cv32& reg, const u32 mask) -> void {
     while(!(reg & mask)) {
     }
-}
-
-auto enable_leds() -> void {
-    RCC_REGS.ahb2_enable1 |= hw::rcc::AHB2Enable1::GPIOE;
-    GPIOE_REGS.mode = (GPIOE_REGS.mode &
-                       ~(hw::gpio::mode_mask(led_green) | hw::gpio::mode_mask(led_blue) | hw::gpio::mode_mask(led_red))) |
-                      hw::gpio::mode(led_green, hw::gpio::Mode::Output) |
-                      hw::gpio::mode(led_blue, hw::gpio::Mode::Output) |
-                      hw::gpio::mode(led_red, hw::gpio::Mode::Output);
-}
-
-auto led(const u32 pin, const bool on) -> void {
-    GPIOE_REGS.bit_set_reset = 1 << (on ? pin : pin + 16);
 }
 
 auto init_system() -> void {

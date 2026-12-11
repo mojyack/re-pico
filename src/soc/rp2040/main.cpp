@@ -2,6 +2,7 @@
 #include <coop/promise.hpp>
 #include <coop/task-handle.hpp>
 #include <coop/timer.hpp>
+#include <hal/led.hpp>
 #include <hal/uart.hpp>
 #include <hal/usb.hpp>
 #include <noxx/bits.hpp>
@@ -12,6 +13,7 @@
 #include <noxx/string.hpp>
 #include <split.hpp>
 
+#include "hal/gpio.hpp"
 #include "hal/time.hpp"
 #include "hal/uart.hpp"
 #include "hal/usb.hpp"
@@ -100,12 +102,13 @@ auto handle_command(noxx::StringView line) -> coop::Async<bool> {
         co_ensure(pin < 30);
         if(elms[2] == "0" || elms[2] == "1") {
             const auto dis = elms[2] == "0";
-            gpio_en(pin);
-            gpio_set(pin, !dis);
+            gpio::enable({pin});
+            gpio::set({pin}, !dis);
+            gpio::configure({pin}, gpio::Mode::Output);
             co_ensure(co_await con.printf<"pin {} {}\n">(pin, dis ? "cleared" : "set"));
         } else if(elms[2] == "read") {
-            SIO_REGS.gpio_out_en_clear = 1 << pin;
-            co_ensure(co_await con.printf<"pin {} {}\n">(pin, bool(SIO_REGS.gpio_in & 1 << pin)));
+            gpio::configure({pin}, gpio::Mode::Input);
+            co_ensure(co_await con.printf<"pin {} {}\n">(pin, gpio::get({pin})));
             co_await con.printf<"debug: {b}">(u32(SIO_REGS.gpio_in));
         }
     } else {
@@ -168,9 +171,9 @@ auto entry() -> void {
     }
     const auto heap_end = (usize)&stack_top - 8 * 1024; // 8KB for stack
     noxx::set_heap(&heap_start, heap_end - (usize)&heap_start);
-    gpio_en(led_pin);
+    led::init();
     init_system();
-    uart::init(921600);
+    uart::init(CONFIG_UART_BAUD);
     switch_console(false);
     usb::init();
     con.print_blocking("ready\n");
@@ -185,13 +188,13 @@ loop:
 
 extern "C" {
 [[noreturn]] auto default_int_handler() -> void {
-    gpio_en(led_pin);
+    led::init();
     while(true) {
         for(auto i = 0; i < 300000; i += 1) {
-            gpio_set(led_pin, true);
+            led::set(led::Id::Fault, true);
         }
         for(auto i = 0; i < 300000; i += 1) {
-            gpio_set(led_pin, false);
+            led::set(led::Id::Fault, false);
         }
     }
 }

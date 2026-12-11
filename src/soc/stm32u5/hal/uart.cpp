@@ -4,10 +4,10 @@
 #include <noxx/bits.hpp>
 #include <noxx/macros/join.hpp>
 
-#include "../hw/gpio.hpp"
 #include "../hw/nvic.hpp"
 #include "../hw/rcc.hpp"
 #include "../hw/usart.hpp"
+#include "gpio.hpp"
 #include "time.hpp"
 #include "uart.hpp"
 
@@ -24,17 +24,13 @@ volatile auto rx_tail = usize(0); // advanced by the reader
 } // namespace
 
 auto init(const uint baud_rate) -> void {
-    // LPUART1 console: PC0 = RX, PC1 = TX (stlink vcp), same pins main uses
-    RCC_REGS.ahb2_enable1 |= hw::rcc::AHB2Enable1::GPIOC;
+    // LPUART1 console, pins from config.h
+    gpio::enable(CONFIG_UART_TX);
+    gpio::enable(CONFIG_UART_RX);
     RCC_REGS.apb3_enable |= hw::rcc::APB3Enable::LPUART1;
     (void)RCC_REGS.apb3_enable;
-    GPIOC_REGS.alt_function[0] = (GPIOC_REGS.alt_function[0] &
-                                  ~(hw::gpio::alt_function_mask(0) | hw::gpio::alt_function_mask(1))) |
-                                 hw::gpio::alt_function(0, 8) |
-                                 hw::gpio::alt_function(1, 8); // AF8 = LPUART1
-    GPIOC_REGS.mode            = (GPIOC_REGS.mode & ~(hw::gpio::mode_mask(0) | hw::gpio::mode_mask(1))) |
-                                 hw::gpio::mode(0, hw::gpio::Mode::Alternate) |
-                                 hw::gpio::mode(1, hw::gpio::Mode::Alternate);
+    gpio::configure_alt(CONFIG_UART_TX, CONFIG_UART_AF);
+    gpio::configure_alt(CONFIG_UART_RX, CONFIG_UART_AF);
     // lpuart kernel clock = PCLK3 = 160MHz, baud = 256 * clock / brr
     LPUART1_REGS.baud_rate = (u64(256) * time::cpu_hz + baud_rate / 2) / baud_rate;
     rx_head                = 0;

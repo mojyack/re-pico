@@ -17,6 +17,8 @@ enum class Pull : u8 {
     Down,
 };
 
+// make the line usable as a gpio (port clock, pin function)
+auto enable(const Line& line) -> void;
 auto set(const Line& line, bool value) -> void;
 auto get(const Line& line) -> bool;
 auto configure(const Line& line, Mode mode) -> void;

@@ -1,4 +1,5 @@
 #include <console.hpp>
+#include <hal/led.hpp>
 #include <hal/uart.hpp>
 #include <hal/usb.hpp>
 #include <inflate.hpp>
@@ -99,26 +100,28 @@ __attribute__((optnone)) auto init_memory() -> void {
 [[noreturn]] auto entry() -> void {
     init_memory();
     M0PLUS_REGS.vector_table_offset = u32(usize(&vector[0]));
-    gpio_en(led_pin);
+    led::init();
     init_system();
-    uart::init(921600);
+    uart::init(CONFIG_UART_BAUD);
     switch_console(false);
     usb::init();
 
     while(true) {
 #pragma push_macro("error_act")
-#define error_act                      \
-    for(auto k = 0; k < 6; k += 1) {   \
-        gpio_set(led_pin, k % 2 == 0); \
-        time::delay(80'000);           \
-    }                                  \
+#define error_act                             \
+    for(auto k = 0; k < 6; k += 1) {          \
+        led::set(led::Id::Fault, k % 2 == 0); \
+        time::delay(80'000);                  \
+    }                                         \
     continue;
 
-        gpio_set(led_pin, false); // ready
+        led::set(led::Id::Activity, false);
+        led::set(led::Id::Ready, true);
         con.print_blocking("\nbootloader\n");
 
         wait_for_magic();
-        gpio_set(led_pin, true); // receiving
+        led::set(led::Id::Ready, false);
+        led::set(led::Id::Activity, true); // receiving
         const auto comp_len = get_u32();
         const auto orig_len = get_u32();
         const auto want_crc = get_u32();
@@ -145,13 +148,13 @@ __attribute__((optnone)) auto init_memory() -> void {
 extern "C" {
 [[noreturn]] auto default_int_handler() -> void {
     // fast blink signals a fault in the bootloader
-    gpio_en(led_pin);
+    led::init();
     while(true) {
         for(auto i = 0; i < 300000; i += 1) {
-            gpio_set(led_pin, true);
+            led::set(led::Id::Fault, true);
         }
         for(auto i = 0; i < 300000; i += 1) {
-            gpio_set(led_pin, false);
+            led::set(led::Id::Fault, false);
         }
     }
 }

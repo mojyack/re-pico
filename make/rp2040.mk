@@ -12,6 +12,8 @@ SERIAL ?= /dev/ttyUSB0
 OBJS-1 := $(OUT)/soc/rp2040/main.o \
 		  $(OUT)/soc/rp2040/atomic.o \
 		  $(OUT)/soc/rp2040/system.o \
+		  $(OUT)/soc/rp2040/hal/gpio.o \
+		  $(OUT)/soc/rp2040/hal/led.o \
 		  $(OUT)/soc/rp2040/hal/time.o \
 		  $(OUT)/soc/rp2040/hal/uart.o
 OBJS-$(CONFIG_USB) += $(OUT)/soc/rp2040/hal/usb.o
@@ -41,6 +43,8 @@ $(OUT)/boot.elf: $(OUT)/soc/rp2040/link-boot.ld \
 				 $(OUT)/soc/rp2040/boot.o \
 				 $(OUT)/soc/rp2040/system.o \
 				 $(OUT)/soc/rp2040/atomic.o \
+				 $(OUT)/soc/rp2040/hal/gpio.o \
+				 $(OUT)/soc/rp2040/hal/led.o \
 				 $(OUT)/soc/rp2040/hal/time.o \
 				 $(OUT)/soc/rp2040/hal/uart.o \
 				 $(OUT)/soc/rp2040/hal/usb.o \
@@ -74,4 +78,4 @@ flash-boot: $(OUT)/boot.uf2
 
 # send ram firmware to the running bootloader over uart
 send: $(OUT)/firmware-ram.bin
-	python3 tools/send-firmware.py -p $(SERIAL) -b 921600 $<
+	python3 tools/send-firmware.py -p $(SERIAL) -b $(CONFIG_UART_BAUD) $<

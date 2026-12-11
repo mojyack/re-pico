@@ -3,6 +3,8 @@
 // feature flags are always defined to 0 or 1, test them with #if, not #ifdef.
 #pragma once
 
+// optional values (pins, addresses) are tested with #if defined(...)
+
 // soc
 #ifndef CONFIG_SOC_STM32U5
 #define CONFIG_SOC_STM32U5 0
@@ -12,6 +14,14 @@
 #endif
 #if CONFIG_SOC_STM32U5 + CONFIG_SOC_RP2040 != 1
 #error "select exactly one CONFIG_SOC_*"
+#endif
+
+// console uart
+#if !defined(CONFIG_UART_TX) || !defined(CONFIG_UART_RX) || !defined(CONFIG_UART_BAUD)
+#error "CONFIG_UART_TX, CONFIG_UART_RX and CONFIG_UART_BAUD are required"
+#endif
+#if CONFIG_SOC_STM32U5 && !defined(CONFIG_UART_AF)
+#error "CONFIG_UART_AF is required on stm32u5"
 #endif
 
 // usb device
@@ -32,6 +42,11 @@
 #if CONFIG_HALOW
 #if !CONFIG_SOC_STM32U5
 #error "CONFIG_HALOW is only supported on stm32u5"
+#endif
+#if !defined(CONFIG_HALOW_PIN_RESET) || !defined(CONFIG_HALOW_PIN_WAKE) || !defined(CONFIG_HALOW_PIN_BUSY) || !defined(CONFIG_HALOW_PIN_IRQ) || \
+    !defined(CONFIG_HALOW_PIN_CS) || !defined(CONFIG_HALOW_PIN_SCK) || !defined(CONFIG_HALOW_PIN_MISO) || !defined(CONFIG_HALOW_PIN_MOSI) ||    \
+    !defined(CONFIG_HALOW_SPI_AF)
+#error "CONFIG_HALOW requires CONFIG_HALOW_PIN_* and CONFIG_HALOW_SPI_AF"
 #endif
 #if !defined(CONFIG_HALOW_FW_STORE_ADDR) || !defined(CONFIG_HALOW_FW) || !defined(CONFIG_HALOW_BCF) || !defined(CONFIG_HALOW_BCF_COUNTRY)
 #error "CONFIG_HALOW requires CONFIG_HALOW_FW_STORE_ADDR, CONFIG_HALOW_FW, CONFIG_HALOW_BCF and CONFIG_HALOW_BCF_COUNTRY"

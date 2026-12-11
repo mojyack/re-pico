@@ -13,6 +13,7 @@ OBJS-1 := $(OUT)/soc/stm32u5/main.o
 OBJS-$(CONFIG_HALOW) += $(OUT)/soc/stm32u5/halow.o
 OBJS-1 += $(OUT)/soc/stm32u5/system.o \
 		  $(OUT)/soc/stm32u5/hal/gpio.o \
+		  $(OUT)/soc/stm32u5/hal/led.o \
 		  $(OUT)/soc/stm32u5/hal/time.o \
 		  $(OUT)/soc/stm32u5/hal/uart.o \
 		  $(OUT)/soc/stm32u5/hal/spi.o \
@@ -72,6 +73,8 @@ $(OUT)/firmware-ram.elf: $(OUT)/soc/stm32u5/link-ram.ld $(OBJS-1)
 $(OUT)/boot.elf: $(OUT)/soc/stm32u5/link-boot.ld \
 				 $(OUT)/soc/stm32u5/boot.o \
 				 $(OUT)/soc/stm32u5/system.o \
+				 $(OUT)/soc/stm32u5/hal/gpio.o \
+				 $(OUT)/soc/stm32u5/hal/led.o \
 				 $(OUT)/soc/stm32u5/hal/time.o \
 				 $(OUT)/soc/stm32u5/hal/uart.o \
 				 $(OUT)/coop/runner.o \
@@ -86,15 +89,22 @@ $(OUT)/boot.elf: $(OUT)/soc/stm32u5/link-boot.ld \
 # custom commands
 .PHONY: flash flash-boot send
 
+# halow firmware store, written along with the firmware or the bootloader
+ifeq ($(CONFIG_HALOW),1)
+flash flash-boot: flash-halow-fw-store
+
+.PHONY: flash-halow-fw-store
+flash-halow-fw-store: $(OUT)/halow-fw-store.bin
+	st-flash write $< $(CONFIG_HALOW_FW_STORE_ADDR)
+endif
+
 # flash firmware
-flash: $(OUT)/firmware.bin $(OUT)/halow-fw-store.bin
-	st-flash write $(OUT)/halow-fw-store.bin $(CONFIG_HALOW_FW_STORE_ADDR)
-	st-flash --reset write $(OUT)/firmware.bin 0x08000000
+flash: $(OUT)/firmware.bin
+	st-flash --reset write $< 0x08000000
 
 # flash bootloader
-flash-boot: $(OUT)/boot.bin $(OUT)/halow-fw-store.bin
-	st-flash write $(OUT)/halow-fw-store.bin $(CONFIG_HALOW_FW_STORE_ADDR)
-	st-flash --reset write $(OUT)/boot.bin 0x08000000
+flash-boot: $(OUT)/boot.bin
+	st-flash --reset write $< 0x08000000
 
 send: $(OUT)/firmware-ram.bin
-	python3 tools/send-firmware.py -p $(SERIAL) -b 921600 $<
+	python3 tools/send-firmware.py -p $(SERIAL) -b $(CONFIG_UART_BAUD) $<

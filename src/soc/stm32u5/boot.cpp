@@ -5,11 +5,11 @@
 
 #include "hal/time.hpp"
 #include "hal/uart.hpp"
-#include "hw/gpio.hpp"
 #include "hw/nvic.hpp"
 #include "hw/scb.hpp"
 #include "hw/usart.hpp"
 #include "system.hpp"
+#include <hal/led.hpp>
 
 #include <noxx/assert.hpp>
 
@@ -87,9 +87,9 @@ auto wait_for_magic() -> void {
         (&data_start)[i] = (&data_load)[i];
     }
     SCB_REGS.vector_table_offset = u32(usize(&vector[0]));
-    enable_leds();
+    led::init();
     init_system();
-    uart::init(921600);
+    uart::init(CONFIG_UART_BAUD);
     con.read        = uart::read;
     con.write       = uart::write;
     con.read_event  = &uart::read_event;
@@ -98,25 +98,25 @@ auto wait_for_magic() -> void {
 
     while(true) {
 #pragma push_macro("error_act");
-#define error_act       \
-    led(led_red, true); \
+#define error_act                   \
+    led::set(led::Id::Fault, true); \
     continue;
 
-        led(led_red, false);
-        led(led_blue, false);
-        led(led_green, true); // ready
+        led::set(led::Id::Fault, false);
+        led::set(led::Id::Activity, false);
+        led::set(led::Id::Ready, true);
         con.print_blocking("\nbootloader\n");
 
         wait_for_magic();
-        led(led_green, false);
-        led(led_blue, true); // receiving
+        led::set(led::Id::Ready, false);
+        led::set(led::Id::Activity, true); // receiving
         const auto comp_len = get_u32();
         const auto orig_len = get_u32();
         const auto want_crc = get_u32();
         ensure(comp_len <= comp_buf_size && orig_len <= fw_load_size, "image too large");
         auto comp = noxx::Span<u8>{(u8*)comp_buf_base, comp_len};
         serial::read_blocking(con.read, comp);
-        led(led_blue, false);
+        led::set(led::Id::Activity, false);
         ensure(crc32(comp) == want_crc, "crc mismatch");
         con.print_blocking("decompressing\n");
         ensure(inflate(comp, {(u8*)fw_load_base, orig_len}), "inflate failed");
@@ -135,10 +135,10 @@ extern "C" {
     // fast red blink signals a fault in the bootloader
     while(true) {
         for(auto i = 0; i < 300000; i += 1) {
-            GPIOE_REGS.bit_set_reset = 1 << led_red;
+            led::set(led::Id::Fault, true);
         }
         for(auto i = 0; i < 300000; i += 1) {
-            GPIOE_REGS.bit_set_reset = 1 << (led_red + 16);
+            led::set(led::Id::Fault, false);
         }
     }
 }

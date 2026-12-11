@@ -26,20 +26,6 @@ auto unreset(const u32 reset_num) -> void {
     wait_for_bit(RESETS_REGS.reset_done, reset_num);
 }
 
-auto gpio_en(const u32 pin) -> void {
-    unreset(hw::resets::ResetNum::IOBank0);
-    IO_BANK0_REGS.status_control[pin].control = hw::iobank0::GPIOControl::FuncSelect(hw::iobank0::GPIOControlFuncSelect::SIO);
-    SIO_REGS.gpio_out_en_set                  = 1 << pin;
-}
-
-auto gpio_set(const u32 pin, const bool on) -> void {
-    if(on) {
-        SIO_REGS.gpio_out_set = 1 << pin;
-    } else {
-        SIO_REGS.gpio_out_clear = 1 << pin;
-    }
-}
-
 auto init_system() -> void {
     // enable xosc
     XOSC_REGS.control = COMBINE(hw::xosc::Control, ::Enable.Enable, ::FreqRange._1p15MHz);

@@ -11,6 +11,7 @@
 #include "../hw/resets.hpp"
 #include "../hw/uart.hpp"
 #include "../system.hpp"
+#include "gpio.hpp"
 #include "time.hpp"
 #include "uart.hpp"
 
@@ -39,10 +40,10 @@ auto calc_baud_rate_divisor(const u32 clk_peri, const u32 baud) -> Div {
 } // namespace
 
 auto init(const uint baud_rate) -> void {
-    // GPIO0 = TX, GPIO1 = RX
-    IO_BANK0_REGS.status_control[0].control = hw::iobank0::GPIOControl::FuncSelect(hw::iobank0::GPIOControlFuncSelect::UART);
-    IO_BANK0_REGS.status_control[1].control = hw::iobank0::GPIOControl::FuncSelect(hw::iobank0::GPIOControlFuncSelect::UART);
-    CLOCKS_REGS_SET.clock_peri.control      = hw::clocks::PeriClockControl::Enable(1);
+    // uart0, pins from config.h
+    IO_BANK0_REGS.status_control[CONFIG_UART_TX.pin].control = hw::iobank0::GPIOControl::FuncSelect(hw::iobank0::GPIOControlFuncSelect::UART);
+    IO_BANK0_REGS.status_control[CONFIG_UART_RX.pin].control = hw::iobank0::GPIOControl::FuncSelect(hw::iobank0::GPIOControlFuncSelect::UART);
+    CLOCKS_REGS_SET.clock_peri.control                       = hw::clocks::PeriClockControl::Enable(1);
     unreset(hw::resets::ResetNum::UART0);
     const auto div                  = calc_baud_rate_divisor(time::clk_peri_hz, baud_rate);
     UART0_REGS.integer_baud_rate    = div.i;
