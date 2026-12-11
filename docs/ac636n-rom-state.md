@@ -29,9 +29,13 @@ by `apps/ac636n-hal-test`. Both apps need a config with their `CONFIG_APP`.
 - The usb frame number: the rom's `musb_read_usb` (0x1151e6) with index 0x0c (low byte) and 0x0d (high 3 bits).
   The high byte is not latched with the low one, count the low byte only.
 
-## Clocks (CLOCK_BASE 0x1e0000)
-- clk_con0 0x1c3, clk_con1 0x80000000, clk_con2 0xce0, pll_con 0x3440002b, pll_con1 0x3f8030ee, pll_con2 4.
-  Not decoded yet.
+## Clocks (CLOCK_BASE 0x1e0000, fields of the sdk's asm/clock_hw.h)
+- clk_con0 0x1c3: rc on, rch on, osc in = bt osc, main clock = pll.
+- clk_con2 0xce0: pll_sys_sel = pll 192M, pll_sys_div = 8 (/1 x4) → sys 48 MHz. alnk on.
+- sys_div 0: hsb and lsb = sys = 48 MHz (TIMER source 0 measures 48 MHz).
+- clk_con1 0x80000000: usb and uart clocks from pll 48M.
+- pll_con 0x3440002b: enabled, out of reset, divn 10, reference bt osc. pll_con1 0x3f8030ee, pll_con2 4.
+- Not changed by the firmware yet: the rom's usb runs on the pll.
 
 ## P33
 - WDT_CON (0x80) = 0x1c: enabled (bit 4), timeout 0xc = 4 s. bit 6 clears, bit 5 selects the interrupt instead of
