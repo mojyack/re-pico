@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Send a RAM firmware image to the EKH05 UART bootloader (src/ekh05/boot.cpp).
+# Send a RAM firmware image to the EKH05 UART bootloader (src/soc/*/boot.cpp).
 #
 # frame format:
 #   magic    "RPBL"       (4 bytes)

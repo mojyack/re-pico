@@ -2,8 +2,8 @@
 #include <hal/time.hpp>
 #include <noxx/macros/join.hpp>
 
-#include "../halow/halow.hpp"
-#include "../halow/platform.hpp"
+#include "../../halow/halow.hpp"
+#include "../../halow/platform.hpp"
 #include "hal/gpio.hpp"
 #include "hw/exti.hpp"
 #include "hw/gpio.hpp"

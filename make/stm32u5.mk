@@ -5,18 +5,18 @@ $(call require-config,CONFIG_SOC_STM32U5)
 
 CFLAGS += -mcpu=cortex-m33 -mfloat-abi=soft -I$(OUT) -Wno-c99-designator
 
-# UART bootloader download settings (see src/ekh05/boot.cpp, tools/send-firmware.py)
+# UART bootloader download settings (see src/soc/stm32u5/boot.cpp, tools/send-firmware.py)
 SERIAL ?= /dev/ttyACM0
 
 # firmware objects, shared by flash and ram link variants
-OBJS-1 := $(OUT)/ekh05/main.o
-OBJS-$(CONFIG_HALOW) += $(OUT)/ekh05/halow.o
-OBJS-1 += $(OUT)/ekh05/system.o \
-		  $(OUT)/ekh05/hal/gpio.o \
-		  $(OUT)/ekh05/hal/time.o \
-		  $(OUT)/ekh05/hal/uart.o \
-		  $(OUT)/ekh05/hal/spi.o \
-		  $(OUT)/ekh05/hal/rng.o
+OBJS-1 := $(OUT)/soc/stm32u5/main.o
+OBJS-$(CONFIG_HALOW) += $(OUT)/soc/stm32u5/halow.o
+OBJS-1 += $(OUT)/soc/stm32u5/system.o \
+		  $(OUT)/soc/stm32u5/hal/gpio.o \
+		  $(OUT)/soc/stm32u5/hal/time.o \
+		  $(OUT)/soc/stm32u5/hal/uart.o \
+		  $(OUT)/soc/stm32u5/hal/spi.o \
+		  $(OUT)/soc/stm32u5/hal/rng.o
 OBJS-$(CONFIG_HALOW) += \
 		  $(OUT)/halow/halow.o \
 		  $(OUT)/halow/firmware.o \
@@ -61,19 +61,19 @@ all: $(OUT)/firmware.bin
 # firmware images
 
 # flash variant
-$(OUT)/firmware.elf: $(OUT)/ekh05/link.ld $(OBJS-1)
+$(OUT)/firmware.elf: $(OUT)/soc/stm32u5/link.ld $(OBJS-1)
 	$(LD) $(LDFLAGS) -T $^ -o $@
 
 # ram variant
-$(OUT)/firmware-ram.elf: $(OUT)/ekh05/link-ram.ld $(OBJS-1)
+$(OUT)/firmware-ram.elf: $(OUT)/soc/stm32u5/link-ram.ld $(OBJS-1)
 	$(LD) $(LDFLAGS) -T $^ -o $@
 
 # bootloader
-$(OUT)/boot.elf: $(OUT)/ekh05/link-boot.ld \
-				 $(OUT)/ekh05/boot.o \
-				 $(OUT)/ekh05/system.o \
-				 $(OUT)/ekh05/hal/time.o \
-				 $(OUT)/ekh05/hal/uart.o \
+$(OUT)/boot.elf: $(OUT)/soc/stm32u5/link-boot.ld \
+				 $(OUT)/soc/stm32u5/boot.o \
+				 $(OUT)/soc/stm32u5/system.o \
+				 $(OUT)/soc/stm32u5/hal/time.o \
+				 $(OUT)/soc/stm32u5/hal/uart.o \
 				 $(OUT)/coop/runner.o \
 				 $(OUT)/noxx/string-view.o \
 				 $(OUT)/noxx/string.o \
