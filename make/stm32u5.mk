@@ -22,7 +22,6 @@ OBJS-1 += $(OUT)/soc/stm32u5/startup.o \
 		  $(OUT)/soc/stm32u5/hal/uart.o \
 		  $(OUT)/soc/stm32u5/hal/spi.o \
 		  $(OUT)/soc/stm32u5/hal/rng.o \
-		  $(OUT)/coop/runner.o \
 		  $(OUT)/noxx/malloc.o \
 		  $(OUT)/noxx/string.o \
 		  $(OUT)/noxx/string-view.o \
@@ -54,7 +53,6 @@ $(OUT)/boot.elf: $(OUT)/soc/stm32u5/link-boot.ld \
 				 $(OUT)/soc/stm32u5/hal/led.o \
 				 $(OUT)/soc/stm32u5/hal/time.o \
 				 $(OUT)/soc/stm32u5/hal/uart.o \
-				 $(OUT)/coop/runner.o \
 				 $(OUT)/noxx/string-view.o \
 				 $(OUT)/noxx/string.o \
 				 $(OUT)/abi.o \

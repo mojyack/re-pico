@@ -127,8 +127,7 @@ auto now_us() -> u64 {
     return time::now();
 }
 
-auto sleep_until(u64 time) -> void {
-    while(time::now() < time) {
-    }
+// no sleep yet: the runner polls the timers and the waited events in a busy loop
+auto idle(const u64 /*deadline*/) -> void {
 }
 } // namespace coop

@@ -14,9 +14,9 @@ auto dump_task_tree(const coop::Task& task, const int indent = 0) -> void {
     for(auto i = 0; i < indent; i += 1) {
         con.print_blocking(" ");
     }
-    con.printf_blocking<"- task={} parent={} suspend={} obj={} zombie={}\n">((void*)&task, (void*)task.parent, task.suspend_reason.get_index(), task.objective_of, task.zombie);
-    for(auto i = usize(0); i < task.children.size(); i += 1) {
-        dump_task_tree(*task.children[i], indent + 2);
+    con.printf_blocking<"- task={} parent={} wait={} zombie={}\n">((void*)&task, (void*)task.parent, int(task.wait_kind), task.zombie);
+    for(auto child = task.first_child; child != nullptr; child = child->next_sibling) {
+        dump_task_tree(*child, indent + 2);
     }
 }
 

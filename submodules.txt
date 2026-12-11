@@ -1,1 +1,2 @@
 nolibc++ https://github.com/mojyack/nolibc-.git
+coop https://github.com/mojyack/coop.git c4a433e8da961147ccb1ea12bfbada93a54e8cdf

@@ -13,7 +13,7 @@ endif
 
 CONFIG_FLAGS := -include $(CONFIG)/config.h -include src/config-defaults.h
 
-CFLAGS += -Oz -nostdinc -Isrc $(CONFIG_FLAGS) -Wundef -ffunction-sections -MMD -MP -flto
+CFLAGS += -Oz -nostdinc -Isrc $(CONFIG_FLAGS) -DCOOP_FREESTANDING -Wundef -ffunction-sections -MMD -MP -flto
 CXXFLAGS += $(CFLAGS) -std=c++23 -fno-exceptions -fno-rtti -fno-use-cxa-atexit
 LDFLAGS += -nostdlib --gc-sections
 

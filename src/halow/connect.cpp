@@ -14,6 +14,7 @@
 #include <noxx/buf-reader.hpp>
 #include <noxx/buf-writer.hpp>
 #include <noxx/endian.hpp>
+#include <noxx/vector.hpp>
 
 #include "command.hpp"
 #include "connect.hpp"

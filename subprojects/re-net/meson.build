@@ -5,7 +5,7 @@ project(
     default_options: ['warning_level=3', 'werror=false', 'cpp_std=c++23'],
 )
 
-add_project_arguments('-DNOXX_TEST', language: 'cpp')
+add_project_arguments('-DNOXX_TEST', '-DCOOP_FREESTANDING', language: 'cpp')
 add_project_arguments(
     '-Wno-missing-designated-field-initializers',
     language: 'cpp',
@@ -22,8 +22,6 @@ net_files = files(
     'src/net/stack.cpp',
     'src/net/tcp.cpp',
     'src/net/udp.cpp',
-    # the stack is coop-driven; vendor coop's runtime alongside it
-    'src/coop/runner.cpp',
 )
 
 noxx_files = files(
@@ -40,7 +38,7 @@ net_lib = static_library(
 
 support_files = files(
     'submodules/nolibc++/tests/noxx-support.cpp',
-    'submodules/coop/tests/coop-support.cpp',
+    'tests/coop-support.cpp',
 )
 
 foreach name : [

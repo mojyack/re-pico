@@ -69,9 +69,9 @@ auto now_us() -> u64 {
     return virtual_now;
 }
 
-auto sleep_until(const u64 time) -> void {
-    if(virtual_now < time) {
-        virtual_now = time;
+auto idle(const u64 deadline) -> void {
+    if(deadline != coop::time_infinite && virtual_now < deadline) {
+        virtual_now = deadline;
     }
 }
 } // namespace coop
