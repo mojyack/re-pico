@@ -30,6 +30,8 @@ LDFLAGS += --plugin-opt=mcpu=r3 \
 OBJS-1 += $(OUT)/soc/ac636n/startup.o \
 		  $(OUT)/soc/ac636n/system.o \
 		  $(OUT)/soc/ac636n/irq.o \
+		  $(OUT)/soc/ac636n/hal/gpio.o \
+		  $(OUT)/soc/ac636n/hal/led.o \
 		  $(OUT)/soc/ac636n/hal/time.o \
 		  $(OUT)/soc/ac636n/hal/wdt.o
 

@@ -1,4 +1,5 @@
 #include <app.hpp>
+#include <hal/led.hpp>
 #include <noxx/malloc.hpp>
 
 #include "hal/time.hpp"
@@ -34,6 +35,7 @@ extern "C" [[gnu::section(".text.entry")]] auto ram_entry(void* /*args*/) -> int
     noxx::set_heap(&heap_start, usize(&heap_end) - usize(&heap_start));
     const auto rom_wdt = wdt::get_config();
     time::init();
+    led::init();
     app_main();
     time::deinit();
     irq::restore();

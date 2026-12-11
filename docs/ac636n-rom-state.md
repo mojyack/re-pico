@@ -48,3 +48,10 @@ a0: 08 31 20 00 00 00 00 00 00 00 00 00 03 00 00 00
 b0: 00 8c ff 00 00 00 00 00 00 00 00 00 00 00 00 00
 c0: 11 13 11 06 13 21 20 1b 00 00 00 00 00 00 00 00
 ```
+
+## Ports
+- In this mode ports A and B are inputs with the digital input on (DIR = DIE = 0xffff), pull-ups only on PB1
+  (PINR). OUT is 0.
+- DIR bit = 1 is input. IN follows the pulls on an input. An output reads 0 in IN even when it drives high
+  (PB2, the led power; the stock firmware and freex light the leds with it).
+- Free3 keys (PA5, PB3, PB1, PA6) read 1 with the pull-up when released.

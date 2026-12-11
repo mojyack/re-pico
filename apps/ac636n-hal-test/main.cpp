@@ -5,6 +5,7 @@
 #include <noxx/format.hpp>
 #include <noxx/platform.hpp>
 
+#include "../../src/soc/ac636n/hal/gpio.hpp"
 #include "../../src/soc/ac636n/hal/p33.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
 #include "../../src/soc/ac636n/hal/wdt.hpp"
@@ -96,6 +97,47 @@ auto check_wdt() -> void {
     wdt::set_config(rom);
     print<"wdt: rom {} 1s {} restored {}\n">(rom, set, p33::read(p33::reg::wdt_con));
 }
+// free3: keys (active low, released) and the pulls, the ports are restored afterwards
+auto check_gpio() -> void {
+    struct Saved {
+        u32 out, dir, die, pu, pd;
+    };
+    const auto save    = [](const hw::port_flash::Regs& r) { return Saved{r.out, r.dir, r.die, r.pu, r.pd}; };
+    const auto restore = [](hw::port_flash::Regs& r, const Saved& s) {
+        r.out = s.out;
+        r.pu  = s.pu;
+        r.pd  = s.pd;
+        r.die = s.die;
+        r.dir = s.dir;
+    };
+    const auto save_a = save(PORTA_REGS);
+    const auto save_b = save(PORTB_REGS);
+    print<"gpio: rom porta dir {x} die {x} pu {x} portb dir {x} die {x} pu {x} out {x}\n">(
+        u32(save_a.dir), u32(save_a.die), u32(save_a.pu), u32(save_b.dir), u32(save_b.die), u32(save_b.pu), u32(save_b.out));
+
+    constexpr gpio::Line keys[] = {GPIO_LINE(A, 5), GPIO_LINE(B, 3), GPIO_LINE(B, 1), GPIO_LINE(A, 6)};
+    for(const auto& key : keys) {
+        gpio::configure(key, gpio::Pull::Up);
+        gpio::configure(key, gpio::Mode::Input);
+    }
+    time::delay(1000);
+    print<"gpio: keys power {} k1 {} k2 {} k3 {}\n">(gpio::get(keys[0]), gpio::get(keys[1]), gpio::get(keys[2]), gpio::get(keys[3]));
+
+    // pb2 (led power) with the pulls only: it reads 0 as an output even when driven high
+    constexpr auto led_power = GPIO_LINE(B, 2);
+    gpio::configure(led_power, gpio::Mode::Input);
+    gpio::configure(led_power, gpio::Pull::Up);
+    time::delay(1000);
+    const auto pu = gpio::get(led_power);
+    gpio::configure(led_power, gpio::Pull::Down);
+    time::delay(1000);
+    const auto pd = gpio::get(led_power);
+    gpio::configure(led_power, gpio::Pull::None);
+    print<"gpio: pb2 pull-up {} pull-down {}\n">(pu, pd);
+
+    restore(PORTA_REGS, save_a);
+    restore(PORTB_REGS, save_b);
+}
 } // namespace
 
 auto app_main() -> void {
@@ -103,4 +145,5 @@ auto app_main() -> void {
     check_overflow();
     check_irq();
     check_wdt();
+    check_gpio();
 }
