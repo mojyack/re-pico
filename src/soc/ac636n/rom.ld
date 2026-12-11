@@ -12,3 +12,5 @@ local_irq_enable_rom = ABSOLUTE(0x117d40);
 local_irq_disable_rom = ABSOLUTE(0x117d44);
 wdt_clr = ABSOLUTE(0x117fc4);
 musb_read_usb = ABSOLUTE(0x1151e6);
+nvram_set_boot_state = ABSOLUTE(0x117fc8);
+chip_reset = ABSOLUTE(0x117fcc);

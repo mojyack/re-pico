@@ -1,0 +1,12 @@
+// formatted output to noxx::console_out (the result block's log on ac636n)
+#pragma once
+#include <noxx/format.hpp>
+#include <noxx/platform.hpp>
+
+template <noxx::comptime::String str, class... Args>
+auto print(const Args&... args) -> void {
+    auto s = noxx::format<str>(args...);
+    if(s && s->append('\0')) {
+        noxx::console_out(s->data());
+    }
+}

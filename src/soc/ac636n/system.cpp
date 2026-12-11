@@ -5,6 +5,7 @@
 
 #include "hw/rom.hpp"
 #include "result.hpp"
+#include "startup.hpp"
 
 // noxx support
 namespace noxx {
@@ -42,7 +43,11 @@ auto now_us() -> u64 {
     return time::now();
 }
 
-// no sleep yet: the runner polls the timers and the waited events in a busy loop
-auto idle(const u64 /*deadline*/) -> void {
+// the flashed firmware sleeps (idle instruction, TIMER1 caps it), the ram run polls in a busy loop
+auto idle(const u64 deadline) -> void {
+    startup::service(time::now());
+    if(startup::from_flash) {
+        time::sleep_until(deadline);
+    }
 }
 } // namespace coop

@@ -1,0 +1,200 @@
+// start-up of the flashed firmware. the mask rom loads uboot from the flash, uboot jumps to _start
+// (0x1e00120, the flash through the sfc) with its boot info in r0, the way the jieli sdk's startup.S
+// is entered.
+// order (hanlinyue-freex DESIGN.md §4.1, the sdk's startup.S and maskrom_init()):
+// 1. stack, the boot info, ram (bss, data, ram code), interrupts off (icfg bits 8-9), the rom's
+//    interrupt nesting counter (its p33 functions use it)
+// 2. early boot (before anything else touches the hardware): PINR to the power button, the crash
+//    counter, the ways into the rom's download mode, the watchdog
+// 3. clock, leds, app_main(). the boot is healthy after healthy_us in the idle loop.
+#include <app.hpp>
+#include <hal/led.hpp>
+#include <noxx/malloc.hpp>
+
+#include "boot.hpp"
+#include "hal/clock.hpp"
+#include "hal/time.hpp"
+#include "hal/wdt.hpp"
+#include "hw/clock.hpp"
+#include "print.hpp"
+#include "result.hpp"
+#include "startup.hpp"
+
+// from the linker script
+extern u32 stack_top[];
+extern u32 bss_start[];
+extern u32 bss_end[];
+extern u32 data_start[];
+extern u32 data_end[];
+extern u32 data_load[];
+extern u32 ram_code_start[];
+extern u32 ram_code_end[];
+extern u32 ram_code_load[];
+extern u32 heap_start[];
+extern u32 heap_end[];
+
+// the log of the last boot, kept across resets (not cleared before the early boot decided to stay):
+// read it from the download mode with tools/ac636n-ram.py log
+[[gnu::section(".ram_result")]] volatile result::Result ram_result;
+
+namespace startup {
+bool from_flash = true;
+
+namespace {
+// boots in a row that did not become healthy, the next one enters the download mode (with usb power)
+constexpr auto crash_limit = u32(3);
+constexpr auto healthy_us  = u64(10'000'000);
+// the rom's cli / sti nesting counter (mask_init() clears it with the rest of its os state)
+constexpr auto rom_irq_nesting = 0x31c84;
+
+struct Boot {
+    u32        info[6]; // uboot's boot info (r0), the sdk's struct boot_info: flash head, sfc, chip id, trim, mac
+    u32        info_addr;
+    boot::Keep keep_at_boot;
+    bool       keep_valid;
+    bool       usb;
+    bool       key;
+    bool       hung;
+    bool       requested;
+};
+
+Boot boot_state;
+bool healthy;
+u64  last_wdt_clear;
+
+auto copy_words(u32* dest, const u32* src, const u32* src_end) -> void {
+    while(src < src_end) {
+        *dest = *src;
+        dest += 1;
+        src += 1;
+    }
+}
+
+auto early_boot() -> void {
+    // 1. PINR on the power button
+    boot::set_pinr(CONFIG_AC636N_PINR_KEY);
+
+    // 2. crash counter and the request of the previous boot (taken once)
+    auto request = boot::Request::None;
+    if(boot::keep_valid()) {
+        const auto k            = boot::keep_get();
+        boot_state.keep_at_boot = k;
+        boot_state.keep_valid   = true;
+        request                 = boot::Request(k.request);
+        boot::keep_store(k.unhealthy + 1, k.boots + 1, boot::Request::None);
+    } else {
+        boot::keep_store(1, 1, boot::Request::None);
+    }
+
+    // 3. into the rom's download mode, only with usb power (the rom needs the host)
+    const auto           k      = boot::keep_get();
+    constexpr gpio::Line keys[] = {CONFIG_AC636N_BOOT_KEY, CONFIG_AC636N_PINR_KEY};
+    boot_state.usb              = boot::usb_power();
+    boot_state.key              = boot::keys_held(keys, 2);
+    boot_state.hung             = k.unhealthy > crash_limit;
+    boot_state.requested        = request == boot::Request::Download;
+    if(boot_state.usb && (boot_state.key || boot_state.hung || boot_state.requested)) {
+        boot::keep_store(0, k.boots, boot::Request::None);
+        boot::enter_download_mode();
+    }
+
+    // 4. a hang from here on resets the chip and counts as a crash
+    wdt::enable(wdt::Timeout::S8);
+}
+} // namespace
+
+auto service(const u64 now) -> void {
+    if(now - last_wdt_clear >= 1'000'000) {
+        last_wdt_clear = now;
+        wdt::clear();
+    }
+    if(!healthy && now >= healthy_us) {
+        healthy      = true;
+        const auto k = boot::keep_get();
+        boot::keep_store(0, k.boots, boot::Request(k.request));
+    }
+}
+
+auto boot_state_log() -> void {
+    const auto& b = boot_state;
+    print<"boot: uboot info at {x}: {x} {x} {x} {x} {x} {x}\n">(b.info_addr, b.info[0], b.info[1], b.info[2], b.info[3], b.info[4],
+                                                                b.info[5]);
+    const auto& k = b.keep_at_boot;
+    print<"boot: record {} (unhealthy {} boots {} request {x}), usb {} key {} hung {} requested {}\n">(
+        b.keep_valid ? "valid" : "new", k.unhealthy, k.boots, k.request, b.usb, b.key, b.hung, b.requested);
+    print<"boot: pinr {x} wdt {x}\n">(boot::get_pinr_raw(), wdt::get_config());
+    const auto& c = CLOCK_REGS;
+    print<"clock: pwr_con {x} sys_div {x} clk_con0 {x} clk_con1 {x} clk_con2 {x} pll_con {x}\n">(
+        u32(c.pwr_con), u32(c.sys_div), u32(c.clk_con0), u32(c.clk_con1), u32(c.clk_con2), u32(c.pll_con));
+    print<"clock: lsb {} Hz\n">(clock::lsb_hz());
+}
+} // namespace startup
+
+namespace {
+[[noreturn]] auto flash_main(const u32* const info) -> void {
+    // uboot's boot info, before the ram is cleared
+    u32 info_copy[6] = {};
+    if(u32(info) >= 0x10000 && u32(info) < 0x32000 - sizeof(info_copy)) {
+        for(auto i = 0; i < 6; i += 1) {
+            info_copy[i] = info[i];
+        }
+    }
+
+    // ram. plain loops, nothing here may use data or bss
+    for(auto p = bss_start; p < bss_end; p += 1) {
+        *p = 0;
+    }
+    startup::copy_words(data_start, data_load, data_load + (data_end - data_start));
+    startup::copy_words(ram_code_start, ram_code_load, ram_code_load + (ram_code_end - ram_code_start));
+    for(auto i = 0; i < 6; i += 1) {
+        startup::boot_state.info[i] = info_copy[i];
+    }
+    startup::boot_state.info_addr = u32(info);
+
+    // interrupts off as the sdk's startup.S (icfg bit 9: cli / sti, bit 8: a second gate)
+    {
+        u32 icfg;
+        asm volatile("%0 = icfg" : "=r"(icfg));
+        icfg &= ~u32(0x300);
+        asm volatile("icfg = %0" ::"r"(icfg));
+    }
+    *(volatile u32*)startup::rom_irq_nesting = 0;
+
+    startup::early_boot();
+
+    // the log of this boot
+    ram_result.magic      = result::magic;
+    ram_result.state      = u32(result::State::Started);
+    ram_result.log_length = 0;
+    ram_result.heap_used  = 0;
+
+    noxx::set_heap(heap_start, usize(heap_end) - usize(heap_start));
+    // interrupts on: bit 8 here, bit 9 through the rom's counter (0 -> sti)
+    {
+        u32 icfg;
+        asm volatile("%0 = icfg" : "=r"(icfg));
+        asm volatile("icfg = %0" ::"r"(icfg | 0x100));
+        asm volatile("sti");
+    }
+    time::init();
+    led::init();
+    startup::boot_state_log();
+    app_main();
+    ram_result.state = u32(result::State::Returned);
+    // nothing left to do: keep the watchdog and the health check going
+    while(true) {
+        startup::service(time::now());
+    }
+}
+} // namespace
+
+// the entry point (uboot jumps here): the stack, then C with uboot's r0
+extern "C" [[gnu::naked, gnu::section(".text.start")]] auto _start() -> void {
+    asm volatile("sp = stack_top\n"
+                 "ssp = stack_top\n"
+                 "goto flash_start\n");
+}
+
+extern "C" [[gnu::used, noreturn]] auto flash_start(const u32* const info) -> void {
+    flash_main(info);
+}

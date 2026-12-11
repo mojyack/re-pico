@@ -33,6 +33,24 @@
 #error "CONFIG_BOOTLOADER is not supported on ac636n (the mask rom download mode is used)"
 #endif
 
+// ac636n: the flashed firmware (make image, make flash), with the safety net of src/soc/ac636n/boot.hpp
+#ifndef CONFIG_AC636N_FLASH
+#define CONFIG_AC636N_FLASH 0
+#endif
+#if CONFIG_AC636N_FLASH && !CONFIG_SOC_AC636N
+#error "CONFIG_AC636N_FLASH is for ac636n"
+#endif
+#if CONFIG_AC636N_FLASH && (!defined(CONFIG_AC636N_PINR_KEY) || !defined(CONFIG_AC636N_BOOT_KEY) || !defined(CONFIG_AC636N_VM_START))
+#error "CONFIG_AC636N_FLASH requires CONFIG_AC636N_PINR_KEY, CONFIG_AC636N_BOOT_KEY and CONFIG_AC636N_VM_START"
+#endif
+
+#ifndef CONFIG_AC636N_LED_CHAIN
+#define CONFIG_AC636N_LED_CHAIN 0
+#endif
+#if CONFIG_AC636N_LED_CHAIN && (!defined(CONFIG_AC636N_LED_CHAIN_POWER) || !defined(CONFIG_AC636N_LED_CHAIN_COUNT))
+#error "CONFIG_AC636N_LED_CHAIN requires CONFIG_AC636N_LED_CHAIN_POWER and CONFIG_AC636N_LED_CHAIN_COUNT"
+#endif
+
 // console uart
 #ifndef CONFIG_UART
 #define CONFIG_UART 0

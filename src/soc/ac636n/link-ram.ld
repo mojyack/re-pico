@@ -7,12 +7,14 @@ ENTRY(ram_entry)
 
 MEMORY {
     ram(rwx) : ORIGIN = 0x14000, LENGTH = 0x30000 - 0x14000
+    boot_keep(rw) : ORIGIN = 0x31ac0, LENGTH = 0x20
 }
 
 SECTIONS {
     .text : {
         KEEP(*(.text.entry))
         *(.text*)
+        *(.ram_code*)
         *(.rodata*)
         . = ALIGN(4);
     } > ram
@@ -35,6 +37,11 @@ SECTIONS {
 
     bss_start = ADDR(.bss);
     bss_end = bss_start + SIZEOF(.bss);
+
+    /* boot::Keep, kept across resets (src/soc/ac636n/boot.cpp), the same address as the flashed firmware */
+    .boot_keep (NOLOAD) : {
+        KEEP(*(.boot_keep))
+    } > boot_keep
 
     /* no constructors are run, globals must be constant-initialized */
     ASSERT(SIZEOF(.init_array) == 0, "dynamic initialization of globals is not supported")

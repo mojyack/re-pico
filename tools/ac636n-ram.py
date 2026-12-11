@@ -6,9 +6,12 @@ an address (FB 08). Transfers are scrambled with the ROM's CrcDecode cipher. Not
 
     ac636n-ram.py --device /dev/sdX run build/free3/firmware-ram.elf
     ac636n-ram.py --device /dev/sdX read ADDR LENGTH       # hex dump of ram (never peripheral registers)
+    ac636n-ram.py --device /dev/sdX log build/free3/firmware-flash.elf   # the log of the flashed firmware
 
 run: writes the loadable segments, clears the result block (symbol ram_result, src/soc/ac636n/result.hpp),
 calls the entry point and prints the log of the result block. The call must return within 5 s.
+log: prints the result block of the last boot of the flashed firmware (kept in ram across the reset into
+the download mode).
 Needs kagaimiq/jl-uboot-tool (env JLUT, default /tmp/re-pico/jlut) and its python dependencies.
 """
 import argparse, fcntl, os, struct, sys
@@ -112,6 +115,13 @@ def cmd_run(rom, a):
             raise SystemExit(f'read-back mismatch at {addr:#x}')
     rom.write(res, bytes(RESULT_HEADER))
     rom.call(elf.entry)
+    state, heap_used = print_result(rom, res)
+    print(f'[{STATES.get(state, hex(state))}, heap chunks in use {heap_used}]')
+    if state != 2:
+        sys.exit(1)
+
+
+def print_result(rom, res):
     magic, state, length, heap_used = struct.unpack('<4I', rom.read(res, RESULT_HEADER))
     if magic != RESULT_MAGIC:
         raise SystemExit(f'no result (magic {magic:08x})')
@@ -119,9 +129,15 @@ def cmd_run(rom, a):
     sys.stdout.write(log.decode('ascii', 'replace'))
     if length > LOG_SIZE:
         print(f'\n[log truncated, {length - LOG_SIZE} bytes dropped]')
-    print(f'[{STATES.get(state, hex(state))}, heap chunks in use {heap_used}]')
-    if state != 2:
-        sys.exit(1)
+    return state, heap_used
+
+
+def cmd_log(rom, a):
+    elf = Elf(a.elf)
+    res = elf.symbols['ram_result']
+    check_ram(res, RESULT_HEADER + LOG_SIZE)
+    state, _ = print_result(rom, res)
+    print(f'[{STATES.get(state, hex(state))}]')
 
 
 def cmd_read(rom, a):
@@ -139,6 +155,9 @@ def main():
     s = sp.add_parser('run')
     s.add_argument('elf')
     s.set_defaults(f=cmd_run)
+    s = sp.add_parser('log')
+    s.add_argument('elf')
+    s.set_defaults(f=cmd_log)
     s = sp.add_parser('read')
     s.add_argument('addr')
     s.add_argument('length')

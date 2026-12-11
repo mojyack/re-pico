@@ -6,6 +6,7 @@
 #include "hal/wdt.hpp"
 #include "irq.hpp"
 #include "result.hpp"
+#include "startup.hpp"
 
 // from linker script
 extern u32 heap_start;
@@ -14,6 +15,13 @@ extern u32 bss_start;
 extern u32 bss_end;
 
 volatile result::Result ram_result;
+
+namespace startup {
+bool from_flash = false;
+
+auto service(const u64 /*now*/) -> void {
+}
+} // namespace startup
 
 namespace {
 // clang may turn the loop into a memset call, which is fine here (the rom's)

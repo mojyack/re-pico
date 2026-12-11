@@ -5,7 +5,9 @@
 #include <noxx/format.hpp>
 #include <noxx/platform.hpp>
 
+#include "../../src/soc/ac636n/hal/clock.hpp"
 #include "../../src/soc/ac636n/hal/gpio.hpp"
+#include "../../src/soc/ac636n/hal/led-chain.hpp"
 #include "../../src/soc/ac636n/hal/p33.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
 #include "../../src/soc/ac636n/hal/wdt.hpp"
@@ -138,9 +140,73 @@ auto check_gpio() -> void {
     restore(PORTA_REGS, save_a);
     restore(PORTB_REGS, save_b);
 }
+
+// free3: poll the keys for 3 s and report which went low (press them during the run).
+// pb1 is the rom's pinr key (reset after 8 s held), a short press is safe.
+auto check_keys() -> void {
+    const auto save_a = PORTA_REGS.pu, save_a_dir = PORTA_REGS.dir, save_a_die = PORTA_REGS.die;
+    const auto save_b = PORTB_REGS.pu, save_b_dir = PORTB_REGS.dir, save_b_die = PORTB_REGS.die;
+
+    constexpr gpio::Line  keys[]  = {GPIO_LINE(A, 5), GPIO_LINE(B, 3), GPIO_LINE(B, 1), GPIO_LINE(A, 6)};
+    constexpr const char* names[] = {"power", "k1", "k2", "k3"};
+    for(const auto& key : keys) {
+        gpio::configure(key, gpio::Pull::Up);
+        gpio::configure(key, gpio::Mode::Input);
+    }
+    time::delay(1000);
+    u32 low_ms[4] = {};
+    for(auto ms = 0; ms < 3000; ms += 1) {
+        time::delay(1000);
+        for(auto i = 0; i < 4; i += 1) {
+            if(!gpio::get(keys[i])) {
+                low_ms[i] += 1;
+            }
+        }
+        if(ms % 500 == 0) {
+            wdt::clear();
+        }
+    }
+    for(auto i = 0; i < 4; i += 1) {
+        print<"keys: {} low {} ms\n">(names[i], low_ms[i]);
+    }
+
+    PORTA_REGS.pu  = save_a;
+    PORTA_REGS.die = save_a_die;
+    PORTA_REGS.dir = save_a_dir;
+    PORTB_REGS.pu  = save_b;
+    PORTB_REGS.die = save_b_die;
+    PORTB_REGS.dir = save_b_dir;
+}
 } // namespace
 
+// the lsb clock, the led chain (m1 green for 1 s, then dark) and the idle instruction (TIMER1 wakes it)
+auto check_led_idle() -> void {
+    print<"clock: lsb {} Hz\n">(clock::lsb_hz());
+#if CONFIG_AC636N_LED_CHAIN
+    u8 frame[led_chain::max_leds * 3] = {};
+    frame[3 * 3]                      = 16;
+    led_chain::send(frame, led_chain::max_leds);
+    time::delay(1'000'000);
+    led_chain::off();
+#endif
+    const auto start = time::now();
+    for(auto i = 0; i < 100; i += 1) {
+        time::sleep_until(time::now() + 5'000);
+    }
+    const auto s = time::sleep_stats();
+    print<"idle: {} sleeps, {} us asleep, {} us total\n">(s.sleeps, u32(s.slept_us), u32(time::now() - start));
+    irq::uninstall(irq::index::timer1);
+}
+
 auto app_main() -> void {
+#if defined(AC636N_HAL_TEST_LED_IDLE)
+    check_led_idle();
+    return;
+#endif
+#if defined(AC636N_HAL_TEST_KEYS)
+    check_keys();
+    return;
+#endif
     check_clock();
     check_overflow();
     check_irq();

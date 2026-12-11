@@ -22,6 +22,12 @@ auto wdt_clr() -> void;
 auto local_irq_disable_rom() -> void;
 auto local_irq_enable_rom() -> void;
 
+// boot state for the next boot in the rom's nvram (ram 0x10880): 2 = usb soft key (wait for the host
+// in the download mode instead of booting the flash)
+auto nvram_set_boot_state(u32 state) -> void;
+// p33 reset (P3 0xa0 = 0x10), does not return
+[[noreturn]] auto chip_reset() -> void;
+
 // usb controller register (musb index), not in the entry list
 auto musb_read_usb(u32 index) -> u32;
 }

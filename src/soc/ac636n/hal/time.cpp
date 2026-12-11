@@ -25,6 +25,13 @@ auto count_overflow() -> void {
 [[gnu::interrupt]] auto timer0_isr() -> void {
     count_overflow();
 }
+
+SleepStats stats;
+bool       timer1_installed;
+
+[[gnu::interrupt]] auto timer1_isr() -> void {
+    TIMER1_REGS.con |= con_clear;
+}
 } // namespace
 
 auto init() -> void {
@@ -52,6 +59,31 @@ auto now() -> u64 {
         low = TIMER0_REGS.cnt;
     }
     return (u64(high) << 32 | low) / ticks_per_us;
+}
+
+auto sleep_until(const u64 deadline) -> void {
+    const auto start = now();
+    if(deadline <= start) {
+        return;
+    }
+    const auto wait = deadline - start < max_sleep_us ? deadline - start : max_sleep_us;
+    auto&      t    = TIMER1_REGS;
+    t.con           = con_clear;
+    t.cnt           = 0;
+    t.prd           = u32(wait * ticks_per_us);
+    if(!timer1_installed) {
+        irq::install(irq::index::timer1, 0, timer1_isr);
+        timer1_installed = true;
+    }
+    t.con = con_mode_count | con_source_osc | con_div8;
+    asm volatile("idle");
+    t.con = con_clear;
+    stats.sleeps += 1;
+    stats.slept_us += now() - start;
+}
+
+auto sleep_stats() -> SleepStats {
+    return stats;
 }
 
 auto delay(const u64 us) -> void {
