@@ -1,0 +1,13 @@
+Tiny UART bootloader for the EKH05 (STM32U585). Lives in flash; on reset it
+brings the core up to 160MHz, waits on the LPUART1 console for a compressed
+firmware image, inflates it straight into SRAM, and jumps to it. This lets
+development iterate over UART instead of the slow st-flash cycle -- the app is
+linked to run entirely from RAM (src/ekh05/link-ram.ld) and never touches
+flash. Host side: tools/send-firmware.py.
+
+SRAM handoff map (768k, 0x20000000..0x200c0000):
+  0x20000000 +448k  firmware load / execute region  (inflate destination)
+  0x20070000 +288k  compressed-image receive buffer (inflate source)
+  0x200b8000 + 32k  this bootloader's private .data/.bss/stack
+The three are disjoint so decompression never clobbers the compressed source
+nor the bootloader itself. Once the firmware runs it owns all of SRAM.
