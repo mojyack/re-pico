@@ -6,6 +6,10 @@
 #include <freex/lights.hpp>
 #include <freex/proto.hpp>
 
+#ifndef CONFIG_KB_SLIDE
+#define CONFIG_KB_SLIDE 0
+#endif
+
 namespace kb {
 constexpr auto fw_version   = u16(0x0100);
 constexpr auto info_version = u8(4);
@@ -52,6 +56,43 @@ auto save_now() -> bool;
 auto stored_profiles() -> noxx::Span<const u8>;
 } // namespace persist
 
+// power.cpp: usb power, the charger, the battery, the slide switch, the idle time, the usb rest, soft-off
+struct Charge {
+    enum : u8 {
+        None,
+        Charging,
+        Full,
+    };
+};
+
+namespace power {
+auto init(u32 now) -> void;
+// every scan: the usb power detection, the slide switch, once a second the rest
+auto tick(u32 now) -> void;
+// usb power is there (debounced): the usb device is up
+auto usb_power() -> bool;
+auto battery_mv() -> u16;
+auto battery_pct() -> u8;
+auto charge_state() -> u8; // Charge
+// info: bit 0 usb power, 1 the charger's full flag, 2 the charger on, 3 the usb rest
+auto flags() -> u8;
+auto slide_raw() -> u16;
+// a key edge: the idle time starts again
+auto activity() -> void;
+// the usb rest (with usb power instead of the soft-off): dark, keys only show the battery level
+auto rest() -> bool;
+auto rest_enter() -> void;
+auto rest_exit(u32 now) -> void;
+// the battery level for a while
+auto level_show(u32 now) -> void;
+// soft-off, refused (false) with usb power
+auto power_off(u32 now) -> bool;
+// the power-off bar, then power_off()
+auto power_off_later(u32 now) -> void;
+// soft-off, also with usb power
+[[noreturn]] auto off_now() -> void;
+} // namespace power
+
 // keys.cpp: the scan of the keys and the power button gestures
 struct KeyBit {
     enum : u8 {
@@ -64,6 +105,8 @@ auto keys_scan(u32 now) -> void;
 auto keys_state() -> u8; // KeyBit
 // a fast scan is needed (keys held, gestures, the brightness mode)
 auto keys_busy() -> bool;
+// the usb rest begins: the brightness mode ends, no gesture in progress
+auto keys_rest() -> void;
 
 // leds.cpp: lights (the patterns) to the led chain, m4 m3 m2 m1 (k3) k2 k1
 namespace leds {

@@ -34,6 +34,8 @@ u32   lit_ms;
 u32   power_ms;
 u32   sent_ms;
 u32   release_at; // shot_release_in(): release the shot then (0: none)
+u32   battery_at; // the battery level taken then
+bool  battery_set;
 
 auto dark(const Frame& f) -> bool {
     for(const auto& c : f.data) {
@@ -103,6 +105,13 @@ auto init() -> void {
 }
 
 auto tick(const u32 now) -> void {
+    if(!battery_set || now - battery_at >= 1000) {
+        battery_set        = true;
+        battery_at         = now;
+        lights.battery_pct = power::battery_pct();
+    }
+    lights.charge    = power::charge_state(); // the same values as freex::LightsCharge
+    lights.rest      = power::rest();
     lights.momentary = engine.momentary_key >= 0;
     if(release_at != 0 && i32(now - release_at) >= 0) {
         release_at = 0;
@@ -126,6 +135,9 @@ auto powered() -> bool {
 
 auto shot(const u8 shot, const u32 now) -> void {
     release_at = 0;
+    if(shot == freex::LightsShot::Battery) {
+        lights.battery_pct = power::battery_pct();
+    }
     lights.start_shot(shot, now);
 }
 

@@ -11,6 +11,7 @@
 
 #include "../../src/soc/ac636n/boot.hpp"
 #include "../../src/soc/ac636n/hal/flash.hpp"
+#include "../../src/soc/ac636n/hal/power.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
 #include "../../src/soc/ac636n/print.hpp"
 #include "../../src/soc/ac636n/startup.hpp"
@@ -94,6 +95,8 @@ auto run_pending_action(const u32 now) -> void {
         reboot();
     case freex::PlatformAction::EnterDownloadMode:
         enter_download_mode();
+    case freex::PlatformAction::PowerOff:
+        power::off_now();
     default:
         pending_action = freex::PlatformAction::None;
         break;
@@ -175,6 +178,7 @@ auto scan_task() -> coop::Async<void> {
         if(hid.pending != 0 && output_ready()) {
             hid.flush();
         }
+        power::tick(now);
         leds::tick(now);
         persist::tick(now);
         run_pending_action(now);
@@ -194,14 +198,12 @@ auto run() -> void {
     config.init(CONFIG_KB_CONFIG_SECTOR_A, CONFIG_KB_CONFIG_SECTOR_B);
     leds::init();
     persist::init(); // after leds::init(): b and k into the lights
+    power::init(now_ms());
     engine.init(hid, config.keymap);
     engine.set_profile(host_profiles[host]);
     keys_init();
     lights.show_profile(engine.profile, now_ms());
     print<"config: {}, {} bytes\n">(config.source == freex::ConfigSource::Stored ? "stored" : "default", config.size);
-    if(usb_power()) {
-        usb::init();
-    }
     auto runner = coop::Runner();
     runner.push_task(control_task());
     runner.push_task(rx_task());
@@ -217,7 +219,7 @@ auto now_ms() -> u32 {
 }
 
 auto usb_power() -> bool {
-    return boot::usb_power();
+    return power::usb_power();
 }
 
 auto usb_configured() -> bool {
@@ -268,13 +270,13 @@ auto info(noxx::SpanWriter& out) -> bool {
            out.append_obj<u32>(boot.boots) &&
            out.append_obj<u32>(boot.unhealthy) &&
            out.append_obj<u8>(flags) &&
-           out.append_obj<u8>(0) &&  // reset source
-           out.append_obj<u16>(0) && // battery mv
+           out.append_obj<u8>(::power::wake_reason().rst) &&
+           out.append_obj<u16>(kb::power::battery_mv()) &&
            out.append_obj<u32>(proto.frames_ok) &&
            out.append_obj<u32>(proto.frames_bad) &&
            out.append_obj<u32>(tx_dropped) &&
-           out.append_obj<u8>(0) && // charge state
-           out.append_obj<u8>(usb_power() ? 1 : 0) &&
+           out.append_obj<u8>(kb::power::charge_state()) &&
+           out.append_obj<u8>(kb::power::flags()) &&
            out.append_obj<u8>(keys_state()) &&
            out.append_obj<u8>(0) &&
            out.append_obj<u8>(engine.profile) &&
@@ -289,7 +291,7 @@ auto info(noxx::SpanWriter& out) -> bool {
 }
 
 auto action_allowed(const PlatformAction action) -> bool {
-    return action == PlatformAction::Reboot || action == PlatformAction::EnterDownloadMode;
+    return action == PlatformAction::Reboot || action == PlatformAction::EnterDownloadMode || action == PlatformAction::PowerOff;
 }
 
 auto action(const PlatformAction action, u8 /*arg*/) -> void {
@@ -353,8 +355,31 @@ auto profile(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
                : Status::BadParameter;
 }
 
-auto power(noxx::SpanReader& /*payload*/, noxx::SpanWriter& /*out*/) -> u8 {
-    return Status::Unsupported;
+auto power(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
+    const auto size = payload.buf.size;
+    const auto data = payload.buf.data;
+    if(size != 1 || data[0] >= PowerOp::Count) {
+        return Status::BadParameter; // (PowerOp::IdleScan: the scan does not slow down here)
+    }
+    if(data[0] == PowerOp::IdleScan) {
+        return Status::Unsupported;
+    }
+    if(data[0] == PowerOp::Rest) {
+        if(!kb::power::usb_power()) {
+            return Status::Busy;
+        }
+        kb::power::rest_enter();
+    }
+    const auto now   = now_ms();
+    const auto sleep = time::sleep_stats();
+    return out.append_obj<u16>(scan_ms) &&
+                   out.append_obj<u8>(0) &&
+                   out.append_obj<u32>(now) &&
+                   out.append_obj<u32>(sleep.sleeps) &&
+                   out.append_obj<u32>(u32(sleep.slept_us / 1000)) &&
+                   out.append_obj<u32>(now)
+               ? Status::Ok
+               : Status::BadParameter;
 }
 
 auto body(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {

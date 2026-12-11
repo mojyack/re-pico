@@ -33,6 +33,11 @@
 #define CONFIG_KB_PIN_K2          GPIO_LINE(B, 1)
 #define CONFIG_KB_PIN_K3          GPIO_LINE(A, 6)
 #define CONFIG_KB_KEYS            3
+// the slide switch p / m / r (the ble slot): PB7 = adc channel 9 on a divider fed by PB6
+#define CONFIG_KB_SLIDE              1
+#define CONFIG_KB_PIN_SLIDE          GPIO_LINE(B, 7)
+#define CONFIG_KB_SLIDE_ADC          9
+#define CONFIG_KB_PIN_SLIDE_SUPPLY   GPIO_LINE(B, 6)
 // the config store: two 4 KiB sectors right below the vm area
 #define CONFIG_KB_CONFIG_SECTOR_A 0x75000
 #define CONFIG_KB_CONFIG_SECTOR_B 0x76000
