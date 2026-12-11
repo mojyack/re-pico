@@ -4,13 +4,14 @@ re-pico is baremetal firmware for RP2040/STM32U5 written in modern C++
 - build/: object outputs
 - ref/: references
 - tools/: misc scripts for generating blobs
-- docs/: documentations
+- docs/: hardware information and software design (durable documents only)
 - make/: makefiles
 - src/: C++ sources, containing symlinks to /submodules
 - submodules/: modules that can be built independently (vendored directly into top repo)
 
 # per-project rules
 - put temporary files in /tmp/re-pico/
+- put temporary documents (roadmaps, plans, investigation notes) in var/, not in docs/
 
 # build and deploy (rp2040)
 ```
