@@ -63,6 +63,14 @@ also the PINR pin: keep wake-up 0 on the PINR pin), `P3_PORT_FLT` bits 0-2 = 7 (
 At boot, `P3_WKUP_SRC` / `P3_WKUP_PND` / `P3_WKUP_SUB` tell the source (src bit 1 port, bit 3 sub: LDO5V /
 LVCMP); `power::init()` keeps them and turns the port wake-ups off.
 
+While running, the same port wake-ups (and the LDO5V / LVCMP edges of `init()`) are an interrupt
+(`power::wake_irq_enable()`, the sdk's `power_wakeup_init()` / `wakeup_irq_handler()`): irq 10, enabled by
+`P33 RTC_CON` bit 4; bit 0 = a p33 wake-up pending. The handler clears every source of `P3_WKUP_SRC`:
+port (`P3_WKUP_CPND` = `P3_WKUP_PND`), sub (`P3_WKUP_SUB` bit 0 LVCMP, 1 LDO5V, 2 L5DEM: their pending clear
+bit 6), charger (src bit 6: `P3_CHG_WKUP` pending clear, level / edge detection off, as the sdk), and
+`RTC_CON` bits 5-7 by bits 13-15. The keyboard uses it to leave its slow idle scan (checked flashed: every
+key press after 2-4 s idle reached the host, plugging in woke it).
+
 A wake-up boot does not reset the p33 domain: **`P3_ANA_LAT` stays 0xff and the adc reads 0 on every
 channel** until it is cleared (the sdk's `power_wakeup_init()` writes 0). `power::init()` clears it and
 ANA_CON1 bits 3-5 (as `power_init()`). Other p33 registers the soft-off changed (ANA_CON0 bit 7,

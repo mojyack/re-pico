@@ -26,8 +26,9 @@ auto count_overflow() -> void {
     count_overflow();
 }
 
-SleepStats stats;
-bool       timer1_installed;
+SleepStats    stats;
+bool          timer1_installed;
+volatile bool woken; // wake() since the last sleep ended
 
 [[gnu::interrupt]] auto timer1_isr() -> void {
     TIMER1_REGS.con |= con_clear;
@@ -76,10 +77,22 @@ auto sleep_until(const u64 deadline) -> void {
         timer1_installed = true;
     }
     t.con = con_mode_count | con_source_osc | con_div8;
-    asm volatile("idle");
+    // a wake() from here on shortens the running TIMER1, one before is seen here
+    if(!woken) {
+        asm volatile("idle");
+    }
     t.con = con_clear;
+    woken = false;
     stats.sleeps += 1;
     stats.slept_us += now() - start;
+}
+
+auto wake() -> void {
+    woken  = true;
+    auto& t = TIMER1_REGS;
+    if((t.con & 3) == con_mode_count) {
+        t.prd = t.cnt + 30; // 10 us from now
+    }
 }
 
 auto sleep_stats() -> SleepStats {

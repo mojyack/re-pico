@@ -8,6 +8,7 @@
 #include "../hw/system.hpp"
 #include "../hw/usb-io.hpp"
 #include "../hw/usb.hpp"
+#include "../irq.hpp"
 #include "p33.hpp"
 #include "time.hpp"
 
@@ -50,8 +51,17 @@ constexpr auto pmu_con_soft_off    = u32(1 << 4);
 // CLOCK PWR_CON bit 2: power down the core
 constexpr auto pwr_con_off = u32(1 << 2);
 
-WakeReason reason;
-u8         charger_cc = 14; // 300 mA
+// P33 RTC_CON (the cpu side): bit 0 a p33 wake-up pending (P3_WKUP_SRC), bit 4 its interrupt enable,
+// bits 5-7 other pendings, cleared by bits 13-15
+constexpr auto rtc_con_wkup_pending = u32(1 << 0);
+constexpr auto rtc_con_wkup_ie      = u32(1 << 4);
+constexpr auto irq_wakeup           = u8(10);
+constexpr auto irq_wakeup_priority  = u8(1);
+
+WakeReason           reason;
+u8                   charger_cc = 14; // 300 mA
+WakeHandler          wake_handler;
+volatile u32         wake_count;
 
 auto port_regs(const u32 port) -> hw::port_flash::Regs& {
     return *(hw::port_flash::Regs*)(PORTA_BASE + (PORTB_BASE - PORTA_BASE) * port);
@@ -244,7 +254,68 @@ auto clear_wake_pending() -> void {
         }
     }
 }
+// the sdk's wakeup_irq_handler() / __hw_wakeup_source(): every pending source cleared
+[[gnu::interrupt]] auto wakeup_isr() -> void {
+    auto& con = P33_REGS.rtc_con;
+    if(con & rtc_con_wkup_pending) {
+        const auto src = p33::read(p33::reg::wkup_src);
+        if(src & 2) {
+            const auto pnd = p33::read(p33::reg::wkup_pnd);
+            if(pnd != 0) {
+                p33::write(p33::reg::wkup_cpnd, pnd);
+            }
+        }
+        if(src & 8) {
+            const auto sub = p33::read(p33::reg::wkup_sub);
+            if(sub & 1) {
+                p33::set_bits(p33::reg::lvcmp_con, det::pending_clr);
+            }
+            if(sub & 2) {
+                p33::set_bits(p33::reg::ldo5v_con, det::pending_clr);
+            }
+            if(sub & 4) {
+                p33::set_bits(p33::reg::l5dem_con, det::pending_clr);
+            }
+        }
+        if(src & 0x40) {
+            // the charger's full flag: as the sdk, cleared and its detection off (soft_off() has it off)
+            p33::set_bits(p33::reg::chg_wkup, chg_wkup::pending_clr);
+            p33::clear_bits(p33::reg::chg_wkup, chg_wkup::edge_det | chg_wkup::level_det);
+        }
+    }
+    for(auto bit = 5; bit < 8; bit += 1) {
+        if(con & (1u << bit)) {
+            con = con | 1u << (bit + 8);
+        }
+    }
+    wake_count = wake_count + 1;
+    time::wake();
+    if(wake_handler != nullptr) {
+        wake_handler();
+    }
+}
 } // namespace
+
+auto wake_irq_enable(const gpio::Line* const lines, const usize count, const WakeHandler handler) -> void {
+    wake_handler = handler;
+    p33::write(p33::reg::wkup_en, 0);
+    for(auto i = usize(0); i < count && i < 8; i += 1) {
+        wake_port(u8(i), lines[i]);
+    }
+    irq::install(irq_wakeup, irq_wakeup_priority, wakeup_isr);
+    P33_REGS.rtc_con = P33_REGS.rtc_con | rtc_con_wkup_ie;
+}
+
+auto wake_irq_disable() -> void {
+    irq::uninstall(irq_wakeup);
+    P33_REGS.rtc_con = P33_REGS.rtc_con & ~rtc_con_wkup_ie;
+    p33::write(p33::reg::wkup_en, 0);
+    p33::write(p33::reg::wkup_cpnd, 0xff);
+}
+
+auto wake_irq_count() -> u32 {
+    return wake_count;
+}
 
 auto efuse_page(const u8 page) -> u32 {
     auto value = u32(0);
@@ -341,6 +412,7 @@ auto wake_reason() -> WakeReason {
 
 auto soft_off(const gpio::Line* const wake, const usize wake_count, const gpio::Line* const keep, const usize keep_count) -> void {
     local_irq_disable_rom();
+    irq::uninstall(irq_wakeup);
     // the charger and its full flag as a wake-up source off (its level would wake at once)
     charger_stop();
     // __hw_enter_soft_poweroff() with the sdk's power_hdl as freex had it: ldo15 mode, no timed

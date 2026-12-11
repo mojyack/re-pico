@@ -39,6 +39,54 @@ noxx::Array<QueuedReport, hid_queue_size> hid_queue;
 usize                                     hid_head;
 usize                                     hid_tail;
 
+// wakes a task waiting for it when the test is true
+template <class Test>
+struct Event : coop::ExtEvent {
+    Test test;
+
+    constexpr Event(Test test)
+        : test(test) {}
+
+    auto available() const -> bool override {
+        return test();
+    }
+};
+
+auto tx_event  = Event([] { return tx_head != tx_tail; });
+auto hid_event = Event([] { return hid_head != hid_tail; });
+
+// the scan rate (keyboard.hpp): scan_woken is set by a key edge (interrupt) or protocol data
+volatile bool scan_woken;
+auto          scan_event   = Event([] { return scan_woken; });
+auto          scan_slow    = false;
+auto          scan_idle_ms = idle_scan_ms; // Command::Power (test)
+auto          scan_busy_at = u32(0);       // the last scan that needed the fast rate
+auto          scan_mode_at = u32(0);       // the current rate since
+auto          scan_fast_ms = u32(0);       // time in the fast rate (statistics)
+
+auto scan_rate(const bool slow, const u32 now) -> void {
+    if(slow == scan_slow) {
+        return;
+    }
+    if(!slow) {
+        scan_busy_at = now;
+    } else {
+        scan_fast_ms += now - scan_mode_at;
+    }
+    scan_mode_at = now;
+    scan_slow    = slow;
+}
+
+auto scan_fast_total(const u32 now) -> u32 {
+    return scan_fast_ms + (scan_slow ? 0 : now - scan_mode_at);
+}
+
+// from interrupts too
+auto scan_wake() -> void {
+    scan_woken = true;
+    scan_event.notify();
+}
+
 // an action of the protocol, run after its response is out
 auto pending_action = freex::PlatformAction::None;
 auto pending_at     = u32(0);
@@ -69,7 +117,10 @@ auto flash_allowed(const u32 addr, const usize size) -> bool {
 }
 
 [[noreturn]] auto enter_download_mode() -> void {
-    print<"download mode at {} ms\n">(now_ms());
+    const auto now   = now_ms();
+    const auto sleep = time::sleep_stats();
+    print<"download mode at {} ms: fast scan {} ms, wake irqs {}, sleeps {} ({} ms)\n">(now, scan_fast_total(now), ::power::wake_irq_count(),
+                                                                                       sleep.sleeps, u32(sleep.slept_us / 1000));
     persist::flush();
     leds::off();
     usb::deinit();
@@ -106,7 +157,7 @@ auto run_pending_action(const u32 now) -> void {
 auto tx_task() -> coop::Async<void> {
     while(true) {
         if(tx_head == tx_tail) {
-            co_await coop::sleep_us(scan_ms * 1000);
+            co_await coop::wait_for_event(tx_event);
             continue;
         }
         if(!usb_configured()) {
@@ -132,6 +183,7 @@ auto rx_task() -> coop::Async<void> {
                 break;
             }
             proto.feed({buf.data, n}, now_ms());
+            scan_wake(); // led requests, actions: the scan runs them
         }
     }
 }
@@ -139,7 +191,7 @@ auto rx_task() -> coop::Async<void> {
 auto hid_task() -> coop::Async<void> {
     while(true) {
         if(hid_head == hid_tail) {
-            co_await coop::sleep_us(1000);
+            co_await coop::wait_for_event(hid_event);
             continue;
         }
         if(!usb_configured()) {
@@ -171,6 +223,8 @@ auto control_task() -> coop::Async<void> {
 auto scan_task() -> coop::Async<void> {
     auto next = now_ms();
     while(true) {
+        // an edge from here on ends the idle wait below at once (a key pressed after its sample)
+        scan_woken     = false;
         const auto now = now_ms();
         keys_scan(now);
         engine.tick(now);
@@ -182,6 +236,22 @@ auto scan_task() -> coop::Async<void> {
         leds::tick(now);
         persist::tick(now);
         run_pending_action(now);
+        const auto busy = keys_busy() || engine.busy() || (hid.pending != 0 && output_ready()) || hid_head != hid_tail ||
+                          leds::powered() || power::busy() || pending_action != freex::PlatformAction::None;
+        if(busy) {
+            scan_busy_at = now;
+            scan_rate(false, now);
+        } else if(now - scan_busy_at >= scan_idle_after_ms) {
+            scan_rate(true, now);
+        }
+        if(scan_slow) {
+            co_await coop::wait_for_event(scan_event, u64(scan_idle_ms) * 1000);
+            next = now_ms();
+            if(scan_woken) {
+                scan_rate(false, next);
+            }
+            continue;
+        }
         next += scan_ms;
         if(i32(next - now_ms()) < 0) {
             next = now_ms();
@@ -202,6 +272,7 @@ auto run() -> void {
     engine.init(hid, config.keymap);
     engine.set_profile(host_profiles[host]);
     keys_init();
+    power::wake_init(scan_wake);
     lights.show_profile(engine.profile, now_ms());
     print<"config: {}, {} bytes\n">(config.source == freex::ConfigSource::Stored ? "stored" : "default", config.size);
     auto runner = coop::Runner();
@@ -255,6 +326,7 @@ auto send(const noxx::Span<const u8> frame) -> void {
         tx_ring[tx_head] = frame[i];
         tx_head          = (tx_head + 1) % tx_size;
     }
+    tx_event.notify();
 }
 
 auto info(noxx::SpanWriter& out) -> bool {
@@ -286,7 +358,7 @@ auto info(noxx::SpanWriter& out) -> bool {
            out.append_obj<u32>(kb::config.source == freex::ConfigSource::Stored ? kb::config.store.sequence : 0) &&
            out.append_obj<u32>(sleep.sleeps) &&
            out.append_obj<u32>(u32(sleep.slept_us / 1000)) &&
-           out.append_obj<u32>(0) && // time in the fast scan
+           out.append_obj<u32>(scan_fast_total(now_ms())) &&
            out.append_span({(const u8*)build, sizeof(build)});
 }
 
@@ -315,6 +387,7 @@ auto hid_send(const u8 report_id, const noxx::Span<const u8> report) -> bool {
         r.data[1 + i] = report[i];
     }
     hid_head = next;
+    hid_event.notify();
     return true;
 }
 
@@ -358,13 +431,22 @@ auto profile(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
 auto power(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
     const auto size = payload.buf.size;
     const auto data = payload.buf.data;
-    if(size != 1 || data[0] >= PowerOp::Count) {
-        return Status::BadParameter; // (PowerOp::IdleScan: the scan does not slow down here)
+    if(size < 1 || data[0] >= PowerOp::Count) {
+        return Status::BadParameter;
     }
     if(data[0] == PowerOp::IdleScan) {
-        return Status::Unsupported;
-    }
-    if(data[0] == PowerOp::Rest) {
+        if(size != 3) {
+            return Status::BadParameter;
+        }
+        const auto ms = u32(data[1] | data[2] << 8);
+        if(ms != 0 && (ms < scan_ms || ms > 10000)) {
+            return Status::BadParameter;
+        }
+        scan_idle_ms = ms != 0 ? ms : idle_scan_ms;
+        scan_wake(); // the wait in progress ends, the new period from the next one
+    } else if(size != 1) {
+        return Status::BadParameter;
+    } else if(data[0] == PowerOp::Rest) {
         if(!kb::power::usb_power()) {
             return Status::Busy;
         }
@@ -372,12 +454,12 @@ auto power(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
     }
     const auto now   = now_ms();
     const auto sleep = time::sleep_stats();
-    return out.append_obj<u16>(scan_ms) &&
-                   out.append_obj<u8>(0) &&
+    return out.append_obj<u16>(u16(scan_idle_ms)) &&
+                   out.append_obj<u8>(scan_slow ? 1 : 0) &&
                    out.append_obj<u32>(now) &&
                    out.append_obj<u32>(sleep.sleeps) &&
                    out.append_obj<u32>(u32(sleep.slept_us / 1000)) &&
-                   out.append_obj<u32>(now)
+                   out.append_obj<u32>(scan_fast_total(now))
                ? Status::Ok
                : Status::BadParameter;
 }

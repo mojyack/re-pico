@@ -14,6 +14,11 @@ namespace kb {
 constexpr auto fw_version   = u16(0x0100);
 constexpr auto info_version = u8(4);
 constexpr auto scan_ms      = u32(10);
+// idle (nothing held or pending, the leds off for scan_idle_after_ms): the scan every idle_scan_ms,
+// a key edge (port wake-up interrupt) or protocol data makes it fast again at once. the idle scan
+// only catches the slide switch, usb power going and the timeouts (hanlinyue-freex DESIGN.md §11).
+constexpr auto idle_scan_ms       = u32(CONFIG_KB_SLIDE ? 500 : 1000);
+constexpr auto scan_idle_after_ms = u32(100);
 // host slots: usb, then the ble slots (P6); each keeps its own profile
 constexpr auto ble_slots  = 3;
 constexpr auto host_usb   = u8(0);
@@ -79,6 +84,10 @@ auto flags() -> u8;
 auto slide_raw() -> u16;
 // a key edge: the idle time starts again
 auto activity() -> void;
+// the scan has to stay fast: usb power or the slide switch changing, a soft-off coming
+auto busy() -> bool;
+// the key lines (and plugging in) wake the chip: handler from the interrupt
+auto wake_init(void (*handler)()) -> void;
 // the usb rest (with usb power instead of the soft-off): dark, keys only show the battery level
 auto rest() -> bool;
 auto rest_enter() -> void;

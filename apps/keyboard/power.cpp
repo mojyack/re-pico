@@ -329,6 +329,18 @@ auto activity() -> void {
     idle_ms = 0;
 }
 
+auto busy() -> bool {
+    auto b = usb_cand != usb_state || off_at != 0;
+#if CONFIG_KB_SLIDE
+    b = b || (slide_cand != 0xff && slide_cand != slide_pos);
+#endif
+    return b;
+}
+
+auto wake_init(void (*handler)()) -> void {
+    hw::wake_irq_enable(wake_lines, sizeof(wake_lines) / sizeof(wake_lines[0]), handler);
+}
+
 auto rest() -> bool {
     return in_rest;
 }

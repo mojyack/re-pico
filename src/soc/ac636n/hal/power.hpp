@@ -39,6 +39,16 @@ struct WakeReason {
 };
 auto wake_reason() -> WakeReason;
 
+// the port wake-ups as an interrupt while running (irq 10, the sdk's wakeup_irq_handler): the lines
+// as for soft_off() (input, pull-up, falling edge, 2 ms filter; wake-up n = lines[n], so the pinr pin
+// first), also the LDO5V / LVCMP edges of init() (plugging in). the handler runs in the interrupt.
+// soft_off() turns it off.
+using WakeHandler = void (*)();
+auto wake_irq_enable(const gpio::Line* lines, usize count, WakeHandler handler) -> void;
+auto wake_irq_disable() -> void;
+// wake-up interrupts so far (diagnostics)
+auto wake_irq_count() -> u32;
+
 // soft-off: every pin high-impedance but the flash, the wake-up lines (input, pull-up, falling edge,
 // 2 ms filter) and keep (left as they are, e.g. an output held low); also wakes on an LDO5V edge
 // (plugging in, or out with usb power). the chip boots from the start on a wake-up. at most 8 lines.

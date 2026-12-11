@@ -153,6 +153,7 @@ auto ep0_isr() -> void {
 }
 
 [[gnu::interrupt]] auto usb_isr() -> void {
+    time::wake(); // the events below wake tasks
     // clear on read
     const auto intr_usb = core_read(musb::intr_usb);
     const auto intr_tx  = u16(core_read(musb::intr_tx1) | core_read(musb::intr_tx2) << 8) & intr_tx_enable;

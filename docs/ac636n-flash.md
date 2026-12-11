@@ -20,7 +20,10 @@ area's entry) with its boot info in r0. `src/soc/ac636n/startup-flash.cpp`:
      nvram boot state "usb soft key", soft reset)
    - watchdog 8 s
 3. interrupts on (icfg bit 8, then sti), TIMER0, `app_main()`. `coop::idle` clears the watchdog (every 1 s),
-   marks the boot healthy after 10 s and sleeps with the idle instruction (TIMER1 wakes it after at most 10 ms).
+   marks the boot healthy after 10 s and sleeps with the idle instruction until the next
+   timer (TIMER1, at most 1 s). an interrupt that wakes a task calls `time::wake()`: set just before the idle
+   instruction it skips it, during the sleep it ends TIMER1's period at once (the race of an interrupt after
+   the runner looked at its events; the cap was 10 ms before for this).
 
 The download mode is always entered from the next boot's early start-up: entered from the running firmware,
 the rom's usb loader failed in freex (sessions 6-7). `boot::reset_to_download_mode()` stores the request and resets.
