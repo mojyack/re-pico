@@ -1,25 +1,22 @@
+#include <hal/rng.hpp>
 #include <hal/time.hpp>
 #include <noxx/array.hpp>
-#include <noxx/format.hpp>
-#include <noxx/platform.hpp>
 
-#include "host.hpp"
+#include "internal.hpp"
+#include "sec.hpp"
+#include "smp.hpp"
 
 namespace ble::host {
-namespace {
-template <noxx::comptime::String str, class... Args>
-auto log(const Args&... args) -> void {
-    if constexpr(CONFIG_BLE_LOG) {
-        auto s = noxx::format<str>(args...);
-        if(s && s->append('\0')) {
-            noxx::console_out(s->data());
-        }
-    }
-}
+namespace detail {
+auto config = Config();
 
 auto now_ms() -> u32 {
     return u32(time::now() / 1000);
 }
+} // namespace detail
+
+namespace {
+using namespace detail;
 
 auto get16(const u8* const p) -> u16 {
     return u16(p[0] | p[1] << 8);
@@ -30,11 +27,11 @@ auto put16(u8* const p, const u16 v) -> void {
     p[1] = u8(v >> 8);
 }
 
-auto config = Config();
-
 // per connection
 auto was_connected = false;
 auto version_sent  = false;
+auto encrypted_    = false;
+auto enc_busy      = false;  // from LL_ENC_REQ (or LL_PAUSE_ENC_REQ) to the end of the start: no l2cap data
 auto terminate_at  = u64(0); // us, 0: none
 auto signal_id     = u8(0);
 
@@ -44,6 +41,11 @@ constexpr auto conn_update_ind = u8(0x00);
 constexpr auto channel_map_ind = u8(0x01);
 constexpr auto terminate_ind   = u8(0x02);
 constexpr auto enc_req         = u8(0x03);
+constexpr auto enc_rsp         = u8(0x04);
+constexpr auto start_enc_req   = u8(0x05);
+constexpr auto start_enc_rsp   = u8(0x06);
+constexpr auto pause_enc_req   = u8(0x0a);
+constexpr auto pause_enc_rsp   = u8(0x0b);
 constexpr auto unknown_rsp     = u8(0x07);
 constexpr auto feature_req     = u8(0x08);
 constexpr auto feature_rsp     = u8(0x09);
@@ -62,6 +64,47 @@ auto send(const u8* const data, const usize len) -> bool {
         return false;
     }
     return true;
+}
+
+// LL_ENC_REQ: rand (8), ediv (2), skdm (8), ivm (4). the response with skds and ivs, then with the long
+// term key LL_START_ENC_REQ (and the central's next pdus come encrypted), without it a reject
+auto on_enc_req(const u8* const d) -> void {
+    enc_busy = true;
+    auto rsp = noxx::Array<u8, 13>::uninit();
+    rsp[0]   = enc_rsp;
+    rng::fill({rsp.data + 1, 12});
+    send(rsp.data, rsp.size());
+    auto rand = u64(0);
+    for(auto i = 0; i < 8; i += 1) {
+        rand |= u64(d[i]) << (i * 8);
+    }
+    const auto ediv = get16(d + 8);
+    auto       ltk  = noxx::Array<u8, 16>::uninit();
+    const auto have = (rand == 0 && ediv == 0 && smp::pairing_ltk(ltk.data)) ||
+                      (config.get_ltk != nullptr && config.get_ltk(rand, ediv, ltk.data));
+    if(!have) {
+        log<"{} ll: no ltk\n">(now_ms());
+        const auto rej = noxx::to_array<u8>({reject_ind, 0x06}); // pin or key missing
+        send(rej.data, rej.size());
+        enc_busy = false;
+        return;
+    }
+    // skd = skdm | skds << 64, iv = ivm | ivs << 32
+    auto key = sec::Block();
+    auto skd = sec::Block();
+    __builtin_memcpy(key.data, ltk.data, 16);
+    for(auto i = 0; i < 8; i += 1) {
+        skd[i]     = rsp[1 + 7 - i];
+        skd[8 + i] = d[10 + 7 - i];
+    }
+    const auto sk = sec::e(key, skd);
+    auto       iv = noxx::Array<u8, 8>::uninit();
+    __builtin_memcpy(iv.data, d + 18, 4);
+    __builtin_memcpy(iv.data + 4, rsp.data + 9, 4);
+    set_session_key(sk.data, iv.data);
+    const auto start = noxx::to_array<u8>({start_enc_req});
+    send(start.data, start.size());
+    set_rx_encryption(true);
 }
 
 auto handle(const Pdu& pdu) -> void {
@@ -96,12 +139,36 @@ auto handle(const Pdu& pdu) -> void {
         log<"  terminate: {02x}\n">(d[0]);
         disconnect();
         break;
-    case enc_req: {
-        const auto rsp = noxx::to_array<u8>({reject_ind, 0x1a}); // unsupported remote feature
+    case enc_req:
+        if(pdu.len == 23) {
+            on_enc_req(d);
+        }
+        break;
+    case start_enc_rsp:
+        // received encrypted: ours goes encrypted too
+        set_tx_encryption(true);
+        {
+            const auto rsp = noxx::to_array<u8>({start_enc_rsp});
+            send(rsp.data, rsp.size());
+        }
+        encrypted_ = true;
+        enc_busy   = false;
+        log<"{} ll: encrypted\n">(now_ms());
+        smp::encrypted();
+        break;
+    case pause_enc_req: {
+        // ours still encrypted, then the central's response comes unencrypted
+        enc_busy       = true;
+        const auto rsp = noxx::to_array<u8>({pause_enc_rsp});
         send(rsp.data, rsp.size());
+        set_rx_encryption(false);
     } break;
+    case pause_enc_rsp:
+        set_tx_encryption(false);
+        encrypted_ = false;
+        break;
     case feature_req: {
-        const auto rsp = noxx::to_array<u8>({feature_rsp, 0, 0, 0, 0, 0, 0, 0, 0});
+        const auto rsp = noxx::to_array<u8>({feature_rsp, 0x01, 0, 0, 0, 0, 0, 0, 0}); // le encryption
         send(rsp.data, rsp.size());
     } break;
     case version_ind:
@@ -131,25 +198,40 @@ auto handle(const Pdu& pdu) -> void {
 }
 } // namespace llc
 
-// l2cap basic frames, no fragmentation on tx (att mtu 23)
+// l2cap basic frames (att mtu 23, smp up to 65 bytes)
 namespace l2cap {
 constexpr auto cid_att    = u16(4);
 constexpr auto cid_signal = u16(5);
 constexpr auto cid_smp    = u16(6);
+constexpr auto max_sdu    = usize(65);
 
+// the frame in pdus of up to 27 bytes: llid 2 for the first, 1 for the continuations
 auto send(const u16 cid, const u8* const data, const usize len) -> bool {
-    auto pdu = Pdu{.llid = 2, .len = u8(len + 4), .data = {}};
-    put16(pdu.data, u16(len));
-    put16(pdu.data + 2, cid);
-    __builtin_memcpy(pdu.data + 4, data, len);
-    if(!ble::send(pdu)) {
-        log<"{} l2cap: tx full\n">(now_ms());
+    if(enc_busy) {
+        log<"{} l2cap: tx held (encryption)\n">(now_ms());
         return false;
+    }
+    if(len > max_sdu) {
+        return false;
+    }
+    auto frame = noxx::Array<u8, 4 + max_sdu>::uninit();
+    put16(frame.data, u16(len));
+    put16(frame.data + 2, cid);
+    __builtin_memcpy(frame.data + 4, data, len);
+    const auto total = len + 4;
+    for(auto off = usize(0); off < total; off += max_payload) {
+        const auto n   = total - off < max_payload ? total - off : max_payload;
+        auto       pdu = Pdu{.llid = u8(off == 0 ? 2 : 1), .len = u8(n), .data = {}};
+        __builtin_memcpy(pdu.data, frame.data + off, n);
+        if(!ble::send(pdu)) {
+            log<"{} l2cap: tx full\n">(now_ms());
+            return false;
+        }
     }
     return true;
 }
 
-auto sdu        = noxx::Array<u8, 64>();
+auto sdu        = noxx::Array<u8, 4 + max_sdu>();
 auto sdu_len    = usize(0);
 auto sdu_expect = usize(0);
 
@@ -197,6 +279,13 @@ auto error(const u8 op, const u16 handle, const u8 code) -> void {
     put16(rsp.data + 2, handle);
     send(rsp.data, rsp.size());
 }
+
+// an attribute that needs encryption on a plain link
+auto locked(const Attr& a) -> bool {
+    return a.flags & Attr::Secure && !encrypted_;
+}
+
+constexpr auto insufficient_authentication = u8(0x05);
 
 // the last handle of the service at handle h
 auto group_end(const u16 h) -> u16 {
@@ -275,6 +364,13 @@ auto handle(const u8* const req, const usize len) -> void {
             if(a.type != type) {
                 continue;
             }
+            if(locked(a)) {
+                if(n == 2) {
+                    error(op, h, insufficient_authentication);
+                    n = 0;
+                }
+                break;
+            }
             if(n == 2) {
                 rsp[1] = u8(2 + a.len);
             } else if(rsp[1] != 2 + a.len) {
@@ -289,7 +385,7 @@ auto handle(const u8* const req, const usize len) -> void {
         }
         if(n == 2) {
             error(op, start, 0x0a);
-        } else {
+        } else if(n != 0) {
             send(rsp.data, n);
         }
     } break;
@@ -302,6 +398,10 @@ auto handle(const u8* const req, const usize len) -> void {
             break;
         }
         const auto& a = attr(h);
+        if(locked(a)) {
+            error(op, h, insufficient_authentication);
+            break;
+        }
         if(offset > a.len) {
             error(op, h, 0x07);
             break;
@@ -346,6 +446,12 @@ auto handle(const u8* const req, const usize len) -> void {
             }
             break;
         }
+        if(locked(attr(h))) {
+            if(op == 0x12) {
+                error(op, h, insufficient_authentication);
+            }
+            break;
+        }
         __builtin_memcpy(attr(h).value, req + 3, len - 3);
         if(op == 0x12) {
             rsp[0] = 0x13;
@@ -372,11 +478,7 @@ auto l2cap::handle_frame(const u16 cid, const u8* const data, const usize len) -
         att::handle(data, len);
         break;
     case cid_smp:
-        log<"{} smp: op {02x}\n">(now_ms(), len != 0 ? data[0] : 0);
-        if(len != 0 && data[0] == 0x01) {
-            const auto rsp = noxx::to_array<u8>({0x05, 0x05}); // pairing failed: pairing not supported
-            send(cid_smp, rsp.data, rsp.size());
-        }
+        smp::handle(data, len);
         break;
     case cid_signal:
         log<"{} sig: code {02x} {}\n">(now_ms(), len != 0 ? data[0] : 0, len >= 6 ? get16(data + 4) : 0);
@@ -396,6 +498,14 @@ auto l2cap::handle_frame(const u16 cid, const u8* const data, const usize len) -
 }
 } // namespace
 
+auto detail::l2cap_send(const u16 cid, const u8* const data, const usize len) -> bool {
+    return l2cap::send(cid, data, len);
+}
+
+auto encrypted() -> bool {
+    return encrypted_;
+}
+
 auto init(const Config& c) -> void {
     config        = c;
     was_connected = false;
@@ -404,8 +514,11 @@ auto init(const Config& c) -> void {
 auto poll() -> void {
     const auto conn = connected();
     if(conn && !was_connected) {
-        version_sent      = false;
-        terminate_at      = 0;
+        version_sent = false;
+        encrypted_   = false;
+        enc_busy     = false;
+        terminate_at = 0;
+        smp::reset();
         l2cap::sdu_expect = 0;
     }
     was_connected = conn;

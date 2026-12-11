@@ -1,6 +1,9 @@
-#include "ble.hpp"
+#include <noxx/optional.hpp>
+
+#include "../../../ble/sec.hpp"
 #include "../hw/bt.hpp"
 #include "../irq.hpp"
+#include "ble.hpp"
 #include "bt-rf.hpp"
 #include "time.hpp"
 
@@ -290,7 +293,22 @@ struct Queue {
 };
 
 Queue<Pdu, 8> rx_queue;
-Queue<Pdu, 8> tx_queue;
+// a queued pdu, encrypted when queued (the mic appended)
+struct TxPdu {
+    u8 llid;
+    u8 len;
+    u8 data[max_payload + 4];
+};
+
+Queue<TxPdu, 8> tx_queue;
+
+// link layer encryption: the session key's schedule, the iv, the directions on and their packet counters
+noxx::Optional<crypto::Aes128> enc_aes;
+u8                             enc_iv[8];
+volatile bool                  enc_rx;
+bool                           enc_tx;
+u64                            rx_counter;
+u64                            tx_counter; // the task's
 
 // advertising pdus (type, header and payload), copied to the tx slots by the event interrupt
 struct AdvPdu {
@@ -451,6 +469,8 @@ auto connect_start(const u8* const data, const u8 txadd) -> void {
     last_rx_us       = time::now();
     rx_queue.clear();
     tx_queue.clear();
+    enc_rx = false;
+    enc_tx = false;
     stats_.connects += 1;
     state_ = State::connected;
 }
@@ -526,9 +546,28 @@ auto conn_rx(const u32 slot) -> void {
         set_winsize(50, window);
     }
     const auto llid = u8(dhdr & 3);
-    const auto len  = u8(dhdr >> 8);
+    auto       len  = u8(dhdr >> 8);
     if(llid == 1 && len == 0) {
         return;
+    }
+    u8   buf[max_payload + 4];
+    auto data = rx_data(slot);
+    if(enc_rx && len != 0) {
+        if(len < 4 || len > sizeof(buf)) {
+            end_connection(Lost::mic);
+            return;
+        }
+        __builtin_memcpy(buf, data, len);
+        u8 nonce[13];
+        sec::nonce(rx_counter, true, enc_iv, nonce);
+        if(!sec::ccm_decrypt(*enc_aes, nonce, llid, buf, len)) {
+            trace('x', f.evtcount, u16(rx_counter));
+            end_connection(Lost::mic);
+            return;
+        }
+        rx_counter += 1;
+        len  = u8(len - 4);
+        data = buf;
     }
     const auto pdu = rx_queue.back();
     if(pdu == nullptr || len > max_payload) {
@@ -537,7 +576,7 @@ auto conn_rx(const u32 slot) -> void {
     }
     pdu->llid = llid;
     pdu->len  = len;
-    __builtin_memcpy(pdu->data, rx_data(slot), len);
+    __builtin_memcpy(pdu->data, data, len);
     rx_queue.push();
     if(llid != 3) {
         hold_latency(3); // an answer may follow
@@ -821,6 +860,11 @@ auto peer(u8 (&addr)[6]) -> u8 {
     return peer_type;
 }
 
+auto local(u8 (&addr)[6]) -> u8 {
+    __builtin_memcpy(addr, local_addr, 6);
+    return 1; // static random
+}
+
 auto event_counter() -> u16 {
     return evt_count;
 }
@@ -836,15 +880,28 @@ auto recv(Pdu& pdu) -> bool {
 }
 
 auto send(const Pdu& pdu) -> bool {
-    auto lock = irq::Lock();
-    if(state_ != State::connected) {
+    // the queue has one producer (the task): the slot is filled and encrypted before the lock
+    if(state_ != State::connected || pdu.len > max_payload) {
         return false;
     }
     const auto p = tx_queue.back();
     if(p == nullptr) {
         return false;
     }
-    *p = pdu;
+    p->llid = pdu.llid;
+    p->len  = pdu.len;
+    __builtin_memcpy(p->data, pdu.data, pdu.len);
+    if(enc_tx && pdu.len != 0) {
+        u8 nonce[13];
+        sec::nonce(tx_counter, false, enc_iv, nonce);
+        sec::ccm_encrypt(*enc_aes, nonce, pdu.llid, p->data, pdu.len);
+        tx_counter += 1;
+        p->len = u8(pdu.len + 4);
+    }
+    auto lock = irq::Lock();
+    if(state_ != State::connected) {
+        return false;
+    }
     tx_queue.push();
     tx_process();
     hold_latency(2);
@@ -904,6 +961,26 @@ auto channel_map_update(const u8 (&channels)[5], const u16 instant) -> bool {
         set_channel_map(channels);
     }
     return true;
+}
+
+auto set_session_key(const u8 (&sk)[16], const u8 (&iv)[8]) -> void {
+    auto key = sec::Block();
+    __builtin_memcpy(key.data, sk, 16);
+    auto aes  = crypto::Aes128(key);
+    auto lock = irq::Lock();
+    enc_aes.emplace(aes);
+    __builtin_memcpy(enc_iv, iv, 8);
+}
+
+auto set_rx_encryption(const bool on) -> void {
+    auto lock  = irq::Lock();
+    rx_counter = 0;
+    enc_rx     = on && bool(enc_aes);
+}
+
+auto set_tx_encryption(const bool on) -> void {
+    tx_counter = 0;
+    enc_tx     = on && bool(enc_aes);
 }
 
 auto trace_get(const Trace*& entries) -> u32 {

@@ -33,6 +33,9 @@ auto connected() -> bool;
 auto recv(Pdu& pdu) -> bool;
 // the parameters of the current connection
 auto conn_params() -> ConnParams;
+// the central's address (lsb first) and its type (1 = random), and ours
+auto peer(u8 (&addr)[6]) -> u8;
+auto local(u8 (&addr)[6]) -> u8;
 // the event counter of the last connection event
 auto event_counter() -> u16;
 // queue a pdu; false: not connected or the queue is full
@@ -43,6 +46,12 @@ auto tx_pending() -> usize;
 // false: the instant has passed (the connection is lost)
 auto conn_update(const ConnParams& params, u16 instant) -> bool;
 auto channel_map_update(const u8 (&channels)[5], u16 instant) -> bool;
+// the link layer's encryption: the session key (msb first) and the iv (ivm then ivs, lsb first)
+auto set_session_key(const u8 (&sk)[16], const u8 (&iv)[8]) -> void;
+// the pdus received from now on are decrypted (from packet counter 0), a mic failure ends the connection
+auto set_rx_encryption(bool on) -> void;
+// the pdus sent from now on are encrypted (from packet counter 0)
+auto set_tx_encryption(bool on) -> void;
 // end the connection (after the LL_TERMINATE_IND was acknowledged, or on receiving one)
 auto disconnect() -> void;
 } // namespace ble

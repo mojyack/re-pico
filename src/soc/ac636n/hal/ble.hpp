@@ -18,6 +18,7 @@ enum class Lost : u8 {
     supervision, // nothing received for the supervision timeout (or the first 6 events)
     instant,     // an update's instant had passed when it arrived
     local,       // disconnect() (after LL_TERMINATE_IND)
+    mic,         // a pdu failed the decryption
 };
 
 struct Stats {
@@ -50,11 +51,9 @@ auto state() -> State;
 // why the last connection ended (cleared by adv_start)
 auto lost() -> Lost;
 auto stats() -> Stats;
-// the peer's address (lsb first) and its type (1 = random)
-auto peer(u8 (&addr)[6]) -> u8;
 
 // debugging: a trace of the events of the last connection (kind 'c' start, 'e' event, 'r' rx, 'b' bad rx,
-// 'u' update applied, 'm' map applied, 'l' latency: hold count and anchor 9, 'w' window widened: the widening added)
+// 'u' update applied, 'm' map applied, 'l' latency: hold count and anchor 9, 'w' window widened: the widening added, 'x' mic failure: the rx counter)
 struct Trace {
     u32  t;
     char kind;

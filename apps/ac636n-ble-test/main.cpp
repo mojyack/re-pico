@@ -21,6 +21,9 @@ constexpr auto terminate_ms = u32(35'000); // after the start, the connection is
 #ifndef BLE_TEST_LATENCY
 #define BLE_TEST_LATENCY 0 // the slave latency asked for in the connection parameter update request
 #endif
+#ifndef BLE_TEST_SECURE
+#define BLE_TEST_SECURE 0 // the battery level needs an encrypted link
+#endif
 #ifndef BLE_TEST_VBG_TRIM
 #define BLE_TEST_VBG_TRIM -1 // the ram run has no band gap trim (the Free3's: 5), the trims are not stored
 #endif
@@ -49,18 +52,37 @@ constexpr auto cccd_handle  = u16(10);
 
 using A = ble::host::Attr;
 
+constexpr auto secure = u8(BLE_TEST_SECURE ? A::Secure : 0);
+
 const A attrs[] = {
-    {0x2800, gap_service, 2, 0},       // 1
-    {0x2803, name_decl, 5, 0},         // 2
-    {0x2a00, name, 7, 0},              // 3
-    {0x2803, appear_decl, 5, 0},       // 4
-    {0x2a01, appear, 2, 0},            // 5
-    {0x2800, gatt_service, 2, 0},      // 6
-    {0x2800, bas_service, 2, 0},       // 7
-    {0x2803, level_decl, 5, 0},        // 8
-    {0x2a19, level, 1, 0},             // 9
-    {0x2902, level_cccd, 2, A::Write}, // 10
+    {0x2800, gap_service, 2, 0},                    // 1
+    {0x2803, name_decl, 5, 0},                      // 2
+    {0x2a00, name, 7, 0},                           // 3
+    {0x2803, appear_decl, 5, 0},                    // 4
+    {0x2a01, appear, 2, 0},                         // 5
+    {0x2800, gatt_service, 2, 0},                   // 6
+    {0x2800, bas_service, 2, 0},                    // 7
+    {0x2803, level_decl, 5, 0},                     // 8
+    {0x2a19, level, 1, secure},                     // 9
+    {0x2902, level_cccd, 2, u8(A::Write | secure)}, // 10
 };
+
+constexpr auto slot = u8(0); // the bond's slot in the ble store
+
+auto get_ltk(const u64 rand, const u16 ediv, u8 (&ltk)[16]) -> bool {
+    const auto b = kb::ble_store::bond(slot);
+    if(rand != 0 || ediv != 0 || b == nullptr) {
+        return false;
+    }
+    __builtin_memcpy(ltk, b->ltk, 16);
+    return true;
+}
+
+auto on_bond(const ble::host::Bond& bond) -> void {
+    print<"bond: {02x}:{02x}:{02x}:{02x}:{02x}:{02x}/{} irk {02x}{02x}.. stored {}\n">(
+        bond.addr[5], bond.addr[4], bond.addr[3], bond.addr[2], bond.addr[1], bond.addr[0], bond.addr_type, bond.irk[0],
+        bond.irk[1], kb::ble_store::save_bond(slot, bond));
+}
 
 auto on_write(const u16 handle) -> void {
     if(handle == cccd_handle) {
@@ -96,6 +118,7 @@ auto run() -> void {
         static u8 buf[freex::store_max_data];
         kb::ble_store::init(buf);
     }
+    print<"bond in slot {}: {}\n">(gatt::slot, kb::ble_store::bond(gatt::slot) != nullptr);
     // the band gap trim for the ldo trims: uboot's
     const auto  boot = startup::boot_info();
     const auto  t0   = time::now();
@@ -107,7 +130,12 @@ auto run() -> void {
     print<"trim: ldo {} {} {} {} {} {} {} {} en {02x}\n">(t.ldo[0], t.ldo[1], t.ldo[2], t.ldo[3], t.ldo[4],
                                                           t.ldo[5], t.ldo[6], t.ldo[7], t.ldo_en);
     ble::init(address);
-    ble::host::init({.attrs = {gatt::attrs, sizeof(gatt::attrs) / sizeof(gatt::attrs[0])}, .on_write = gatt::on_write});
+    ble::host::init({
+        .attrs    = {gatt::attrs, sizeof(gatt::attrs) / sizeof(gatt::attrs[0])},
+        .on_write = gatt::on_write,
+        .get_ltk  = gatt::get_ltk,
+        .on_bond  = gatt::on_bond,
+    });
     start_adv();
     const auto start           = time::now();
     auto       last_stats      = start;

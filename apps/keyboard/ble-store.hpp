@@ -1,6 +1,7 @@
 // the ble data in its own a/b store (freex::Store in CONFIG_KB_BLE_SECTOR_A / B), apart from the often
 // saved state: the radio's trims (the bonds come with smp). no keyboard.hpp, the ble test app links it too.
 #pragma once
+#include "../../src/ble/host.hpp"
 #include "../../src/soc/ac636n/hal/bt-rf.hpp"
 
 namespace kb::ble_store {
@@ -11,4 +12,10 @@ auto init(u8* buf) -> void;
 // (the flash's unique id) with this band gap trim; otherwise measure them and store them.
 // vbg_trim < 0: not known (the ram run): any stored band gap trim is taken, a measure is not stored
 auto rf_init(int vbg_trim) -> const bt_rf::Trim&;
+
+constexpr auto slots = 3;
+// the bond of a slot, nullptr: none
+auto bond(u8 slot) -> const ble::host::Bond*;
+// replace the bond of a slot (stored at once)
+auto save_bond(u8 slot, const ble::host::Bond& bond) -> bool;
 } // namespace kb::ble_store

@@ -6,6 +6,12 @@ OBJS-1 += $(OUT)/apps/ac636n-ble-test/main.o \
 		  $(OUT)/soc/ac636n/hal/bt-rf.o \
 		  $(OUT)/soc/ac636n/hal/ble.o \
 		  $(OUT)/ble/host.o \
+		  $(OUT)/ble/sec.o \
+		  $(OUT)/ble/smp.o \
+		  $(OUT)/crypto/p256.o \
+		  $(OUT)/soc/ac636n/hal/rng.o \
+		  $(OUT)/crypto/aes.o \
+		  $(OUT)/crypto/aes-cmac.o \
 		  $(OUT)/soc/ac636n/hal/adc.o \
 		  $(OUT)/apps/keyboard/ble-store.o \
 		  $(OUT)/freex/crc.o \

@@ -1,5 +1,6 @@
 // record data: u8 version (1), u8 flags (bit 0: trim), u8 band gap trim of the trim's measure, u8 0,
-// u8 flash unique id[16] (of the trim's measure), bt_rf::Trim (27 bytes, the sdk's vm item 93).
+// u8 flash unique id[16] (of the trim's measure), bt_rf::Trim (27 bytes, the sdk's vm item 93),
+// then (from 47 bytes on, may be missing) per slot: u8 valid, ble::host::Bond (39 bytes).
 // longer data of a later version is accepted, its first bytes are read.
 #include <freex/store.hpp>
 #include <noxx/string.hpp>
@@ -13,6 +14,12 @@ namespace kb::ble_store {
 namespace {
 constexpr auto version = u8(1);
 
+struct [[gnu::packed]] SlotBond {
+    u8              valid;
+    ble::host::Bond bond;
+};
+static_assert(sizeof(SlotBond) == 40);
+
 struct [[gnu::packed]] Record {
     u8          version;
     u8          flags;
@@ -20,8 +27,10 @@ struct [[gnu::packed]] Record {
     u8          reserved;
     u8          uid[flash::uid_size];
     bt_rf::Trim trim;
+    SlotBond    bonds[slots];
 };
-static_assert(sizeof(Record) == 47);
+constexpr auto min_size = usize(47); // without the bonds
+static_assert(sizeof(Record) == min_size + 40 * slots);
 
 struct Flag {
     enum : u8 {
@@ -45,13 +54,14 @@ auto save(const Record& r) -> bool {
 auto init(u8* const buf) -> void {
     store.init(CONFIG_KB_BLE_SECTOR_A, CONFIG_KB_BLE_SECTOR_B);
     const auto n = store.load(buf, [](const noxx::Span<const u8> data) {
-        return data.size() >= sizeof(Record) && data[0] >= version;
+        return data.size() >= min_size && data[0] >= version;
     });
     if(n == 0) {
         print<"ble store: none stored\n">();
         return;
     }
-    noxx::memcpy(&stored, buf, sizeof(Record));
+    stored = Record();
+    noxx::memcpy(&stored, buf, n < sizeof(Record) ? n : sizeof(Record));
     print<"ble store: sequence {} flags {02x}\n">(store.sequence, stored.flags);
 }
 
@@ -76,5 +86,19 @@ auto rf_init(const int vbg_trim) -> const bt_rf::Trim& {
         save(r);
     }
     return trim;
+}
+auto bond(const u8 slot) -> const ble::host::Bond* {
+    return slot < slots && stored.bonds[slot].valid == 1 ? &stored.bonds[slot].bond : nullptr;
+}
+
+auto save_bond(const u8 slot, const ble::host::Bond& bond) -> bool {
+    if(slot >= slots) {
+        return false;
+    }
+    auto r              = stored;
+    r.version           = version;
+    r.bonds[slot].valid = 1;
+    r.bonds[slot].bond  = bond;
+    return save(r);
 }
 } // namespace kb::ble_store
