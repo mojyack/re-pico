@@ -1,7 +1,13 @@
+#if CONFIG_HALOW
+#define FLASH_SIZE (CONFIG_HALOW_FW_STORE_ADDR - 0x08000000) /* halow fw store follows */
+#else
+#define FLASH_SIZE 2048k
+#endif
+
 ENTRY(vector);
 
 MEMORY {
-    flash(rx) : ORIGIN = 0x08000000, LENGTH = 256k /* halow fw store at 0x08040000 */
+    flash(rx) : ORIGIN = 0x08000000, LENGTH = FLASH_SIZE
     sram(rwx) : ORIGIN = 0x200b8000, LENGTH = 32k /* top 32k of SRAM1+2+3 */
 }
 

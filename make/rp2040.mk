@@ -1,7 +1,7 @@
-OUT := build/rp2040
-.DEFAULT_GOAL := $(OUT)/firmware.uf2
-
 include make/common.mk
+$(call require-config,CONFIG_SOC_RP2040)
+
+.DEFAULT_GOAL := $(OUT)/firmware.uf2
 
 CFLAGS += -mcpu=cortex-m0 -Wno-atomic-alignment -Wno-c99-designator
 
@@ -9,34 +9,34 @@ CFLAGS += -mcpu=cortex-m0 -Wno-atomic-alignment -Wno-c99-designator
 SERIAL ?= /dev/ttyUSB0
 
 # firmware objects, shared by flash and ram link variants (boot2 is flash-only)
-RP2040_OBJS := $(OUT)/rp2040/main.o \
-			   $(OUT)/rp2040/atomic.o \
-			   $(OUT)/rp2040/system.o \
-			   $(OUT)/rp2040/hal/time.o \
-			   $(OUT)/rp2040/hal/uart.o \
-			   $(OUT)/rp2040/hal/usb.o \
-			   $(OUT)/rp2040/hw/rom.o \
-			   $(OUT)/coop/runner.o \
-			   $(OUT)/noxx/malloc.o \
-			   $(OUT)/noxx/string.o \
-			   $(OUT)/noxx/string-view.o \
-			   $(OUT)/abi.o \
-			   $(OUT)/console.o \
-			   $(OUT)/serial.o \
-			   $(OUT)/split.o
+OBJS-1 := $(OUT)/rp2040/main.o \
+		  $(OUT)/rp2040/atomic.o \
+		  $(OUT)/rp2040/system.o \
+		  $(OUT)/rp2040/hal/time.o \
+		  $(OUT)/rp2040/hal/uart.o
+OBJS-$(CONFIG_USB) += $(OUT)/rp2040/hal/usb.o
+OBJS-1 += $(OUT)/rp2040/hw/rom.o \
+		  $(OUT)/coop/runner.o \
+		  $(OUT)/noxx/malloc.o \
+		  $(OUT)/noxx/string.o \
+		  $(OUT)/noxx/string-view.o \
+		  $(OUT)/abi.o \
+		  $(OUT)/console.o \
+		  $(OUT)/serial.o \
+		  $(OUT)/split.o
 
 # firmware images
 
 # flash variant
-$(OUT)/firmware.elf: src/rp2040/link.ld $(OUT)/rp2040/boot2.o $(RP2040_OBJS)
+$(OUT)/firmware.elf: $(OUT)/rp2040/link.ld $(OUT)/rp2040/boot2.o $(OBJS-1)
 	$(LD) $(LDFLAGS) -T $^ -o $@
 
 # ram variant (downloaded to SRAM by the bootloader)
-$(OUT)/firmware-ram.elf: src/rp2040/link-ram.ld $(RP2040_OBJS)
+$(OUT)/firmware-ram.elf: $(OUT)/rp2040/link-ram.ld $(OBJS-1)
 	$(LD) $(LDFLAGS) -T $^ -o $@
 
 # bootloader
-$(OUT)/boot.elf: src/rp2040/link-boot.ld \
+$(OUT)/boot.elf: $(OUT)/rp2040/link-boot.ld \
 				 $(OUT)/rp2040/boot2.o \
 				 $(OUT)/rp2040/boot.o \
 				 $(OUT)/rp2040/system.o \

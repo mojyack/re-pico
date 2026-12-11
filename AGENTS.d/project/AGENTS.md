@@ -5,6 +5,7 @@ re-pico is baremetal firmware for RP2040/STM32U5 written in modern C++
 - ref/: references
 - tools/: misc scripts for generating blobs
 - docs/: hardware information and software design (durable documents only)
+- configs/: board configurations
 - make/: makefiles
 - src/: C++ sources, containing symlinks to /submodules
 - submodules/: modules that can be built independently (vendored directly into top repo)
@@ -13,22 +14,27 @@ re-pico is baremetal firmware for RP2040/STM32U5 written in modern C++
 - put temporary files in /tmp/re-pico/
 - put temporary documents (roadmaps, plans, investigation notes) in var/, not in docs/
 
-# build and deploy (rp2040)
+# board configuration
+- each board has configs/<board>/config.h (CONFIG_* macros), src/config-defaults.h gives defaults and checks
+- build with `make -f make/<soc>.mk CONFIG=configs/<board> ...`, outputs go to build/<board>/
+- serial port numbers change, check /dev/serial/by-id and always pass SERIAL=
+
+# build and deploy (rp2040, configs/pico)
 ```
 # build firmware
-make -f make/rp2040.mk build/rp2040/firmware-ram.elf
-# reboot to bootloader
-tools/uart-command.py --port=/dev/ttyUSB0 reboot
+make -f make/rp2040.mk CONFIG=configs/pico build/pico/firmware-ram.elf
+# reboot to bootloader (console and bootloader are on uart and usb cdc "re-pico CDC")
+tools/uart-command.py --port=/dev/ttyACM1 reboot
 # send firmware
-make -f make/rp2040.mk SERIAL=/dev/ttyUSB0 send
+make -f make/rp2040.mk CONFIG=configs/pico SERIAL=/dev/ttyACM1 send
 ```
 
-# build and deploy (ekh05)
+# build and deploy (ekh05, configs/ekh05)
 ```
 # build firmware
-make -f make/ekh05.mk build/ekh05/firmware-ram.elf
+make -f make/stm32u5.mk CONFIG=configs/ekh05 build/ekh05/firmware-ram.elf
 # reboot to bootloader
 openocd -f interface/stlink.cfg -f target/stm32u5x.cfg -c init -c "reset run" -c shutdown
-# send firmware
-make -f make/ekh05.mk send
+# send firmware (uart is the STLINK-V3 virtual com port)
+make -f make/stm32u5.mk CONFIG=configs/ekh05 SERIAL=/dev/ttyACM2 send
 ```

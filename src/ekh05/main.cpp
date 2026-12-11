@@ -54,7 +54,7 @@ extern void (*init_array_end[])();
 
 namespace {
 // halow firmware store flashed with the bootloader (make flash-boot)
-const auto& halow_fw_store = *(const halow::FwStore*)0x08040000;
+const auto& halow_fw_store = *(const halow::FwStore*)CONFIG_HALOW_FW_STORE_ADDR;
 
 auto dump_task_tree(const coop::Task& task, const int indent = 0) -> void {
     for(auto i = 0; i < indent; i += 1) {
