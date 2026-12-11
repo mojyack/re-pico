@@ -84,6 +84,12 @@
 #if CONFIG_USB_HID && !CONFIG_USB
 #error "CONFIG_USB_HID requires CONFIG_USB"
 #endif
+#ifndef CONFIG_USB_SERIAL
+#define CONFIG_USB_SERIAL 0
+#endif
+#if CONFIG_USB_SERIAL && !CONFIG_USB
+#error "CONFIG_USB_SERIAL requires CONFIG_USB"
+#endif
 #if CONFIG_USB && CONFIG_SOC_STM32U5
 #error "CONFIG_USB is not supported on stm32u5"
 #endif

@@ -41,6 +41,7 @@ and the link uses `$(OBJS-1)`.
 | `CONFIG_UART_TX`, `CONFIG_UART_RX`, `CONFIG_UART_BAUD` | its pins and baud rate, `CONFIG_UART_AF` on stm32u5 |
 | `CONFIG_USB` | usb device (rp2040, ac636n; docs/usb.md), with `CONFIG_USB_VID`, `CONFIG_USB_PID`, `CONFIG_USB_MANUFACTURER`, `CONFIG_USB_PRODUCT` |
 | `CONFIG_USB_CDC` | cdc-acm function (the console on rp2040) |
+| `CONFIG_USB_SERIAL` | serial number string, the app provides it (`usb::serial_number()`, `src/hal/usb.hpp`) |
 | `CONFIG_USB_HID` | hid function, the app provides the report descriptor and the report requests (`src/hal/usb.hpp`) |
 | `CONFIG_NET` | ip stack |
 | `CONFIG_HALOW` | mm8108 driver (stm32u5, requires `CONFIG_NET`), with `CONFIG_HALOW_PIN_*`, `CONFIG_HALOW_SPI_AF` (spi2), the firmware store address and the firmware/bcf files |

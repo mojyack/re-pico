@@ -42,6 +42,7 @@ struct String {
         Language,
         Manufacturer,
         Product,
+        Serial,
     };
 };
 
@@ -80,7 +81,7 @@ constexpr auto device_descriptor = DeviceDescriptor{
     .bcdDevice          = 0x0100,
     .iManufacturer      = String::Manufacturer,
     .iProduct           = String::Product,
-    .iSerialNumber      = 0,
+    .iSerialNumber      = CONFIG_USB_SERIAL ? String::Serial : 0,
     .bNumConfigurations = 1,
 };
 
@@ -211,6 +212,10 @@ constexpr auto make_string_desc(const char16_t (&str)[N]) -> noxx::Array<char16_
 constexpr auto string_language     = make_string_desc(u"\x0409"); // US English
 constexpr auto string_manufacturer = make_string_desc(u"" CONFIG_USB_MANUFACTURER);
 constexpr auto string_product      = make_string_desc(u"" CONFIG_USB_PRODUCT);
+#if CONFIG_USB_SERIAL
+// header + the app's string (init())
+auto string_serial = noxx::Array<char16_t, 1 + serial_number_max>();
+#endif
 
 template <class T>
 auto bytes(const T& obj) -> noxx::Span<const u8> {
@@ -349,6 +354,10 @@ auto get_descriptor() -> noxx::Span<const u8> {
             return bytes(string_manufacturer);
         case String::Product:
             return bytes(string_product);
+#if CONFIG_USB_SERIAL
+        case String::Serial:
+            return {(const u8*)string_serial.data, usize(string_serial[0] & 0xff)};
+#endif
         }
         break;
 #if CONFIG_USB_HID
@@ -569,6 +578,15 @@ auto rx_ready(const u8 address) -> void {
 } // namespace core
 
 auto init() -> void {
+#if CONFIG_USB_SERIAL
+    const auto serial = serial_number();
+    auto       n      = usize(0);
+    while(n < serial_number_max && serial[n] != '\0') {
+        string_serial[1 + n] = char16_t(serial[n]);
+        n += 1;
+    }
+    string_serial[0] = char16_t(u16(DescriptorType::String) << 8 | (1 + n) * 2);
+#endif
 #if CONFIG_USB_HID
     config_descriptor.hid_desc.wDescriptorLength = u16(hid::report_descriptor().size());
 #endif
