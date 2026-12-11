@@ -265,6 +265,10 @@ auto init() -> void {
         .sub = p33::read(p33::reg::wkup_sub),
         .rst = p33::read(p33::reg::rst_src),
     };
+    // what a soft-off leaves in the p33 domain, a wake-up boot does not reset it: the analog latch
+    // (P3_ANA_LAT, power_wakeup_init(); the adc reads 0 while it is set), ANA_CON1 bits 3-5 (power_init())
+    p33::write(p33::reg::ana_lat, 0);
+    p33::clear_bits(p33::reg::ana_con1, 0x38);
     // the port wake-ups of a soft-off off again
     p33::write(p33::reg::wkup_en, 0);
     p33::write(p33::reg::wkup_cpnd, 0xff);

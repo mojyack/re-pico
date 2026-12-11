@@ -21,6 +21,7 @@ Register names are the sdk's `P3_*` (`hal/p33.hpp`). Checked on the Free3 (sessi
 ## Trims
 uboot passes `struct boot_info` in r0 (`startup-flash.cpp` copies 24 bytes); offset 12 u16 chip id,
 offset 14 u16 trim: bits 0-3 the charger step that gives 4.202 V (0xf: untrimmed), bits 4-9 the VBG trim.
+The Free3: chip id 0x284c, trim 0x58 (step 8, VBG +5 steps = 1184 mV; then VBAT 4148 mV as freex).
 The ram run has no boot info: untrimmed. The efuse (`p33_rd_page()`: `P3_EFUSE_CON0` = page << 6,
 `P3_EFUSE_CON1` = byte << 2 | 0x82, 50 us, `P3_EFUSE_RDAT`) of the Free3: pages 0 / 2 `7f858dc6`,
 pages 1 / 3 `adff284c` (0x284c = the chip key); where uboot takes the trim from is not known yet.
@@ -59,8 +60,14 @@ wake-up, no virtual rtc), in this order:
 Port wake-up n (0-7): the pin as input with pull-up and DIEH, `P3_WKUP_EDGE` bit n (falling),
 `P3_WKUP_CPND`, `P3_WKUP_EN`, `P3_WKUP_FLEN` bit n, `P3_PORT_SEL1n` bits 0-5 = port * 16 + pin (sel10 is
 also the PINR pin: keep wake-up 0 on the PINR pin), `P3_PORT_FLT` bits 0-2 = 7 (2 ms).
-At boot, `P3_WKUP_SRC` / `P3_WKUP_PND` / `P3_WKUP_SUB` tell the source; `power::init()` keeps them and
-turns the port wake-ups off.
+At boot, `P3_WKUP_SRC` / `P3_WKUP_PND` / `P3_WKUP_SUB` tell the source (src bit 1 port, bit 3 sub: LDO5V /
+LVCMP); `power::init()` keeps them and turns the port wake-ups off.
 
-Checked on the Free3 (ram run): off by the power button without USB, woken by a key and by plugging in;
-off by the protocol with USB, stays off until unplugged. A wake-up boots the flash.
+A wake-up boot does not reset the p33 domain: **`P3_ANA_LAT` stays 0xff and the adc reads 0 on every
+channel** until it is cleared (the sdk's `power_wakeup_init()` writes 0). `power::init()` clears it and
+ANA_CON1 bits 3-5 (as `power_init()`). Other p33 registers the soft-off changed (ANA_CON0 bit 7,
+PMU_CON0/1/4, LP_PRP / STB) stay as they are; nothing was seen to depend on them.
+
+Checked on the Free3 (ram run and flashed): off by the power button and by the idle time without USB, woken
+by a key and by plugging in; off by the protocol with USB, stays off until unplugged. A wake-up boots the
+flash.

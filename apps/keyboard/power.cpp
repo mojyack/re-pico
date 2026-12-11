@@ -260,6 +260,7 @@ auto init(const u32 now) -> void {
 #endif
     sample_battery(now);
     tick_at      = now;
+    print<"power: chip id {x}, efuse {08x} {08x}\n">(boot.chip_id, hw::efuse_page(0), hw::efuse_page(1));
     const auto w = hw::wake_reason();
     print<"power: trim {x} (uboot {}), vbg {} mv, vbat {} mv, wake src {x} pnd {x} sub {x}\n">(trim, boot.uboot, adc::vbg_mv(),
                                                                                                vbat_mv, w.src, w.pnd, w.sub);
