@@ -1,7 +1,10 @@
-# ble bring-up in the ram run (make send): radio init and non-connectable advertising for a few seconds,
-# watched from a host (btmon / bluetoothctl scan on). needs a config with CONFIG_APP "ac636n-ble-test"
+# ble bring-up in the ram run (make send): connectable advertising, a connection as the peripheral and a
+# small gatt server, watched from a host (btmon, bluetoothctl). the run takes the usb over from the rom and
+# ends in the download mode (read the log with ac636n-ram.py log). needs a config with CONFIG_APP
+# "ac636n-ble-test"
 OBJS-1 += $(OUT)/apps/ac636n-ble-test/main.o \
 		  $(OUT)/soc/ac636n/hal/bt-rf.o \
+		  $(OUT)/soc/ac636n/hal/ble.o \
 		  $(OUT)/noxx/malloc.o \
 		  $(OUT)/noxx/string.o \
 		  $(OUT)/noxx/string-view.o

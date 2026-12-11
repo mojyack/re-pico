@@ -1,0 +1,73 @@
+# AC636N Bluetooth LE baseband
+
+Found from the IR of the SDK's `btctrler.a` (`RF_ble.c`, `ll_slave.c`, `link_layer.c`, `analog.c`) and tested on
+the Free3 (ram run, BlueZ central). Code: `src/soc/ac636n/hal/bt-rf.cpp` (radio), `src/soc/ac636n/hal/ble.cpp`
+(advertising and one peripheral connection), `apps/ac636n-ble-test` (ll control, l2cap, a small gatt server).
+The register names are not known; they are named by offset (`src/soc/ac636n/hw/bt.hpp`). The SDK's names of the
+descriptor fields are kept.
+
+## Registers
+- `0x1c8000` le baseband control. `+0x1c`/`+0x20`/`+0x24`: the indirect "anchor" registers (below).
+  `+0x28` interrupt enable, `+0x2c` clear (write 1), `+0x30` pending: bit `id` the event interrupt (irq 39),
+  bit `id + 8` the rx interrupt (irq 38). `+0x38` bit 1: busy (wait for 0 after stopping the anchor counter).
+- `0x1cfc84` / `0x1cfcbc`: start / end of the exchange memory (ram). The hardware addresses it with 16-bit offsets.
+  `+0` holds a u16 per hardware instance: `descriptor offset | 0x8000`.
+
+## Anchor registers
+Write: `[0x20] = value; [0x1c] = idx << 10 | id << 4 | 5`. Read: `[0x1c] = idx << 10 | id << 4 | 2; [0x24]`.
+| idx | meaning |
+|---|---|
+| 0, 14 | anchor counter low / high (`0x8000` in 14 = run) |
+| 1, 15 | interval in 625 us slots, low / high (`0x8000` in 15 = event enable) |
+| 2 | `state << 12 | latency_en << 11 | latency` (state 2 advertising, 7 slave, 6 master, 1 scan, 3 initiating) |
+| 3 | connection event counter: in the event interrupt, the counter of the event that just ended |
+| 4 | window offset of the next anchor in slots, `| 0x8000` (connection start and update) |
+| 5 | instant of a connection update (the hardware applies 1, 4, 2 there) |
+| 6 | channels: advertising `0x4000 | hop << 8 | ...`, connection `hop << 8 | hop | 0x8000` |
+| 7 | 0 before starting |
+| 8 | random advertising delay (`0xc000` on, 0 off) |
+| 10 | bit 6: channel selection algorithm #2 |
+
+## Descriptor (`ble_param`, 0x144 bytes)
+- `TXPTRn`/`RXPTRn`: exchange memory offsets of two tx and two rx buffers (ping-pong), the data 4-byte aligned.
+- tx: `TXAHDRn` advertising header (type, TxAdd bit 4, RxAdd bit 5), 0 for data pdus.
+  `TXDHDRn` = `length << 8 | md << 3 | sn << 2 | llid`. `TXTOG` bit 0: the buffer sent next.
+- rx: `RXAHDRn` (type bits 0-3, ChSel 5, TxAdd 6, RxAdd 7), `RXDHDRn` = `length << 8 | md << 4 | sn << 3 |
+  nesn << 2 | llid`, `RXSTATn` bits 0-3 = 1 for a good pdu (bit 3 set on bad ones), bit 8 = it acknowledged ours.
+  `RXTOG` bit 0: the buffer filled next. `EVTCOUNT`: the counter of the current connection event.
+- `BDADDR0/1` access address, `CRCWORD0/1` crc init, `LOCALADR*` own address (with `FORMAT |= 8`,
+  `OPTCNTL` bit 4 clear = match it), `FILTERCNTL` bits 3/4 scan / connect filter.
+- `WINCNTL0/1` receive window (us) of the next anchor, `WINCNTL2`, `WIDEN0` = widening / 625,
+  `WIDEN1` = widening % 625 | 0x5000.
+- `FRQ_IDX0/FRQ_TBL0[40]`: channel index and MHz above 2402 for all channels, `FRQ_IDX1/FRQ_TBL1`: the used data
+  channels packed (the remapping table), `CHMAP0-2` the map and the count of used channels (`CHMAP2` bits 5+).
+
+## Advertising (ADV_IND)
+Two tx buffers: `[TXTOG]` the advertisement, the other one SCAN_RSP. The hardware answers SCAN_REQ itself.
+`ADVIDX = channels << 14 | pdu spacing in us` (1250 for ADV_IND). The event interrupt after each advertising
+event refills both buffers. A received pdu is in rx buffer `RXTOG ^ 1`; a CONNECT_IND for the local address
+must start the connection in the rx interrupt (the transmit window starts 1.25 ms after it).
+
+## Starting a connection as the slave (`le_hw_ioctrl(6)`)
+In order: priority 28; `ANCHOR = 0x8000`, `TXTOG &= ~2`, `RXTOG = 0`; access address and crc init;
+`OPTCNTL |= 4`, `&= ~0x200`, `|= 0xc00`, `|= 0x1000`; `INTFRAME = INTFRAME & ~0x30 | 0x10`;
+`TXBUFnCNTL |= 1`; `ANCHOR = ANCHOR & 0x8000 | 4` (1M phy); anchor 5 = 0; anchor 4 = `winoffset * 2 - 1 | 0x8000`
+(0 if the offset is 0); state 7; widening; anchor 8 = 0; anchor 3 = 0, `EVTCOUNT = 0`;
+`WINCNTL = winsize * 1250 + 1250`, `WINCNTL2 = 50`; interval; channel map; anchor 6 = hop;
+`TXAHDRn = 0`, `TXDHDR[TXTOG] = 1` (empty, sn 0), the other `5`.
+- widening = `2 * (interval_us * (master sca ppm + 500) * (latency + 1) / 1e6) + 2` us.
+- after the first good pdu (and after each update) the window becomes `2 * widening + 50`.
+
+## Data pdus
+- tx: `TXBUFnCNTL` bit 0 = 1 means free (the central acknowledged it, or nothing loaded: an empty pdu is sent).
+  Loading: copy the payload, `TXPTRn`, `TXAHDRn = 0`, `TXDHDRn` (keep bit 2, the sn of that buffer),
+  `INTFRAME` bit 6 = md, then clear `TXBUFnCNTL` bit 0. Buffer `TXTOG` first.
+- rx: in the rx interrupt, `RXBUFnCNTL` bit 0 = 1 means filled. Buffer `RXTOG` first (the older one if both),
+  clear bit 0 to give it back. The hardware handles sn / nesn and retransmissions.
+- the event interrupt (irq 39) comes about 0.2 ms after the end of each connection event.
+
+## Connection update and channel map update
+On LL_CONNECTION_UPDATE_IND: anchor 5 = instant. In the event interrupt of the event before the instant
+(anchor 3 = instant - 1): `WINCNTL = winsize * 1250 + 625 (+ a widening offset)`, state 7 again, the new
+widening (at most 500 us), anchor 4 = `winoffset * 2 - 1 | 0x8000`, the new interval. The hardware moves the anchor
+at the instant. LL_CHANNEL_MAP_IND: the new map is written in the same event interrupt.
