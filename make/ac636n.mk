@@ -28,7 +28,10 @@ LDFLAGS += --plugin-opt=mcpu=r3 \
 		   -mllvm=-cgscc-inline-replay-scope=Module
 
 OBJS-1 += $(OUT)/soc/ac636n/startup.o \
-		  $(OUT)/soc/ac636n/system.o
+		  $(OUT)/soc/ac636n/system.o \
+		  $(OUT)/soc/ac636n/irq.o \
+		  $(OUT)/soc/ac636n/hal/time.o \
+		  $(OUT)/soc/ac636n/hal/wdt.o
 
 # ram image, run in the mask rom's download mode
 $(OUT)/firmware-ram.elf: $(OUT)/soc/ac636n/link-ram.ld $(OBJS-1)

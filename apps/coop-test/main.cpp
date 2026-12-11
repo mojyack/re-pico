@@ -7,9 +7,6 @@
 #include <noxx/platform.hpp>
 
 namespace {
-// virtual clock: every read advances it, a sleep jumps to the deadline
-auto virtual_now = u64(0);
-
 auto put(const char c) -> void {
     const char str[2] = {c, '\0'};
     noxx::console_out(str);
@@ -63,22 +60,8 @@ auto check_mem() -> bool {
 }
 } // namespace
 
-namespace coop {
-auto now_us() -> u64 {
-    virtual_now += 1;
-    return virtual_now;
-}
-
-auto idle(const u64 deadline) -> void {
-    if(deadline != coop::time_infinite && virtual_now < deadline) {
-        virtual_now = deadline;
-    }
-}
-} // namespace coop
-
 auto app_main() -> void {
-    virtual_now = 0;
-    auto flag   = Flag();
+    auto flag = Flag();
     {
         auto runner = coop::Runner();
         runner.push_task(task_a(flag));

@@ -1,4 +1,7 @@
+#include <coop/platform.hpp>
 #include <noxx/platform.hpp>
+
+#include "hal/time.hpp"
 
 #include "hw/rom.hpp"
 #include "result.hpp"
@@ -32,3 +35,14 @@ auto strlen(const char* const str) -> usize {
     return ::strlen(str);
 }
 } // namespace noxx
+
+// coop support
+namespace coop {
+auto now_us() -> u64 {
+    return time::now();
+}
+
+// no sleep yet: the runner polls the timers and the waited events in a busy loop
+auto idle(const u64 /*deadline*/) -> void {
+}
+} // namespace coop

@@ -37,8 +37,14 @@ Only use the commands above; the flash commands of jl-uboot-tool are not needed.
 - `send` runs `tools/ac636n-ram.py run build/<board>/firmware-ram.elf`: it writes the loadable segments
   (refusing ranges used by the rom: `0x10880-0x115ff`, `0x31b00-0x31fff`), reads them back, clears the result
   block (symbol `ram_result`, `src/soc/ac636n/result.hpp`), calls the elf entry (`ram_entry`) and prints the log.
-- `ram_entry` clears bss, sets the heap (end of bss to `0x30000`), runs `app_main()` once and returns to the rom.
-  It runs on the rom's stack (~1 KiB) and must return within 5 s (host timeout; the rom watchdog is 4 s).
+- `ram_entry` clears bss, sets the heap (end of bss to `0x30000`), starts the clock (TIMER0), runs `app_main()`
+  once and returns to the rom. It runs on the rom's stack (~1 KiB) and must return within 5 s (host timeout;
+  the rom watchdog is 4 s, `wdt::clear()` or the rom's `wdt_clr`).
+- the rom's interrupts stay on: its usb (irq 9) runs the download protocol. the firmware may use its own
+  interrupts through `irq::install()` (src/soc/ac636n/irq.hpp), but not irq 7 / 9; `ram_entry` stops TIMER0,
+  puts the changed vector / ICFG entries back (`irq::restore()`) and restores the watchdog setting.
+  Critical sections use the rom's nesting cli / sti (`irq::Lock`), as the rom's p33 functions do.
+- the rom's state in this mode (vectors, ICFG, clocks, P33): docs/ac636n-rom-state.md.
 - there is no console: `noxx::console_out` appends to the 2 KiB log of the result block.
 - `ac636n-ram.py read ADDR LENGTH` dumps ram. Never read peripheral registers with it: the rom deciphers the
   memory in place for `FD 07` and ciphers it back, which writes the registers. Copy them to ram in code instead.
