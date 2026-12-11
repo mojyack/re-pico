@@ -54,6 +54,45 @@ $(OUT)/%.o: src/%.cpp
 	mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
+$(OUT)/apps/%.o: apps/%.cpp
+	mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+# objects of soc independent features
+OBJS-$(CONFIG_HALOW) += \
+		  $(OUT)/halow/halow.o \
+		  $(OUT)/halow/firmware.o \
+		  $(OUT)/halow/host-table.o \
+		  $(OUT)/halow/command.o \
+		  $(OUT)/halow/yaps.o \
+		  $(OUT)/halow/scan.o \
+		  $(OUT)/halow/connect.o \
+		  $(OUT)/halow/netif.o \
+		  $(OUT)/halow-regdb.o \
+		  $(OUT)/net/packet.o \
+		  $(OUT)/connect/sae.o \
+		  $(OUT)/connect/eapol.o \
+		  $(OUT)/crypto/sha256.o \
+		  $(OUT)/crypto/hmac-sha256.o \
+		  $(OUT)/crypto/kdf.o \
+		  $(OUT)/crypto/aes.o \
+		  $(OUT)/crypto/aes-cmac.o \
+		  $(OUT)/crypto/aes-keywrap.o \
+		  $(OUT)/crypto/p256.o
+OBJS-$(CONFIG_NET) += \
+		  $(OUT)/net/ip.o \
+		  $(OUT)/net/arp.o \
+		  $(OUT)/net/icmp.o \
+		  $(OUT)/net/udp.o \
+		  $(OUT)/net/dhcp.o \
+		  $(OUT)/net/tcp.o \
+		  $(OUT)/net/stack.o
+
+# the app adds its objects to OBJS-1
+ifneq ($(CONFIG_LOADED),)
+include apps/$(CONFIG_APP)/app.mk
+endif
+
 # halow firmware blob
 
 ifeq ($(CONFIG_HALOW),1)

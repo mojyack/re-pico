@@ -55,7 +55,7 @@ auto init(const uint baud_rate) -> void {
     rx_tail                             = 0;
     UART0_REGS.interrupt_mask_set_clear = COMBINE(hw::uart::InterruptMask, ::RX, ::ReceiveTimeout); // fill rx_buf from the ISR
     UART0_REGS_SET.control              = hw::uart::Control::EnableUART(1);                         // TX and RX are default enabled
-    // route the UART0 interrupt to uart0_handler
+    // route the UART0 interrupt to uart_0_irq_handler
     M0PLUS_REGS.nvic_set_enable = 1 << uart0_irq;
 }
 
@@ -63,8 +63,10 @@ auto deinit() -> void {
     M0PLUS_REGS.nvic_clear_enable       = 1 << uart0_irq;
     UART0_REGS.interrupt_mask_set_clear = 0;
 }
+} // namespace uart
 
-auto uart0_handler() -> void {
+auto uart_0_irq_handler() -> void {
+    using namespace uart;
     const auto status = UART0_REGS.masked_interrupt_status;
     if(status & (COMBINE(hw::uart::InterruptMask, ::RX, ::ReceiveTimeout))) {
         while(!(UART0_REGS.flag & hw::uart::Flag::RXFIFOEmpty)) {
@@ -88,6 +90,8 @@ auto uart0_handler() -> void {
         UART0_REGS.interrupt_clear = hw::uart::InterruptMask::OverrunError;
     }
 }
+
+namespace uart {
 
 auto read(const noxx::Span<u8> buf) -> usize {
     auto n = usize(0);

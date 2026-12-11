@@ -15,6 +15,7 @@
 #include "../hw/usbctrl-dpram.hpp"
 #include "../hw/usbctrl.hpp"
 #include "../system.hpp"
+#include "usb.hpp"
 
 #include <noxx/assert.hpp>
 
@@ -253,8 +254,10 @@ auto init() -> void {
 auto deinit() -> void {
     M0PLUS_REGS.nvic_clear_enable = 1 << usbctrl_irq;
 }
+} // namespace usb
 
 auto usb_control_irq_handler() -> void {
+    using namespace usb;
     const auto status = USBCTRL_REGS.ints;
     if(status & hw::usbctrl::Interrupts::BusReset) {
         USBCTRL_REGS_CLEAR.sie_status = hw::usbctrl::SieStatus::BusReset;
@@ -401,6 +404,8 @@ auto usb_control_irq_handler() -> void {
         }
     }
 }
+
+namespace usb {
 
 auto read(noxx::Span<u8> buf) -> usize {
     auto n = usize(0);

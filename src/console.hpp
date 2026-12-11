@@ -39,4 +39,7 @@ struct Console {
 };
 } // namespace console
 
+// the system console, attached to a device by the startup code or the app
+inline auto con = console::Console();
+
 #include <noxx/assert.hpp>

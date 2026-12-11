@@ -36,7 +36,7 @@ auto init(const uint baud_rate) -> void {
     rx_head                = 0;
     rx_tail                = 0;
     LPUART1_REGS.control1  = COMBINE(hw::usart::Control1, ::EnableUART(1), ::EnableTX(1), ::EnableRX(1), ::RXNotEmptyInt(1)); // fill rx_buf from the ISR
-    // route the LPUART1 global interrupt to lpuart1_handler
+    // route the LPUART1 global interrupt to lpuart1_irq_handler
     NVIC_REGS.set_enable[lpuart1_irq / 32] = 1 << (lpuart1_irq % 32);
 }
 
@@ -44,8 +44,10 @@ auto deinit() -> void {
     NVIC_REGS.clear_enable[lpuart1_irq / 32] = 1 << (lpuart1_irq % 32);
     LPUART1_REGS.control1 &= ~hw::usart::Control1::RXNotEmptyInt(1);
 }
+} // namespace uart
 
-auto lpuart1_handler() -> void {
+auto lpuart1_irq_handler() -> void {
+    using namespace uart;
     if(LPUART1_REGS.status & hw::usart::Status::RXNotEmpty) {
         while(LPUART1_REGS.status & hw::usart::Status::RXNotEmpty) {
             const auto c    = u8(LPUART1_REGS.receive_data);
@@ -69,6 +71,7 @@ auto lpuart1_handler() -> void {
     }
 }
 
+namespace uart {
 auto read(const noxx::Span<u8> buf) -> usize {
     auto n = usize(0);
     while(rx_head != rx_tail && n < buf.size()) {

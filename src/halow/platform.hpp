@@ -15,3 +15,6 @@ enum class Pin : u8 {
 
 auto get_gpio_line(Pin pin) -> const gpio::Line&;
 } // namespace halow
+
+// enable the gpio, spi and irq for the chip, called before halow::init()
+auto prepare_pins_for_halow() -> bool;

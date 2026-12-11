@@ -1,3 +1,5 @@
+SOC := stm32u5
+
 include make/common.mk
 $(call require-config,CONFIG_SOC_STM32U5)
 
@@ -9,45 +11,15 @@ CFLAGS += -mcpu=cortex-m33 -mfloat-abi=soft -I$(OUT) -Wno-c99-designator
 SERIAL ?= /dev/ttyACM0
 
 # firmware objects, shared by flash and ram link variants
-OBJS-1 := $(OUT)/soc/stm32u5/main.o
-OBJS-$(CONFIG_HALOW) += $(OUT)/soc/stm32u5/halow.o
-OBJS-1 += $(OUT)/soc/stm32u5/system.o \
+OBJS-1 += $(OUT)/soc/stm32u5/startup.o \
+		  $(OUT)/soc/stm32u5/system.o \
 		  $(OUT)/soc/stm32u5/hal/gpio.o \
 		  $(OUT)/soc/stm32u5/hal/led.o \
 		  $(OUT)/soc/stm32u5/hal/time.o \
 		  $(OUT)/soc/stm32u5/hal/uart.o \
 		  $(OUT)/soc/stm32u5/hal/spi.o \
-		  $(OUT)/soc/stm32u5/hal/rng.o
-OBJS-$(CONFIG_HALOW) += \
-		  $(OUT)/halow/halow.o \
-		  $(OUT)/halow/firmware.o \
-		  $(OUT)/halow/host-table.o \
-		  $(OUT)/halow/command.o \
-		  $(OUT)/halow/yaps.o \
-		  $(OUT)/halow/scan.o \
-		  $(OUT)/halow/connect.o \
-		  $(OUT)/halow/netif.o
-OBJS-$(CONFIG_NET) += \
-		  $(OUT)/net/packet.o \
-		  $(OUT)/net/ip.o \
-		  $(OUT)/net/arp.o \
-		  $(OUT)/net/icmp.o \
-		  $(OUT)/net/udp.o \
-		  $(OUT)/net/dhcp.o \
-		  $(OUT)/net/tcp.o \
-		  $(OUT)/net/stack.o
-OBJS-$(CONFIG_HALOW) += \
-		  $(OUT)/crypto/sha256.o \
-		  $(OUT)/crypto/hmac-sha256.o \
-		  $(OUT)/crypto/kdf.o \
-		  $(OUT)/crypto/aes.o \
-		  $(OUT)/crypto/aes-cmac.o \
-		  $(OUT)/crypto/aes-keywrap.o \
-		  $(OUT)/crypto/p256.o \
-		  $(OUT)/connect/sae.o \
-		  $(OUT)/connect/eapol.o \
-		  $(OUT)/halow-regdb.o
-OBJS-1 += $(OUT)/coop/runner.o \
+		  $(OUT)/soc/stm32u5/hal/rng.o \
+		  $(OUT)/coop/runner.o \
 		  $(OUT)/noxx/malloc.o \
 		  $(OUT)/noxx/string.o \
 		  $(OUT)/noxx/string-view.o \
@@ -56,6 +28,7 @@ OBJS-1 += $(OUT)/coop/runner.o \
 		  $(OUT)/inflate.o \
 		  $(OUT)/serial.o \
 		  $(OUT)/split.o
+OBJS-$(CONFIG_HALOW) += $(OUT)/soc/stm32u5/halow.o
 
 all: $(OUT)/firmware.bin
 

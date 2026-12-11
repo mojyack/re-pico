@@ -1,16 +1,26 @@
 #include <abi.hpp>
+#include <hal/system.hpp>
 #include <noxx/macros/join.hpp>
 
 #include "hal/time.hpp"
 #include "hw/flash.hpp"
 #include "hw/pwr.hpp"
 #include "hw/rcc.hpp"
+#include "hw/scb.hpp"
 #include "system.hpp"
 
 auto wait_for_bit(cv32& reg, const u32 mask) -> void {
     while(!(reg & mask)) {
     }
 }
+
+namespace sys {
+auto reboot() -> void {
+    SCB_REGS.app_int_control = COMBINE(hw::scb::AppIntControl, ::VectKey.Key, ::SysResetReq(1));
+    while(true) {
+    }
+}
+} // namespace sys
 
 auto init_system() -> void {
     // revert to reset clock so that PLL1 can be reconfigrued. no-op on cold boot.

@@ -1,4 +1,5 @@
 #include <abi.hpp>
+#include <hal/system.hpp>
 #include <hal/time.hpp>
 #include <hal/uart.hpp>
 #include <hal/usb.hpp>
@@ -7,6 +8,7 @@
 
 #include "hw/clocks.hpp"
 #include "hw/io-bank0.hpp"
+#include "hw/m0plus.hpp"
 #include "hw/pll.hpp"
 #include "hw/resets.hpp"
 #include "hw/rom.hpp"
@@ -25,6 +27,18 @@ auto unreset(const u32 reset_num) -> void {
     RESETS_REGS_CLEAR.reset = reset_num;
     wait_for_bit(RESETS_REGS.reset_done, reset_num);
 }
+
+namespace sys {
+auto reboot() -> void {
+#if CONFIG_USB
+    usb::disconnect();
+    time::delay(100'000);
+#endif
+    M0PLUS_REGS.app_int_and_reset_control = COMBINE(hw::m0plus::AppIntAndResetControl, ::VECTKey(0x05fa), ::SysResetReq(1));
+    while(true) {
+    }
+}
+} // namespace sys
 
 auto init_system() -> void {
     // enable xosc
@@ -55,20 +69,6 @@ auto init_system() -> void {
     // enable 64-bit timer
     WATCHDOG_REGS_SET.tick = hw::wd::Tick::Cycles(12); // 1us = 12cycles / 12MHz
     unreset(hw::resets::ResetNum::Timer);
-}
-
-auto switch_console(const bool acm) -> void {
-    if(acm) {
-        con.read        = usb::read;
-        con.write       = usb::write;
-        con.read_event  = &usb::read_event;
-        con.write_event = &usb::write_event;
-    } else {
-        con.read        = uart::read;
-        con.write       = uart::write;
-        con.read_event  = &uart::read_event;
-        con.write_event = &uart::write_event;
-    }
 }
 
 // builtins override

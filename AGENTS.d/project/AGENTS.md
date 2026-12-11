@@ -7,7 +7,10 @@ re-pico is baremetal firmware for RP2040/STM32U5 written in modern C++
 - docs/: hardware information and software design (durable documents only)
 - configs/: board configurations
 - make/: makefiles
+- apps/: apps (selected with CONFIG_APP), the soc startup code calls app_main()
 - src/: C++ sources, containing symlinks to /submodules
+  - src/soc/<soc>/: soc support (startup, drivers, bootloader)
+  - src/cmd/: console command tables
 - submodules/: modules that can be built independently (vendored directly into top repo)
 
 # per-project rules

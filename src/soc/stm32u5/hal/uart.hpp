@@ -7,6 +7,6 @@ auto deinit() -> void;
 auto putc(const u8 c) -> void;
 auto getc() -> u8;
 auto getc_timeout(const u64 timeout_us, u8& out) -> bool;
-
-auto lpuart1_handler() -> void; // rx interrupt
 } // namespace uart
+
+extern "C" auto lpuart1_irq_handler() -> void; // rx/tx interrupt

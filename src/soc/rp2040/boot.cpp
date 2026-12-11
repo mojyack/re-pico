@@ -1,4 +1,4 @@
-#include <console.hpp>
+#include <console-io.hpp>
 #include <hal/led.hpp>
 #include <hal/uart.hpp>
 #include <hal/usb.hpp>
@@ -14,6 +14,9 @@
 #include "system.hpp"
 
 #include <noxx/assert.hpp>
+
+// the bootloader listens on both the uart and the usb cdc
+static_assert(CONFIG_USB_CDC);
 
 // from link-boot.ld
 extern "C" void* vector[];
@@ -57,9 +60,9 @@ auto wait_for_magic() -> void {
     while(matched < 4) {
         const auto e = usb::pop_event();
         if(e == usb::Event::Configured) {
-            switch_console(true);
+            console::attach_usb(con);
         } else if(e == usb::Event::Deconfigured) {
-            switch_console(false);
+            console::attach_uart(con);
         }
 
         auto buf = noxx::Array<u8, 1>();
@@ -103,7 +106,7 @@ __attribute__((optnone)) auto init_memory() -> void {
     led::init();
     init_system();
     uart::init(CONFIG_UART_BAUD);
-    switch_console(false);
+    console::attach_uart(con);
     usb::init();
 
     while(true) {
@@ -182,7 +185,7 @@ __attribute__((used, section(".vector"))) void* vector[16 + u32(hw::nvic::IRQ::U
     nullptr,
     (void*)&pend_sv_call_handler,
     (void*)&systick_handler,
-    [16 + u32(hw::nvic::IRQ::UsbCtrl)] = (void*)&usb::usb_control_irq_handler,
-    [16 + u32(hw::nvic::IRQ::Uart0)]   = (void*)&uart::uart0_handler,
+    [16 + u32(hw::nvic::IRQ::UsbCtrl)] = (void*)&usb_control_irq_handler,
+    [16 + u32(hw::nvic::IRQ::Uart0)]   = (void*)&uart_0_irq_handler,
 };
 }

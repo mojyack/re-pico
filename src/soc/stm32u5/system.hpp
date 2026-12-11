@@ -4,5 +4,3 @@
 
 auto init_system() -> void;
 auto wait_for_bit(cv32& reg, const u32 mask) -> void;
-
-inline auto con = console::Console();

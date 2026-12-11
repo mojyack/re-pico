@@ -16,6 +16,11 @@
 #error "select exactly one CONFIG_SOC_*"
 #endif
 
+// app (apps/<CONFIG_APP>)
+#if !defined(CONFIG_APP)
+#error "CONFIG_APP is required"
+#endif
+
 // console uart
 #if !defined(CONFIG_UART_TX) || !defined(CONFIG_UART_RX) || !defined(CONFIG_UART_BAUD)
 #error "CONFIG_UART_TX, CONFIG_UART_RX and CONFIG_UART_BAUD are required"
@@ -53,10 +58,10 @@
 #endif
 #endif
 
-// ip stack over halow
+// ip stack
 #ifndef CONFIG_NET
 #define CONFIG_NET 0
 #endif
-#if CONFIG_NET && !CONFIG_HALOW
-#error "CONFIG_NET requires CONFIG_HALOW"
+#if CONFIG_HALOW && !CONFIG_NET
+#error "CONFIG_HALOW requires CONFIG_NET (the halow driver is a net::NetIf)"
 #endif

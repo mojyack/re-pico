@@ -1,3 +1,5 @@
+SOC := rp2040
+
 include make/common.mk
 $(call require-config,CONFIG_SOC_RP2040)
 
@@ -9,7 +11,7 @@ CFLAGS += -mcpu=cortex-m0 -Wno-atomic-alignment -Wno-c99-designator
 SERIAL ?= /dev/ttyUSB0
 
 # firmware objects, shared by flash and ram link variants (boot2 is flash-only)
-OBJS-1 := $(OUT)/soc/rp2040/main.o \
+OBJS-1 += $(OUT)/soc/rp2040/startup.o \
 		  $(OUT)/soc/rp2040/atomic.o \
 		  $(OUT)/soc/rp2040/system.o \
 		  $(OUT)/soc/rp2040/hal/gpio.o \

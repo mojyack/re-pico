@@ -30,3 +30,5 @@
 #define CONFIG_HALOW_BCF_COUNTRY   "JP"
 
 #define CONFIG_NET 1
+
+#define CONFIG_APP "shell"

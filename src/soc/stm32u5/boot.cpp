@@ -171,6 +171,6 @@ __attribute__((used, section(".vector"))) void* vector[16 + u32(hw::nvic::IRQ::L
     nullptr,
     (void*)&pend_sv_call_handler,
     (void*)&systick_handler,
-    [16 + u32(hw::nvic::IRQ::LpUart1)] = (void*)&uart::lpuart1_handler,
+    [16 + u32(hw::nvic::IRQ::LpUart1)] = (void*)&lpuart1_irq_handler,
 };
 }
