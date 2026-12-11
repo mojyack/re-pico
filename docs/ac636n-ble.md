@@ -73,14 +73,18 @@ On LL_CONNECTION_UPDATE_IND: anchor 5 = instant. In the event interrupt of the e
 widening (at most 500 us), anchor 4 = `winoffset * 2 - 1 | 0x8000`, the new interval. The hardware moves the anchor
 at the instant. LL_CHANNEL_MAP_IND: the new map is written in the same event interrupt.
 
-Open problem (session 013): after a LL_CHANNEL_MAP_IND that changes the map, the hardware keeps using a stale
-map for the remapped (unused) channels: `LASTCHMAP` of the received pdus and the missed events against the
-csa #1 sequence show the unused-channel check and / or the count of used channels (`CHMAP2` bits 5+) of an
-earlier map, while `FRQ_IDX1` / `FRQ_TBL1` are read fresh. Tried without success: writing the map 1 or 2
-events before the instant or after it, writing anchor 5 again after the map, writing anchor 5 only after the
-map (the first change then works, later ones not), writing anchor 2 again. Rewriting anchor 6 loses the
-connection. The sdk's sequence (anchor 5 on reception, the map in the interrupt after instant - 1) shows it too.
-The map in CONNECT_IND is always right.
+The hardware reads the descriptor's map and tables at every event: a local change of the map takes effect
+at the next event without any anchor write. For a remapped event it tunes to `FRQ_TBL1[unmapped % used count]`
+(`CHMAP2` bits 5+) and reports `FRQ_IDX1` of the same index in `LASTCHMAP`; `FRQ_TBL0` and the `FRQ_TBL1`
+entries past the count are not used.
+
+Missed events after a LL_CHANNEL_MAP_IND (session 014) are the master's: with the BlueZ host's controller
+(ASUS 0b05:185c) the master, for a whole map period and differently from run to run, stays on the previous map
+(transmits on the unmapped channel), or remaps with the new map but the previous used channel count, or is
+right. Found by setting every `FRQ_TBL0` / `FRQ_TBL1` entry to one candidate frequency for a remapped event
+(the radio's own choice then does not matter) and seeing which candidate receives. With another host
+(MediaTek 0489:e0cd, BlueZ 5.86, its own afh: 17 map changes in 30 s) the remapped events are received as the
+others (4 missed of ~520) and the master is always on the csa #1 channel of the new map.
 
 ## Radio (`bt-rf.cpp`)
 - crystal load capacitors: WLA_CON8 bits 11-14 / 15-18, the sdk sets 10 / 10 (`clk_init_osc_cap`), the rom
