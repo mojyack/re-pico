@@ -56,3 +56,13 @@ Free3 backup before the first write: `var/dumps/free3-20261211-pre-p3/` (freex f
   wrap accepted (the 4-byte call reaches ±4 MiB)
 - `tools/ac636n-elf2app.py`: `.text` + `.data` + `.data_code`, checks the load addresses
 - `tools/ac636n-mkimage.py`, `tools/ac636n-flashplan.py`
+
+## Measured on the Free3 (session 005, apps/ac636n-flash-test)
+- uboot's r0: 0x31f08 (in the vector table area), words `0x31f20 0x1020 0x1e00000 0x58284c ...`
+  (flash head, app area offset, sfc base, chip key 0x284c).
+- clocks as uboot leaves them = the rom's download mode: pll 192 MHz / 4, sys = hsb = lsb = 48 MHz
+  (clk_con0 0x1c3, clk_con2 0xce0, pll_con 0x3440002b). not changed by the firmware.
+- PINR 0x0531 after the early boot (PA5), watchdog 0x1d (8 s).
+- idle: 99 % of 15 s asleep with the 10 ms cap (~105 wake-ups / s).
+- the result block (0x31000) and the record (0x31ac0) survive chip_reset, the PINR reset and the way into
+  the download mode; jl-uboot-tool's loader works after each way in (crash counter, request, boot key).
