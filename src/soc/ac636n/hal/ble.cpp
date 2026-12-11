@@ -797,6 +797,10 @@ auto state() -> State {
     return state_;
 }
 
+auto connected() -> bool {
+    return state_ == State::connected;
+}
+
 auto lost() -> Lost {
     return lost_;
 }

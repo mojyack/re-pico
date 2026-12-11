@@ -102,6 +102,11 @@
 #error "CONFIG_USB requires CONFIG_USB_VID, CONFIG_USB_PID, CONFIG_USB_MANUFACTURER and CONFIG_USB_PRODUCT"
 #endif
 
+// ble host (src/ble/host.cpp): log lines to the console
+#ifndef CONFIG_BLE_LOG
+#define CONFIG_BLE_LOG 0
+#endif
+
 // halow (mm8108 over spi)
 #ifndef CONFIG_HALOW
 #define CONFIG_HALOW 0

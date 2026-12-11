@@ -86,6 +86,11 @@ right. Found by setting every `FRQ_TBL0` / `FRQ_TBL1` entry to one candidate fre
 (MediaTek 0489:e0cd, BlueZ 5.86, its own afh: 17 map changes in 30 s) the remapped events are received as the
 others (4 missed of ~520) and the master is always on the csa #1 channel of the new map.
 
+## Host
+The link layer's control procedures, l2cap and the gatt server are SoC independent in `src/ble/host.cpp`
+(`ble::host`: an attribute table from the app, notify, the connection parameter request, terminate) on the
+controller boundary `src/ble/link.hpp`, which `hal/ble.cpp` implements. Log lines with `CONFIG_BLE_LOG`.
+
 ## Slave latency
 `le_hw_ioctrl` sets anchor 2 `latency_en << 11 | latency` (latency_en = latency != 0) at the connection start
 and at an update. With bit 11 set the hardware skips up to `latency` events by itself: no event interrupt for

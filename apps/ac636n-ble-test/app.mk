@@ -5,6 +5,7 @@
 OBJS-1 += $(OUT)/apps/ac636n-ble-test/main.o \
 		  $(OUT)/soc/ac636n/hal/bt-rf.o \
 		  $(OUT)/soc/ac636n/hal/ble.o \
+		  $(OUT)/ble/host.o \
 		  $(OUT)/soc/ac636n/hal/adc.o \
 		  $(OUT)/apps/keyboard/ble-store.o \
 		  $(OUT)/freex/crc.o \
