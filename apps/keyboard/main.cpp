@@ -107,7 +107,8 @@ auto make_serial() -> void {
 
 // the sectors of the stores
 auto flash_allowed(const u32 addr, const usize size) -> bool {
-    constexpr u32 sectors[] = {CONFIG_KB_CONFIG_SECTOR_A, CONFIG_KB_CONFIG_SECTOR_B, CONFIG_KB_STATE_SECTOR_A, CONFIG_KB_STATE_SECTOR_B};
+    constexpr u32 sectors[] = {CONFIG_KB_CONFIG_SECTOR_A, CONFIG_KB_CONFIG_SECTOR_B, CONFIG_KB_STATE_SECTOR_A, CONFIG_KB_STATE_SECTOR_B,
+                               CONFIG_KB_BLE_SECTOR_A, CONFIG_KB_BLE_SECTOR_B};
     for(const auto s : sectors) {
         if(addr >= s && size <= freex::store_sector && addr - s <= freex::store_sector - size) {
             return true;
@@ -490,7 +491,7 @@ auto config_changing() -> void {
     engine.set_profile(engine.base_profile);
 }
 
-// the stores (config, state): only their sectors
+// the stores (config, state, ble): only their sectors
 auto flash_read(const u32 addr, const noxx::Span<u8> buf) -> bool {
     if(!kb::flash_allowed(addr, buf.size())) {
         return false;

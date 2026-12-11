@@ -44,5 +44,8 @@
 // the small state (profiles per host, brightness, body colour): the first two sectors of the vm area
 #define CONFIG_KB_STATE_SECTOR_A 0x77000
 #define CONFIG_KB_STATE_SECTOR_B 0x78000
+// the ble data (radio trims, bonds): the next two sectors of the vm area
+#define CONFIG_KB_BLE_SECTOR_A 0x79000
+#define CONFIG_KB_BLE_SECTOR_B 0x7a000
 
 #define CONFIG_APP "keyboard"

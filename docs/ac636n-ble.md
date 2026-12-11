@@ -95,6 +95,12 @@ others (4 missed of ~520) and the master is always on the csa #1 channel of the 
   bits 11-13), so the band gap trim of the adc must be known. The Free3: freex's stored values
   tx dc -6 -5, iq 120 120 6, rx dc 1 1, iq 121 -2, ldo 4 5 4 2 4 4 1 5; measured here (band gap +5 steps)
   tx dc -6 -6, iq 120 120 7, rx dc 1 1, iq 119 -3, ldo 4 5 5 2 4 4 1 5. About 370 ms.
+- the trims are kept in the ble store (`apps/keyboard/ble-store.cpp`, a freex::Store in
+  `CONFIG_KB_BLE_SECTOR_A` / `B`, the Free3: 0x79000 / 0x7a000) with the band gap trim and the flash's unique id
+  of their measure; used when both match (the ram run, band gap trim not known: any band gap trim), measured and
+  stored otherwise (not stored without a band gap trim). The sdk takes its item 93 whenever it is there and does
+  not check `ldo_en`. Rf init 572 ms measuring, 203 ms with stored trims. The ldo levels need the right band
+  gap trim: with +4 steps instead of +5 two ldos were a step higher. With +5, ldo 2 is 4 or 5 from run to run.
 - reception measured on the Free3 (15 ms interval, ~1700 events): the crc errors gather on the data channels
   in the host's 2.4 GHz wi-fi (2447 MHz, -29 dBm); restricted by the host's channel classification to 0-14:
   3 errors in 1720 pdus.

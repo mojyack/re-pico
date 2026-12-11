@@ -6,6 +6,9 @@ OBJS-1 += $(OUT)/apps/ac636n-ble-test/main.o \
 		  $(OUT)/soc/ac636n/hal/bt-rf.o \
 		  $(OUT)/soc/ac636n/hal/ble.o \
 		  $(OUT)/soc/ac636n/hal/adc.o \
+		  $(OUT)/apps/keyboard/ble-store.o \
+		  $(OUT)/freex/crc.o \
+		  $(OUT)/freex/store.o \
 		  $(OUT)/noxx/malloc.o \
 		  $(OUT)/noxx/string.o \
 		  $(OUT)/noxx/string-view.o

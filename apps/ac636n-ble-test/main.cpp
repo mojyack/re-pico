@@ -3,17 +3,23 @@
 // rom's usb over (no 5 s limit) and ends in the download mode again after run_ms, the log stays in ram.
 #include <app.hpp>
 
-#include "../../src/soc/ac636n/hal/adc.hpp"
+#include <freex/store.hpp>
+
 #include "../../src/soc/ac636n/hal/ble.hpp"
 #include "../../src/soc/ac636n/hal/bt-rf.hpp"
+#include "../../src/soc/ac636n/hal/flash.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
 #include "../../src/soc/ac636n/hal/wdt.hpp"
 #include "../../src/soc/ac636n/print.hpp"
 #include "../../src/soc/ac636n/startup.hpp"
+#include "../keyboard/ble-store.hpp"
 
 namespace {
 constexpr auto run_ms       = u32(60'000);
 constexpr auto terminate_ms = u32(35'000); // after the start, the connection is ended from here
+#ifndef BLE_TEST_VBG_TRIM
+#define BLE_TEST_VBG_TRIM -1 // the ram run has no band gap trim (the Free3's: 5), the trims are not stored
+#endif
 
 constexpr u8 address[6] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xc0}; // static random (top bits 11), lsb first
 
@@ -430,11 +436,14 @@ auto print_channels() -> void {
 }
 
 auto run() -> void {
-    // the band gap trim for the ldo trims: uboot's, none in the ram run
-    const auto boot = startup::boot_info();
-    adc::set_vbg_trim(boot.uboot ? u8(boot.trim >> 4 & 0x3f) : 0);
-    const auto  t0 = time::now();
-    const auto& t  = bt_rf::init();
+    {
+        static u8 buf[freex::store_max_data];
+        kb::ble_store::init(buf);
+    }
+    // the band gap trim for the ldo trims: uboot's
+    const auto  boot = startup::boot_info();
+    const auto  t0   = time::now();
+    const auto& t    = kb::ble_store::rf_init(boot.uboot ? int(boot.trim >> 4 & 0x3f) : BLE_TEST_VBG_TRIM);
     print<"rf init {} us\n">(u32(time::now() - t0));
     print<"trim: tx dc {} {} iq {} {} {} rx dc {} {} iq {} {}\n">(t.tx_dc_i, t.tx_dc_q, t.tx_puk1, t.tx_puk2,
                                                                   t.tx_psk3, t.rx_dc_i, t.rx_dc_q, t.rx_puk2,
@@ -527,6 +536,35 @@ auto run() -> void {
     print<"trace {} entries at {08x}\n">(n, u32(usize(tr)));
 }
 } // namespace
+
+namespace freex::platform {
+// only the ble store's sectors
+auto flash_allowed(const u32 addr, const usize size) -> bool {
+    constexpr u32 sectors[] = {CONFIG_KB_BLE_SECTOR_A, CONFIG_KB_BLE_SECTOR_B};
+    for(const auto s : sectors) {
+        if(addr >= s && size <= freex::store_sector && addr - s <= freex::store_sector - size) {
+            return true;
+        }
+    }
+    return false;
+}
+
+auto flash_read(const u32 addr, const noxx::Span<u8> buf) -> bool {
+    if(!flash_allowed(addr, buf.size())) {
+        return false;
+    }
+    flash::read(addr, buf.data, buf.size());
+    return true;
+}
+
+auto flash_erase(const u32 addr) -> bool {
+    return flash_allowed(addr, freex::store_sector) && addr % freex::store_sector == 0 && flash::erase_sector(addr);
+}
+
+auto flash_write(const u32 addr, const noxx::Span<const u8> data) -> bool {
+    return flash_allowed(addr, data.size()) && flash::program(addr, data.data, data.size());
+}
+} // namespace freex::platform
 
 auto app_main() -> void {
     if(!startup::from_flash) {
