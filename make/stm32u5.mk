@@ -1,5 +1,11 @@
 SOC := stm32u5
 
+# toolchain
+CC      := clang --target=arm-none-eabi
+CXX     := clang++ --target=arm-none-eabi
+LD      := ld.lld
+OBJCOPY := llvm-objcopy
+
 include make/common.mk
 $(call require-config,CONFIG_SOC_STM32U5)
 

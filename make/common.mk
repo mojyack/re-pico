@@ -6,10 +6,10 @@ endif
 endif
 OUT := build/$(notdir $(CONFIG))
 
-CC      := clang --target=arm-none-eabi
-CXX     := clang++ --target=arm-none-eabi
-LD      := ld.lld
-OBJCOPY := llvm-objcopy
+# the soc makefile sets the toolchain (CC, CXX, LD, OBJCOPY) before including this
+ifeq ($(origin CXX),default)
+$(error make/<soc>.mk must set the toolchain)
+endif
 
 CONFIG_FLAGS := -include $(CONFIG)/config.h -include src/config-defaults.h
 

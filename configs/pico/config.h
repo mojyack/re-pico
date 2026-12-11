@@ -6,6 +6,7 @@
 #define CONFIG_LED_ACTIVITY GPIO_LINE(25)
 
 // console on uart0, switched to usb cdc when configured
+#define CONFIG_UART      1
 #define CONFIG_UART_TX   GPIO_LINE(0)
 #define CONFIG_UART_RX   GPIO_LINE(1)
 #define CONFIG_UART_BAUD 921600

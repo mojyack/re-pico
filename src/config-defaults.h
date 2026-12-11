@@ -27,10 +27,16 @@
 #endif
 
 // console uart
-#if !defined(CONFIG_UART_TX) || !defined(CONFIG_UART_RX) || !defined(CONFIG_UART_BAUD)
-#error "CONFIG_UART_TX, CONFIG_UART_RX and CONFIG_UART_BAUD are required"
+#ifndef CONFIG_UART
+#define CONFIG_UART 0
 #endif
-#if CONFIG_SOC_STM32U5 && !defined(CONFIG_UART_AF)
+#if (CONFIG_SOC_STM32U5 || CONFIG_SOC_RP2040) && !CONFIG_UART
+#error "CONFIG_UART is required on stm32u5 and rp2040 (the console and the bootloader use it)"
+#endif
+#if CONFIG_UART && (!defined(CONFIG_UART_TX) || !defined(CONFIG_UART_RX) || !defined(CONFIG_UART_BAUD))
+#error "CONFIG_UART requires CONFIG_UART_TX, CONFIG_UART_RX and CONFIG_UART_BAUD"
+#endif
+#if CONFIG_UART && CONFIG_SOC_STM32U5 && !defined(CONFIG_UART_AF)
 #error "CONFIG_UART_AF is required on stm32u5"
 #endif
 
