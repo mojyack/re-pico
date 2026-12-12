@@ -11,7 +11,8 @@ BUILTINS := $(PI32V2)/lib/clang/23/lib/pi32v2/libclang_rt.builtins.a
 include make/common.mk
 $(call require-config,CONFIG_SOC_AC636N)
 
-.DEFAULT_GOAL := $(OUT)/firmware-ram.elf
+# apps too large for a ram image (AC636N_FLASH_ONLY := 1 in their app.mk) build the flashed firmware
+.DEFAULT_GOAL := $(if $(AC636N_FLASH_ONLY),$(OUT)/app.bin,$(OUT)/firmware-ram.elf)
 
 # the fork emits wrong code without a diagnostic in these cases (hanlinyue-freex sessions/024/fork-issues.md),
 # keep all of them:
@@ -67,9 +68,10 @@ image: $(OUT)/app.bin
 JLUT ?= /tmp/re-pico/jlut
 PYTHON ?= /tmp/re-pico/venv/bin/python3
 .PHONY: send
-send: $(OUT)/firmware-ram.elf
+send: $(if $(AC636N_FLASH_ONLY),,$(OUT)/firmware-ram.elf)
+	@test -z "$(AC636N_FLASH_ONLY)" || { echo "$(CONFIG_APP) runs from the flash only (make flash)"; exit 1; }
 	@test -n "$(DEVICE)" || { echo "set DEVICE=<block device of the mask rom download mode>"; exit 1; }
-	doas env PYTHONDONTWRITEBYTECODE=1 JLUT=$(JLUT) $(PYTHON) tools/ac636n-ram.py --device $(DEVICE) run $<
+	doas env PYTHONDONTWRITEBYTECODE=1 JLUT=$(JLUT) $(PYTHON) tools/ac636n-ram.py --device $(DEVICE) run $(OUT)/firmware-ram.elf
 
 # the log of the flashed firmware's last boot, from the download mode: make DEVICE=/dev/sdX log
 .PHONY: log

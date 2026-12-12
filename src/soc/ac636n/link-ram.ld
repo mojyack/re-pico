@@ -45,4 +45,6 @@ SECTIONS {
 
     /* no constructors are run, globals must be constant-initialized */
     ASSERT(SIZEOF(.init_array) == 0, "dynamic initialization of globals is not supported")
+    /* coroutine frames and the like (the keyboard used 1.2 KiB) */
+    ASSERT(heap_end - heap_start >= 0x800, "less than 2 KiB of heap left in the ram image")
 }

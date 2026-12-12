@@ -1,6 +1,6 @@
 // the freex keyboard (subprojects/freex) on the free3: usb (cdc: the configuration protocol, hid: the
-// reports), the keys, the leds. the ram run takes the usb over from the rom and ends in the download
-// mode again (the log stays in ram).
+// reports), the keys, the leds. built for the flash (apps/keyboard/app.mk); the ram run path (the usb taken
+// over from the rom, the end in the download mode with the log in ram) is kept for a smaller build.
 #include <app.hpp>
 #include <coop/ext-event.hpp>
 #include <coop/promise.hpp>

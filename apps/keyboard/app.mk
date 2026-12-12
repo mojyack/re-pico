@@ -1,7 +1,9 @@
 # the freex keyboard (subprojects/freex) on the free3: the configuration protocol on usb cdc-acm
 # (subprojects/freex/tools: fxctl.py, the web ui), hid reports, keys, leds, the config and state stores
 # in the flash, power (usb power, charger, battery, slide switch, usb rest, soft-off), ble (hid over gatt,
-# the protocol on the vendor service, slots, bonds)
+# the protocol on the vendor service, slots, bonds). from the flash only: the ram image (112 KiB) has no room
+# left for the heap since p-256 was made fast (make builds app.bin; make flash)
+AC636N_FLASH_ONLY := 1
 OBJS-1 += $(OUT)/apps/keyboard/main.o \
 		  $(OUT)/apps/keyboard/keys.o \
 		  $(OUT)/apps/keyboard/leds.o \
