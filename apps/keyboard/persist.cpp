@@ -82,7 +82,7 @@ auto init() -> void {
         lights.key_brightness = stored[Offset::KeyBright];
     }
     body     = stored[Offset::Body];
-    ble_slot = stored[Offset::BleSlot];
+    ble_slot = stored[Offset::BleSlot] < ble_slots ? stored[Offset::BleSlot] : 0;
     print<"state: sequence {}\n">(store.sequence);
 }
 

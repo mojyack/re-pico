@@ -7,6 +7,8 @@
 #include <freex/lights.hpp>
 #include <freex/proto.hpp>
 
+#include "ble-store.hpp"
+
 #ifndef CONFIG_KB_SLIDE
 #define CONFIG_KB_SLIDE 0
 #endif
@@ -21,7 +23,8 @@ constexpr auto scan_ms      = u32(10);
 constexpr auto idle_scan_ms       = u32(CONFIG_KB_SLIDE ? 500 : 1000);
 constexpr auto scan_idle_after_ms = u32(100);
 // host slots: usb, then the ble slots (P6); each keeps its own profile
-constexpr auto ble_slots  = 3;
+constexpr auto ble_slots = ble_store::slots;
+static_assert(!CONFIG_KB_SLIDE || ble_slots == 3, "the slide switch picks one of 3 ble slots");
 constexpr auto host_usb   = u8(0);
 constexpr auto host_count = 1 + ble_slots;
 

@@ -57,6 +57,13 @@ The backups stay in `FLASH_DIR` (git ignored under var/). Going back: write a fu
 firmware (its `fxctl download` then works again).
 
 Free3 backup before the first write: `var/dumps/free3-20261211-pre-p3/` (freex fw 0x0011, JieLi build).
+Free2 backup before the first write: `var/dumps/free2-20261213-pre-p7/` (freex fw 0x0011, LLVM build).
+
+Flash layout (both boards, `CONFIG_AC636N_VM_START` 0x77000): app 0x1000-, keyboard config A/B 0x75000 / 0x76000,
+state A/B 0x77000 / 0x78000, ble A/B 0x79000 / 0x7a000, btif 0x7f000. On the free3 this is the stock vm area
+(0x77000-0x7f000). On the free2 the stock vm is 0x7d000-0x7f000 and freex's config store 0x7b000 / 0x7c000;
+both are above the keyboard's sectors and left alone. Its header (isd_config) still says vm 0x7d000; nothing
+of ours reads it (raw flash access, no mapped reads of the stores).
 
 ## Raw flash access (`src/soc/ac636n/hal/flash.hpp`)
 Reads, 4 KiB sector erases and page programs of the spi nor flash from the running firmware, after the jieli

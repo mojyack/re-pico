@@ -6,7 +6,7 @@ with jl-uboot-tool.
 
 DUMP   a fresh full backup of the device (0x80000 bytes)
 BANK1  mkimage.py's bank1.bin (written at 0x1000)
-END    first byte that must survive: the VM start (Free3 0x77000, Free2 0x7D000)
+END    first byte that must survive: CONFIG_AC636N_VM_START (re-pico: 0x77000 on both; freex Free2 0x7D000)
 
 Writes OUTDIR/expected.bin (the whole flash as it must read back) and prints the jl-uboot-tool
 commands: write bank 1, erase everything after it up to the config store (old app, bank 2), read back.

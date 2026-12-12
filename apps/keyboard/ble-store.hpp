@@ -4,6 +4,11 @@
 #include "../../src/ble/host.hpp"
 #include "../../src/soc/ac636n/hal/bt-rf.hpp"
 
+// the ble slots (each its own address and bond): free3 3 by the slide switch, free2 1
+#ifndef CONFIG_KB_BLE_SLOTS
+#define CONFIG_KB_BLE_SLOTS 3
+#endif
+
 namespace kb::ble_store {
 // load the record; buf: scratch of freex::store_max_data bytes
 auto init(u8* buf) -> void;
@@ -13,7 +18,8 @@ auto init(u8* buf) -> void;
 // vbg_trim < 0: not known (the ram run): any stored band gap trim is taken, a measure is not stored
 auto rf_init(int vbg_trim) -> const bt_rf::Trim&;
 
-constexpr auto slots = 3;
+constexpr auto slots = CONFIG_KB_BLE_SLOTS;
+static_assert(slots >= 1 && slots <= 3);
 // the bond of a slot, nullptr: none
 auto bond(u8 slot) -> const ble::host::Bond*;
 // replace the bond of a slot (stored at once)

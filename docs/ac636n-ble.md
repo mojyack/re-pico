@@ -129,7 +129,10 @@ controller boundary `src/ble/link.hpp`, which `hal/ble.cpp` implements. Log line
   reads `RAND64L` (0x1e3b00), which is no random source: a 32-bit galois lfsr with the crc-32 polynomial
   0x04c11db7 (shift left), one step per read and ~284 kHz; `RAND64H` holds the bits shifted out of it.
   Its state shows in the pairing's nonces, from which the private key generated just before would follow.
-- Bonds: one per slide switch slot in the ble store (`apps/keyboard/ble-store.cpp`), a new pairing replaces it.
+- Slots (`CONFIG_KB_BLE_SLOTS`): free3 3 by the slide switch, named `Free3-A..C`; free2 1, named `Free2` (no
+  suffix with one slot). Address of slot n: the btif address with its top byte xor (n + 1) << 4 (free2:
+  7a:7b:bc:d2:90:97, as hanlinyue-freex).
+- Bonds: one per slot in the ble store (`apps/keyboard/ble-store.cpp`), a new pairing replaces it.
   The keyboard (`apps/keyboard/bt.cpp`) accepts a pairing only while the slot has no bond or in the pairing
   mode (smp answers pairing not supported, BlueZ then disconnects) and sends the security request after
   connecting.

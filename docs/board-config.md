@@ -44,7 +44,14 @@ and the link uses `$(OBJS-1)`.
 | `CONFIG_USB_SERIAL` | serial number string, the soc provides it (ac636n: the flash's unique id) (`usb::serial_number()`, `src/hal/usb.hpp`) |
 | `CONFIG_USB_HID` | hid function, the app provides the report descriptor and the report requests (`src/hal/usb.hpp`) |
 | `CONFIG_NET` | ip stack |
+| `CONFIG_AC636N_FLASH` | the flashed firmware (docs/ac636n-flash.md), with `CONFIG_AC636N_PINR_KEY`, `CONFIG_AC636N_BOOT_KEY`, `CONFIG_AC636N_VM_START` (the first byte `make flash` keeps; 2 sectors below it are kept too) |
+| `CONFIG_AC636N_LED_CHAIN` | ws2812-type led chain on SPI1 DO (PC5), with `CONFIG_AC636N_LED_CHAIN_POWER`, `CONFIG_AC636N_LED_CHAIN_COUNT` |
 | `CONFIG_HALOW` | mm8108 driver (stm32u5, requires `CONFIG_NET`), with `CONFIG_HALOW_PIN_*`, `CONFIG_HALOW_SPI_AF` (spi2), the firmware store address and the firmware/bcf files |
+
+App options of `apps/keyboard` (`CONFIG_KB_*`): the model id, the key pins and count (`CONFIG_KB_KEYS` 2 or 3),
+the slide switch (`CONFIG_KB_SLIDE`), the ble slots (`CONFIG_KB_BLE_SLOTS`, default 3; the slide switch needs 3) and
+the store sectors. Boards: `configs/free3` (3 keys, slide switch, 3 slots, 7 leds) and `configs/free2` (2 keys, no
+slide switch, 1 slot, 6 leds; the same flash layout as the free3).
 
 ## Source layout
 - `src/soc/<soc>/`: soc support
