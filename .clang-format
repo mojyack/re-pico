@@ -8,3 +8,4 @@ AllowShortIfStatementsOnASingleLine: true
 AlignConsecutiveAssignments: true
 AlignConsecutiveDeclarations: true
 AlignConsecutiveMacros: true
+EnumTrailingComma: Insert
