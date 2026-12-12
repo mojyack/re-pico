@@ -1,5 +1,6 @@
 // the freex keyboard on re-pico (subprojects/freex): the shared state of the app's parts
 #pragma once
+#include <coop/promise.hpp>
 #include <freex/config.hpp>
 #include <freex/engine.hpp>
 #include <freex/hid.hpp>
@@ -44,6 +45,12 @@ auto now_ms() -> u32;
 auto usb_power() -> bool;
 auto usb_configured() -> bool;
 auto output_ready() -> bool;
+// a host is there for the reports (usb configured or ble encrypted): the longer idle time
+auto host_connected() -> bool;
+// the scan runs at once (from the tasks and interrupts)
+auto scan_wake_up() -> void;
+// protocol bytes from the ble vendor service: fed to its parser, the responses go back over ble
+auto proto_from_ble(freex::Proto& proto, noxx::Span<const u8> data) -> void;
 // the base profile changed: remember it for the current host
 auto host_profile_note() -> void;
 
@@ -82,6 +89,8 @@ auto charge_state() -> u8; // Charge
 // info: bit 0 usb power, 1 the charger's full flag, 2 the charger on, 3 the usb rest
 auto flags() -> u8;
 auto slide_raw() -> u16;
+// the slide switch has been read (or there is none)
+auto slide_known() -> bool;
 // a key edge: the idle time starts again
 auto activity() -> void;
 // the scan has to stay fast: usb power or the slide switch changing, a soft-off coming
@@ -130,4 +139,27 @@ auto off() -> void;
 // Command::Led
 auto request(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8;
 } // namespace leds
+// bt.cpp: ble (the radio comes up the first time it is enabled)
+namespace bt {
+auto task() -> coop::Async<void>;
+// the output is ble (and not in the usb rest): advertising / connected, else nothing
+auto set_enabled(bool on) -> void;
+auto set_slot(u8 slot) -> void;
+auto current_slot() -> u8;
+// forget the current slot's host, accept a new one
+auto pair() -> void;
+// connected and encrypted
+auto ready() -> bool;
+// advertising for a new host (the lights' pairing wait)
+auto pairing_wait() -> bool;
+// LightsShot::Connected / Paired once after an encryption, else None
+auto take_shot() -> u8;
+// a report (id first) as a notification. false: not now (not ready, the queue full)
+auto hid_send(noxx::Span<const u8> report) -> bool;
+// a protocol frame for the vendor service's notifications
+auto proto_send(noxx::Span<const u8> frame) -> void;
+// the Command::Ble status record
+auto status(noxx::SpanWriter& out, bool output_ble, bool forced) -> bool;
+auto slot_address(u8 slot) -> noxx::Array<u8, 6>;
+} // namespace bt
 } // namespace kb

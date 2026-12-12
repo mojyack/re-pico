@@ -32,6 +32,7 @@ constexpr auto hid_queue_size = usize(16);
 
 struct QueuedReport {
     u8                                       size;
+    bool                                     ble; // the output when it was queued
     noxx::Array<u8, 1 + freex::hid_max_size> data;
 };
 
@@ -54,6 +55,48 @@ struct Event : coop::ExtEvent {
 
 auto tx_event  = Event([] { return tx_head != tx_tail; });
 auto hid_event = Event([] { return hid_head != hid_tail; });
+
+// the hid output (hanlinyue-freex main.c): usb while it is configured, else ble. a change lasts
+// output_settle_ms first (at once when usb power goes); everything is released on the old output first
+constexpr auto output_settle_ms = u32(2000);
+constexpr auto output_boot_ms   = u32(500); // usb power is known by then
+
+auto output_ble = false;
+auto force_ble  = false; // Command::Ble output 1 (test): ble even with usb configured
+auto want_last  = false;
+auto want_since = u32(0);
+auto from_ble   = false; // the protocol request being handled came over ble
+
+auto output_update(const u32 now) -> void {
+    if(now < output_boot_ms) {
+        return;
+    }
+    const auto want = force_ble || !usb_configured();
+    if(want != want_last) {
+        want_last  = want;
+        want_since = now;
+    }
+    if(want == output_ble || (now - want_since < output_settle_ms && !force_ble && power::usb_power())) {
+        return;
+    }
+    engine.release_all(); // the old output's host sees everything released
+    output_ble = want;
+    print<"output: {} at {} ms\n">(output_ble ? "ble" : "usb", now);
+}
+
+// the host slot of the output: its profile. at boot the slide switch is read first (at most 1 s)
+auto host_update(const u32 now) -> void {
+    if(output_ble && !power::slide_known() && now < 1000) {
+        return;
+    }
+    const auto h = output_ble ? u8(1 + bt::current_slot()) : host_usb;
+    if(h == host) {
+        return;
+    }
+    host = h;
+    engine.set_profile(host_profiles[host]); // everything released
+    lights.show_profile(engine.profile, now);
+}
 
 // the scan rate (keyboard.hpp): scan_woken is set by a key edge (interrupt) or protocol data
 volatile auto scan_woken   = false;
@@ -195,13 +238,15 @@ auto hid_task() -> coop::Async<void> {
             co_await coop::wait_for_event(hid_event);
             continue;
         }
-        if(!usb_configured()) {
-            hid_tail = hid_head;
+        const auto& r = hid_queue[hid_tail];
+        if(r.ble ? !bt::ready() : !usb_configured()) {
+            hid_tail = (hid_tail + 1) % hid_queue_size; // that host is gone
             continue;
         }
-        const auto& r = hid_queue[hid_tail];
-        if(usb::hid::send({r.data.data, r.size})) {
+        if(r.ble ? bt::hid_send({r.data.data, r.size}) : usb::hid::send({r.data.data, r.size})) {
             hid_tail = (hid_tail + 1) % hid_queue_size;
+        } else if(r.ble) {
+            co_await coop::sleep_us(5'000);
         } else {
             co_await coop::wait_for_event(usb::hid::send_event, 100'000);
         }
@@ -228,6 +273,14 @@ auto scan_task() -> coop::Async<void> {
         scan_woken     = false;
         const auto now = now_ms();
         keys_scan(now);
+        output_update(now);
+        bt::set_slot(ble_slot);
+        host_update(now);
+        bt::set_enabled(output_ble && !power::rest());
+        lights.pairing_wait = output_ble && bt::pairing_wait();
+        if(const auto shot = bt::take_shot(); shot != freex::LightsShot::None) {
+            leds::shot(shot, now);
+        }
         engine.tick(now);
         // a report lost (or sent while the output was not ready): send the state again
         if(hid.pending != 0 && output_ready()) {
@@ -282,6 +335,7 @@ auto run() -> void {
     runner.push_task(tx_task());
     runner.push_task(hid_task());
     runner.push_task(scan_task());
+    runner.push_task(bt::task());
     runner.run();
 }
 } // namespace
@@ -299,7 +353,22 @@ auto usb_configured() -> bool {
 }
 
 auto output_ready() -> bool {
-    return usb_configured();
+    return output_ble ? bt::ready() : usb_configured();
+}
+
+auto host_connected() -> bool {
+    return usb_configured() || bt::ready();
+}
+
+auto scan_wake_up() -> void {
+    scan_wake();
+}
+
+auto proto_from_ble(freex::Proto& p, const noxx::Span<const u8> data) -> void {
+    from_ble = true;
+    p.feed(data, now_ms());
+    from_ble = false;
+    scan_wake();
 }
 
 auto host_profile_note() -> void {
@@ -318,6 +387,10 @@ namespace freex::platform {
 using namespace kb;
 
 auto send(const noxx::Span<const u8> frame) -> void {
+    if(from_ble) {
+        bt::proto_send(frame);
+        return;
+    }
     const auto used = (tx_head + tx_size - tx_tail) % tx_size;
     if(frame.size() > tx_size - 1 - used) {
         tx_dropped += 1;
@@ -364,7 +437,8 @@ auto info(noxx::SpanWriter& out) -> bool {
 }
 
 auto action_allowed(const PlatformAction action) -> bool {
-    return action == PlatformAction::Reboot || action == PlatformAction::EnterDownloadMode || action == PlatformAction::PowerOff;
+    return action == PlatformAction::Reboot || (action == PlatformAction::EnterDownloadMode && !from_ble) ||
+           action == PlatformAction::PowerOff;
 }
 
 auto action(const PlatformAction action, u8 /*arg*/) -> void {
@@ -382,6 +456,7 @@ auto hid_send(const u8 report_id, const noxx::Span<const u8> report) -> bool {
         return false;
     }
     auto& r   = hid_queue[hid_head];
+    r.ble     = output_ble;
     r.size    = u8(1 + report.size());
     r.data[0] = report_id;
     for(auto i = usize(0); i < report.size(); i += 1) {
@@ -403,8 +478,37 @@ auto hid_report(const u8 report_id, const noxx::Span<const u8> report) -> u8 {
     return hid_send(report_id, report) ? Status::Ok : Status::Busy;
 }
 
-auto ble(noxx::SpanReader& /*payload*/, noxx::SpanWriter& /*out*/) -> u8 {
-    return Status::Unsupported;
+auto ble(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
+    const auto size = payload.buf.size;
+    const auto data = payload.buf.data;
+    if(size < 1 || data[0] >= BleOp::Count) {
+        return Status::BadParameter;
+    }
+    const auto args = usize(data[0] == BleOp::Output || data[0] == BleOp::Slot ? 1 : 0);
+    if(size != 1 + args) {
+        return Status::BadParameter;
+    }
+    switch(data[0]) {
+    case BleOp::Output:
+        force_ble = data[1] != 0;
+        break;
+    case BleOp::Pair:
+        bt::pair();
+        break;
+    case BleOp::Slot:
+        if(data[1] >= ble_slots) {
+            return Status::BadParameter;
+        }
+        if(ble_slot != data[1]) {
+            ble_slot = data[1];
+            persist::changed(now_ms());
+        }
+        bt::set_slot(ble_slot);
+        break;
+    default:
+        break;
+    }
+    return bt::status(out, output_ble, force_ble) ? Status::Ok : Status::BadParameter;
 }
 
 auto led(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {

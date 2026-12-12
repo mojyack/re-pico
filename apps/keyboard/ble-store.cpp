@@ -87,8 +87,18 @@ auto rf_init(const int vbg_trim) -> const bt_rf::Trim& {
     }
     return trim;
 }
+
 auto bond(const u8 slot) -> const ble::host::Bond* {
     return slot < slots && stored.bonds[slot].valid == 1 ? &stored.bonds[slot].bond : nullptr;
+}
+
+auto forget_bond(const u8 slot) -> bool {
+    if(bond(slot) == nullptr) {
+        return true;
+    }
+    auto r              = stored;
+    r.bonds[slot].valid = 0;
+    return save(r);
 }
 
 auto save_bond(const u8 slot, const ble::host::Bond& bond) -> bool {

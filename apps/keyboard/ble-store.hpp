@@ -18,4 +18,6 @@ constexpr auto slots = 3;
 auto bond(u8 slot) -> const ble::host::Bond*;
 // replace the bond of a slot (stored at once)
 auto save_bond(u8 slot, const ble::host::Bond& bond) -> bool;
+// remove the bond of a slot (stored at once)
+auto forget_bond(u8 slot) -> bool;
 } // namespace kb::ble_store

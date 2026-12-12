@@ -1,7 +1,7 @@
 # the freex keyboard (subprojects/freex) on the free3: the configuration protocol on usb cdc-acm
 # (subprojects/freex/tools: fxctl.py, the web ui), hid reports, keys, leds, the config and state stores
-# in the flash, power (usb power, charger, battery, slide switch, usb rest, soft-off). ble comes later
-# (var/ROADMAP-KEYBOARD.md P6)
+# in the flash, power (usb power, charger, battery, slide switch, usb rest, soft-off), ble (hid over gatt,
+# the protocol on the vendor service, slots, bonds)
 OBJS-1 += $(OUT)/apps/keyboard/main.o \
 		  $(OUT)/apps/keyboard/keys.o \
 		  $(OUT)/apps/keyboard/leds.o \
@@ -10,6 +10,20 @@ OBJS-1 += $(OUT)/apps/keyboard/main.o \
 		  $(OUT)/soc/ac636n/hal/adc.o \
 		  $(OUT)/soc/ac636n/hal/power.o \
 		  $(OUT)/apps/keyboard/hid-report.o \
+		  $(OUT)/apps/keyboard/bt.o \
+		  $(OUT)/apps/keyboard/ble-store.o \
+		  $(OUT)/soc/ac636n/hal/bt-rf.o \
+		  $(OUT)/soc/ac636n/hal/ble.o \
+		  $(OUT)/soc/ac636n/hal/rng.o \
+		  $(OUT)/ble/host.o \
+		  $(OUT)/ble/sec.o \
+		  $(OUT)/ble/smp.o \
+		  $(OUT)/crypto/p256.o \
+		  $(OUT)/crypto/aes.o \
+		  $(OUT)/crypto/aes-cmac.o \
+		  $(OUT)/crypto/sha256.o \
+		  $(OUT)/crypto/hmac-sha256.o \
+		  $(OUT)/crypto/hmac-drbg.o \
 		  $(OUT)/freex/crc.o \
 		  $(OUT)/freex/hid.o \
 		  $(OUT)/freex/engine.o \

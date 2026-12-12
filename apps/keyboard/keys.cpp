@@ -104,7 +104,8 @@ auto power_tick(const u32 now) -> void {
     auto hold = u8(freex::LightsHold::None);
     if(!power_done && (power_combo & 1) && (state & key_bit(0))) {
         if(now - power_down_ms >= power_off_hold_ms) {
-            power_done = true; // P6: pairing
+            power_done = true;
+            bt::pair();
         } else {
             hold = freex::LightsHold::Pairing;
         }

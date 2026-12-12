@@ -225,7 +225,7 @@ auto power_tick(const u32 now) -> void {
     }
     idle_ms += dt;
     // a connected host gets longer; with usb power the idle time ends in the usb rest
-    const auto limit = usb_configured() ? idle_off_connected : idle_off_ms;
+    const auto limit = host_connected() ? idle_off_connected : idle_off_ms;
     if(usb_power()) {
         low_ms = 0;
         charger_tick(dt);
@@ -316,6 +316,14 @@ auto charge_state() -> u8 {
 
 auto flags() -> u8 {
     return u8((usb_power() ? 1 : 0) | (hw::charger_full_flag() ? 2 : 0) | (hw::charger_on() ? 4 : 0) | (in_rest ? 8 : 0));
+}
+
+auto slide_known() -> bool {
+#if CONFIG_KB_SLIDE
+    return slide_pos != 0xff;
+#else
+    return true;
+#endif
 }
 
 auto slide_raw() -> u16 {
