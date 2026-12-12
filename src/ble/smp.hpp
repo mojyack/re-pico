@@ -10,6 +10,8 @@ auto reset() -> void;
 auto handle(const u8* data, usize len) -> void;
 // the long term key of the pairing that waits for the encryption. false: no pairing
 auto pairing_ltk(u8 (&ltk)[16]) -> bool;
-// the encryption started (both directions)
-auto encrypted() -> void;
+// the encryption started (both directions). true: with the keys of the pairing
+auto encrypted() -> bool;
+// ask the central to encrypt (or pair): bonding, secure connections, no mitm
+auto security_request() -> bool;
 } // namespace ble::smp

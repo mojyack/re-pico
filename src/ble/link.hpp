@@ -42,6 +42,8 @@ auto event_counter() -> u16;
 auto send(const Pdu& pdu) -> bool;
 // queued and unacknowledged pdus
 auto tx_pending() -> usize;
+// pdus that send() takes now
+auto tx_free() -> usize;
 // LL_CONNECTION_UPDATE_IND (params: win_size .. timeout used) and LL_CHANNEL_MAP_IND from the central.
 // false: the instant has passed (the connection is lost)
 auto conn_update(const ConnParams& params, u16 instant) -> bool;

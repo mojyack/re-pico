@@ -134,7 +134,7 @@ auto run() -> void {
     const auto t1 = time::now();
     rng::init();
     print<"rng init {} us\n">(u32(time::now() - t1));
-    ble::init(address.data);
+    ble::init(address.data, true);
     ble::host::init({
         .attrs    = gatt::attrs,
         .on_write = gatt::on_write,

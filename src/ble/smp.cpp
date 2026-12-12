@@ -24,6 +24,7 @@ struct Op {
         IdentityInfo    = 0x08,
         IdentityAddress = 0x09,
         PublicKey       = 0x0c,
+        SecurityRequest = 0x0b,
         DhkeyCheck      = 0x0d,
     };
 };
@@ -126,6 +127,10 @@ auto make_key_pair() -> void {
 auto on_request(const u8* const d, const usize len) -> void {
     if(len != 6) {
         fail(Reason::InvalidParams);
+        return;
+    }
+    if(config.allow_pairing != nullptr && !config.allow_pairing()) {
+        fail(Reason::NotSupported);
         return;
     }
     // io, oob, auth, max key size, initiator keys, responder keys
@@ -328,9 +333,14 @@ auto pairing_ltk(u8 (&out)[16]) -> bool {
     return true;
 }
 
-auto encrypted() -> void {
+auto security_request() -> bool {
+    const auto pdu = noxx::to_array<u8>({Op::SecurityRequest, Auth::Bonding | Auth::Sc});
+    return l2cap_send(cid, pdu.data, pdu.size());
+}
+
+auto encrypted() -> bool {
     if(step != Step::encrypt) {
-        return;
+        return false;
     }
     // we distribute no keys; the central's identity follows
     if(key_dist & key_id) {
@@ -338,5 +348,6 @@ auto encrypted() -> void {
     } else {
         finish();
     }
+    return true;
 }
 } // namespace ble::smp

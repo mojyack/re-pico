@@ -33,6 +33,7 @@ auto version_sent  = false;
 auto encrypted_    = false;
 auto enc_busy      = false;  // from LL_ENC_REQ (or LL_PAUSE_ENC_REQ) to the end of the start: no l2cap data
 auto terminate_at  = u64(0); // us, 0: none
+auto mtu_          = default_mtu;
 auto signal_id     = u8(0);
 
 // ll control
@@ -154,7 +155,12 @@ auto handle(const Pdu& pdu) -> void {
         encrypted_ = true;
         enc_busy   = false;
         log<"{} ll: encrypted\n">(now_ms());
-        smp::encrypted();
+        {
+            const auto paired = smp::encrypted();
+            if(config.on_encrypted != nullptr) {
+                config.on_encrypted(paired);
+            }
+        }
         break;
     case pause_enc_req: {
         // ours still encrypted, then the central's response comes unencrypted
@@ -198,12 +204,12 @@ auto handle(const Pdu& pdu) -> void {
 }
 } // namespace llc
 
-// l2cap basic frames (att mtu 23, smp up to 65 bytes)
+// l2cap basic frames (att up to max_mtu, smp up to 65 bytes)
 namespace l2cap {
 constexpr auto cid_att    = u16(4);
 constexpr auto cid_signal = u16(5);
 constexpr auto cid_smp    = u16(6);
-constexpr auto max_sdu    = usize(65);
+constexpr auto max_sdu    = max_mtu;
 
 // the frame in pdus of up to 27 bytes: llid 2 for the first, 1 for the continuations
 auto send(const u16 cid, const u8* const data, const usize len) -> bool {
@@ -211,7 +217,9 @@ auto send(const u16 cid, const u8* const data, const usize len) -> bool {
         log<"{} l2cap: tx held (encryption)\n">(now_ms());
         return false;
     }
-    if(len > max_sdu) {
+    const auto pdus = (len + 4 + max_payload - 1) / max_payload;
+    if(len > max_sdu || tx_free() < pdus) {
+        log<"{} l2cap: tx full\n">(now_ms());
         return false;
     }
     auto frame = noxx::Array<u8, 4 + max_sdu>::uninit();
@@ -280,6 +288,19 @@ auto error(const u8 op, const u16 handle, const u8 code) -> void {
     send(rsp.data, rsp.size());
 }
 
+// the attribute's type is the uuid of the request (2 or 16 bytes, lsb first)
+auto type_is(const Attr& a, const u8* const uuid, const usize len) -> bool {
+    if(len == 2) {
+        return a.uuid128 == nullptr && a.type == get16(uuid);
+    }
+    return len == 16 && a.uuid128 != nullptr && __builtin_memcmp(a.uuid128, uuid, 16) == 0;
+}
+
+// the readable part of the value
+auto value_len(const Attr& a) -> usize {
+    return a.flags & Attr::Stream ? 0 : a.len;
+}
+
 // an attribute that needs encryption on a plain link
 auto locked(const Attr& a) -> bool {
     return a.flags & Attr::Secure && !encrypted_;
@@ -304,24 +325,46 @@ auto handle(const u8* const req, const usize len) -> void {
     const auto op  = req[0];
     const auto num = attr_count();
     log<"{} att: op {02x} len {}\n">(now_ms(), op, len);
-    auto rsp = noxx::Array<u8, att_mtu>::uninit();
-    auto n   = usize(0);
+    auto       rsp = noxx::Array<u8, max_mtu>::uninit();
+    const auto mtu = mtu_;
+    auto       n   = usize(0);
     switch(op) {
-    case 0x02: { // exchange mtu
+    case 0x02: { // exchange mtu (the central's, ours: the smaller one counts)
+        if(len == 3) {
+            const auto client = usize(get16(req + 1));
+            mtu_              = client < default_mtu ? default_mtu : client > max_mtu ? max_mtu
+                                                                                      : client;
+            log<"  mtu {}\n">(mtu_);
+        }
         rsp[0] = 0x03;
-        put16(rsp.data + 1, att_mtu);
+        put16(rsp.data + 1, max_mtu);
         send(rsp.data, 3);
     } break;
     case 0x04: { // find information
         const auto start = get16(req + 1);
         const auto end   = get16(req + 3);
         rsp[0]           = 0x05;
-        rsp[1]           = 1;
         n                = 2;
-        for(auto h = start; h <= end && h <= num && h != 0 && n + 4 <= att_mtu; h += 1) {
+        // format 1: 16-bit uuids, 2: 128-bit ones; the first attribute decides
+        for(auto h = start; h <= end && h <= num && h != 0; h += 1) {
+            const auto& a    = attr(h);
+            const auto  wide = a.uuid128 != nullptr;
+            if(n == 2) {
+                rsp[1] = wide ? 2 : 1;
+            } else if((rsp[1] == 2) != wide) {
+                break;
+            }
+            if(n + (wide ? 18 : 4) > mtu) {
+                break;
+            }
             put16(rsp.data + n, h);
-            put16(rsp.data + n + 2, attr(h).type);
-            n += 4;
+            if(wide) {
+                __builtin_memcpy(rsp.data + n + 2, a.uuid128, 16);
+                n += 18;
+            } else {
+                put16(rsp.data + n + 2, a.type);
+                n += 4;
+            }
         }
         if(n == 2) {
             error(op, start, 0x0a);
@@ -335,9 +378,10 @@ auto handle(const u8* const req, const usize len) -> void {
         const auto type  = get16(req + 5);
         rsp[0]           = 0x07;
         n                = 1;
-        for(auto h = start; h <= end && h <= num && h != 0 && n + 4 <= att_mtu; h += 1) {
+        for(auto h = start; h <= end && h <= num && h != 0 && n + 4 <= mtu; h += 1) {
             const auto& a = attr(h);
-            if(a.type == type && a.len == len - 7 && __builtin_memcmp(a.value, req + 7, a.len) == 0) {
+            if(a.uuid128 == nullptr && a.type == type && value_len(a) == len - 7 &&
+               __builtin_memcmp(a.value, req + 7, a.len) == 0) {
                 put16(rsp.data + n, h);
                 put16(rsp.data + n + 2, type == 0x2800 ? group_end(h) : h);
                 n += 4;
@@ -352,16 +396,15 @@ auto handle(const u8* const req, const usize len) -> void {
     case 0x08: { // read by type
         const auto start = get16(req + 1);
         const auto end   = get16(req + 3);
-        if(len != 7) {
+        if(len != 7 && len != 21) {
             error(op, start, 0x0a);
             break;
         }
-        const auto type = get16(req + 5);
-        rsp[0]          = 0x09;
-        n               = 2;
+        rsp[0] = 0x09;
+        n      = 2;
         for(auto h = start; h <= end && h <= num && h != 0; h += 1) {
             const auto& a = attr(h);
-            if(a.type != type) {
+            if(!type_is(a, req + 5, len - 5)) {
                 continue;
             }
             if(locked(a)) {
@@ -371,17 +414,18 @@ auto handle(const u8* const req, const usize len) -> void {
                 }
                 break;
             }
+            // the first value cut to fit (and to the length field), the others of the same length only
+            auto l = value_len(a);
             if(n == 2) {
-                rsp[1] = u8(2 + a.len);
-            } else if(rsp[1] != 2 + a.len) {
-                break;
-            }
-            if(n + 2 + a.len > att_mtu) {
+                l      = l > mtu - 4 ? mtu - 4 : l > 253 ? 253
+                                                         : l;
+                rsp[1] = u8(2 + l);
+            } else if(rsp[1] != 2 + l || n + 2 + l > mtu) {
                 break;
             }
             put16(rsp.data + n, h);
-            __builtin_memcpy(rsp.data + n + 2, a.value, a.len);
-            n += 2 + a.len;
+            __builtin_memcpy(rsp.data + n + 2, a.value, l);
+            n += 2 + l;
         }
         if(n == 2) {
             error(op, start, 0x0a);
@@ -392,7 +436,7 @@ auto handle(const u8* const req, const usize len) -> void {
     case 0x0a:   // read
     case 0x0c: { // read blob
         const auto h      = get16(req + 1);
-        const auto offset = op == 0x0c ? get16(req + 3) : 0;
+        const auto offset = usize(op == 0x0c ? get16(req + 3) : 0);
         if(h == 0 || h > num) {
             error(op, h, 0x01);
             break;
@@ -402,12 +446,13 @@ auto handle(const u8* const req, const usize len) -> void {
             error(op, h, insufficient_authentication);
             break;
         }
-        if(offset > a.len) {
+        const auto vl = value_len(a);
+        if(offset > vl) {
             error(op, h, 0x07);
             break;
         }
         rsp[0]       = u8(op + 1);
-        const auto l = a.len - offset > att_mtu - 1 ? att_mtu - 1 : a.len - offset;
+        const auto l = vl - offset > mtu - 1 ? mtu - 1 : vl - offset;
         __builtin_memcpy(rsp.data + 1, a.value + offset, l);
         send(rsp.data, 1 + l);
     } break;
@@ -419,16 +464,25 @@ auto handle(const u8* const req, const usize len) -> void {
             break;
         }
         rsp[0] = 0x11;
-        rsp[1] = 6;
         n      = 2;
-        for(auto h = start; h <= end && h <= num && h != 0 && n + 6 <= att_mtu; h += 1) {
+        // the services with uuids of the first one's size
+        for(auto h = start; h <= end && h <= num && h != 0; h += 1) {
             const auto& a = attr(h);
-            if(a.type == 0x2800) {
-                put16(rsp.data + n, h);
-                put16(rsp.data + n + 2, group_end(h));
-                __builtin_memcpy(rsp.data + n + 4, a.value, 2);
-                n += 6;
+            if(a.uuid128 != nullptr || a.type != 0x2800) {
+                continue;
             }
+            if(n == 2) {
+                rsp[1] = u8(4 + a.len);
+            } else if(rsp[1] != 4 + a.len) {
+                break;
+            }
+            if(n + 4 + a.len > mtu) {
+                break;
+            }
+            put16(rsp.data + n, h);
+            put16(rsp.data + n + 2, group_end(h));
+            __builtin_memcpy(rsp.data + n + 4, a.value, a.len);
+            n += 4 + a.len;
         }
         if(n == 2) {
             error(op, start, 0x0a);
@@ -438,8 +492,11 @@ auto handle(const u8* const req, const usize len) -> void {
     } break;
     case 0x12:   // write request
     case 0x52: { // write command
-        const auto h  = len >= 3 ? get16(req + 1) : u16(0);
-        const auto ok = h != 0 && h <= num && attr(h).flags & Attr::Write && attr(h).len == len - 3;
+        const auto h      = len >= 3 ? get16(req + 1) : u16(0);
+        const auto stream = h != 0 && h <= num && attr(h).flags & Attr::Stream;
+        const auto ok     = h != 0 && h <= num &&
+                            ((attr(h).flags & Attr::Write && attr(h).len == len - 3) ||
+                             (stream && len > 3 && len - 3 <= attr(h).len));
         if(!ok) {
             if(op == 0x12) {
                 error(op, h, h == 0 || h > num ? 0x01 : 0x03); // invalid handle, write not permitted
@@ -452,12 +509,18 @@ auto handle(const u8* const req, const usize len) -> void {
             }
             break;
         }
-        __builtin_memcpy(attr(h).value, req + 3, len - 3);
+        if(!stream) {
+            __builtin_memcpy(attr(h).value, req + 3, len - 3);
+        }
         if(op == 0x12) {
             rsp[0] = 0x13;
             send(rsp.data, 1);
         }
-        if(config.on_write != nullptr) {
+        if(stream) {
+            if(config.on_data != nullptr) {
+                config.on_data(h, req + 3, len - 3);
+            }
+        } else if(config.on_write != nullptr) {
             config.on_write(h);
         }
     } break;
@@ -506,6 +569,10 @@ auto encrypted() -> bool {
     return encrypted_;
 }
 
+auto mtu() -> usize {
+    return mtu_;
+}
+
 auto init(const Config& c) -> void {
     config        = c;
     was_connected = false;
@@ -518,6 +585,7 @@ auto poll() -> void {
         encrypted_   = false;
         enc_busy     = false;
         terminate_at = 0;
+        mtu_         = default_mtu;
         smp::reset();
         l2cap::sdu_expect = 0;
     }
@@ -540,17 +608,33 @@ auto poll() -> void {
     }
 }
 
-auto notify(const u16 handle) -> bool {
+auto notify(const u16 handle, const u8* const data, const usize len) -> bool {
     if(!connected() || handle == 0 || handle > att::attr_count()) {
         return false;
     }
-    const auto& a   = att::attr(handle);
-    auto        ntf = noxx::Array<u8, att_mtu>::uninit();
-    const auto  l   = a.len > att_mtu - 3 ? att_mtu - 3 : a.len;
-    ntf[0]          = 0x1b;
+    auto       ntf = noxx::Array<u8, max_mtu>::uninit();
+    const auto l   = len > mtu_ - 3 ? mtu_ - 3 : len;
+    ntf[0]         = 0x1b;
     put16(ntf.data + 1, handle);
-    __builtin_memcpy(ntf.data + 3, a.value, l);
+    __builtin_memcpy(ntf.data + 3, data, l);
     return att::send(ntf.data, 3 + l);
+}
+
+auto notify(const u16 handle) -> bool {
+    if(handle == 0 || handle > att::attr_count()) {
+        return false;
+    }
+    const auto& a = att::attr(handle);
+    return notify(handle, a.value, a.len);
+}
+
+auto notify_space(const usize len) -> bool {
+    const auto l = len > mtu_ - 3 ? mtu_ - 3 : len;
+    return connected() && !enc_busy && tx_free() >= (l + 3 + 4 + max_payload - 1) / max_payload;
+}
+
+auto security_request() -> bool {
+    return smp::security_request();
 }
 
 auto request_conn_params(const u16 interval_min, const u16 interval_max, const u16 latency, const u16 timeout)

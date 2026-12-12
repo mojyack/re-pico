@@ -35,9 +35,11 @@ struct Stats {
     u16 bad_ch[40];
 };
 
-// the exchange memory, the descriptor and the interrupts (irq 38 rx, 39 event). addr: the static random
-// address, lsb first
-auto init(const u8 (&addr)[6]) -> void;
+// the exchange memory, the descriptor and the interrupts (irq 38 rx, 39 event). addr: our address, lsb
+// first; random: a (static) random address, else a public one
+auto init(const u8 (&addr)[6], bool random) -> void;
+// another address from the next adv_start()
+auto set_address(const u8 (&addr)[6], bool random) -> void;
 // stop everything, the interrupts off
 auto deinit() -> void;
 

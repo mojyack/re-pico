@@ -234,7 +234,8 @@ auto set_widen_drift(const u32 widen, const u32 win) -> bool {
 }
 
 // le_hw_open's __set_hw_frame_init_4_2 and the local address (__set_local_addr)
-auto local_addr = noxx::Array<u8, 6>();
+auto local_addr   = noxx::Array<u8, 6>();
+auto local_random = true;
 
 auto frame_init() -> void {
     __builtin_memset(xmem.data, 0, xmem.size());
@@ -293,7 +294,7 @@ struct Queue {
     }
 };
 
-auto rx_queue = Queue<Pdu, 8>();
+auto rx_queue = Queue<Pdu, 16>();
 // a queued pdu, encrypted when queued (the mic appended)
 struct TxPdu {
     u8 llid;
@@ -301,7 +302,8 @@ struct TxPdu {
     u8 data[max_payload + 4];
 };
 
-auto tx_queue = Queue<TxPdu, 8>();
+constexpr auto tx_queue_size = usize(16);
+auto           tx_queue      = Queue<TxPdu, tx_queue_size>();
 
 // link layer encryption: the session key's schedule, the iv, the directions on and their packet counters
 auto          enc_aes    = noxx::Optional<crypto::Aes128>();
@@ -390,7 +392,7 @@ auto set_adv_tx(const AdvPdu& pdu, const u32 slot) -> void {
     auto  d = tx_data(&pdu == &adv_pdu[0] ? 0 : 1);
     __builtin_memcpy(d, pdu.data, pdu.len);
     f.txptr[slot]  = off(d);
-    f.txahdr[slot] = u16(pdu.type | 1 << 4); // TxAdd: random
+    f.txahdr[slot] = u16(pdu.type | (local_random ? 1 << 4 : 0)); // TxAdd
     f.txdhdr[slot] = u16(pdu.len << 8 | (f.txdhdr[slot] & 4));
 }
 
@@ -742,8 +744,8 @@ auto apply_update() -> void {
 }
 } // namespace
 
-auto init(const u8 (&addr)[6]) -> void {
-    __builtin_memcpy(local_addr.data, addr, 6);
+auto init(const u8 (&addr)[6], const bool random) -> void {
+    set_address(addr, random);
     // le_hw_init
     mdm(0x80)     = mdm(0x80) | 1;
     ble(br::con0) = 1;
@@ -771,6 +773,11 @@ auto init(const u8 (&addr)[6]) -> void {
     state_ = State::idle;
     irq::install(39, 2, event_isr);
     irq::install(38, 2, rx_isr);
+}
+
+auto set_address(const u8 (&addr)[6], const bool random) -> void {
+    __builtin_memcpy(local_addr.data, addr, 6);
+    local_random = random;
 }
 
 auto deinit() -> void {
@@ -863,7 +870,7 @@ auto peer(u8 (&addr)[6]) -> u8 {
 
 auto local(u8 (&addr)[6]) -> u8 {
     __builtin_memcpy(addr, local_addr.data, 6);
-    return 1; // static random
+    return local_random ? 1 : 0;
 }
 
 auto event_counter() -> u16 {
@@ -908,6 +915,10 @@ auto send(const Pdu& pdu) -> bool {
     hold_latency(2);
     latency_manual_hold();
     return true;
+}
+
+auto tx_free() -> usize {
+    return tx_queue_size - tx_queue.size();
 }
 
 auto tx_pending() -> usize {
