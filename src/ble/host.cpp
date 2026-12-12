@@ -578,22 +578,26 @@ auto poll() -> void {
         l2cap::sdu_expect = 0;
     }
     was_connected = conn;
-    if(!conn) {
-        return;
-    }
-    auto pdu = Pdu();
-    while(recv(pdu)) {
-        if(pdu.llid == 3) {
-            llc::handle(pdu);
-        } else {
-            l2cap::handle(pdu);
+    if(conn) {
+        auto pdu = Pdu();
+        while(recv(pdu)) {
+            if(pdu.llid == 3) {
+                llc::handle(pdu);
+            } else {
+                l2cap::handle(pdu);
+            }
+        }
+        if(terminate_at != 0 && (tx_pending() == 0 || time::now() - terminate_at > 1'000'000)) {
+            log<"{} ll: terminate acked {}\n">(now_ms(), tx_pending() == 0);
+            terminate_at = 0;
+            disconnect();
         }
     }
-    if(terminate_at != 0 && (tx_pending() == 0 || time::now() - terminate_at > 1'000'000)) {
-        log<"{} ll: terminate acked {}\n">(now_ms(), tx_pending() == 0);
-        terminate_at = 0;
-        disconnect();
-    }
+    smp::work();
+}
+
+auto busy() -> bool {
+    return smp::busy();
 }
 
 auto notify(const u16 handle, const u8* const data, const usize len) -> bool {

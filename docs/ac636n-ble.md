@@ -73,8 +73,8 @@ On LL_CONNECTION_UPDATE_IND: anchor 5 = instant. In the event interrupt of the e
 widening (at most 500 us), anchor 4 = `winoffset * 2 - 1 | 0x8000`, the new interval. The hardware moves the anchor
 at the instant. LL_CHANNEL_MAP_IND: the new map is written in the same event interrupt.
 Both are taken from the rx interrupt (and queued for the host's log only): handled by the task, they were
-lost when it was held up (the p-256 key pair of a pairing request, 535 ms, let BlueZ's early update's instant
-pass, `Lost::instant`).
+lost when it was held up (the p-256 key pair of a pairing request, then 535 ms in one piece, let BlueZ's early
+update's instant pass, `Lost::instant`).
 
 The hardware reads the descriptor's map and tables at every event: a local change of the map takes effect
 at the next event without any anchor write. For a remapped event it tunes to `FRQ_TBL1[unmapped % used count]`
@@ -113,10 +113,16 @@ controller boundary `src/ble/link.hpp`, which `hal/ble.cpp` implements. Log line
   authentication on a plain link (BlueZ then pairs or encrypts). Att mtu up to 247 (BlueZ asks for 517,
   gets 247; l2cap frames in 27-byte pdus, sent only when all of them fit the link's 16-entry queue), 128-bit
   uuids, Stream attributes (writes of any length to a callback: the vendor protocol), read blob.
-- `src/ble/smp.cpp`: le secure connections, just works, as the responder; legacy pairing is refused. P-256 from
-  `src/crypto` (one scalar multiplication 534 ms on the AC636N at the rom's clock: the key pair at the pairing
-  request, the dhkey after the central's public key). f4 / f5 / f6 checked against the core 3.H appendix d
-  vectors (tests/ble-sec.cpp). The central's identity (irk, address) is taken when distributed.
+- `src/ble/smp.cpp`: le secure connections, just works, as the responder; legacy pairing is refused. f4 / f5 / f6
+  checked against the core 3.H appendix d vectors (tests/ble-sec.cpp). The central's identity (irk, address) is
+  taken when distributed.
+- P-256 (`src/crypto/p256`, 48 MHz, flashed firmware): the key pair 47-50 ms (a comb on a table of the
+  generator), the dhkey 106 ms (4-bit windows); before: 534 ms each (double-and-add-always, a generic montgomery
+  field at -Oz). Most of it is -O2 for the field (`p256-field.cpp`, 3x; the cpu runs ~1.6 cycles per instruction,
+  a field multiplication is 22.5 us), the rest the comb / windows. Both run in slices (`p256::Mul::step()`, at most
+  11 ms) from `host::poll()` while `host::busy()`, the task yields between them: the key pair of the next pairing
+  ahead of it (after `init()` and after each pairing, one use each), the dhkey after our public key and confirm
+  are out (needed at the central's dhkey check; finished on the spot if it comes earlier).
 - Random numbers (`hal/rng.cpp`): HMAC_DRBG (sha-256, `src/crypto/hmac-drbg`) seeded at `rng::init()` with
   512 single conversions each of the band gap and vbat (~0.3 s; 2-3 codes of noise, 0.4-0.8 bits of
   min-entropy each, no correlation with the previous one) hashed with sha-256. The sdk's `get_random_number`

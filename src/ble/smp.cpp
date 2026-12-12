@@ -83,22 +83,46 @@ auto priv  = crypto::Bn256();
 auto pkb   = noxx::Array<u8, 64>();
 auto pka   = noxx::Array<u8, 64>();
 auto dhkey = noxx::Array<u8, 32>();
-auto na    = Block();
-auto nb    = Block();
-auto ltk   = Block();
-auto a1    = noxx::Array<u8, 7>(); // the central's address type then address (msb first), a2 ours
-auto a2    = noxx::Array<u8, 7>();
-auto bond  = host::Bond();
+// the scalar multiplications run in slices from work(): the key pair of the next pairing ahead of it, the
+// dhkey after our public key and confirm are out (it is needed at the central's dhkey check)
+enum class Job : u8 {
+    none,
+    key,
+    dhkey,
+};
+auto mul       = crypto::p256::Mul();
+auto job       = Job::none;
+auto job_t0    = u32(0);
+auto job_ms    = u32(0); // in the slices
+auto job_max   = u32(0); // the longest slice
+auto key_ready = false;  // priv and pkb, unused
+auto dhkey_bad = false;  // the shared point was infinity
+auto na        = Block();
+auto nb        = Block();
+auto ltk       = Block();
+auto a1        = noxx::Array<u8, 7>(); // the central's address type then address (msb first), a2 ours
+auto a2        = noxx::Array<u8, 7>();
+auto bond      = host::Bond();
 
 auto send(const u8* const data, const usize len) -> void {
     l2cap_send(cid, data, len);
+}
+
+// the pairing is over: no dhkey to compute
+auto end_pairing() -> void {
+    step = Step::idle;
+    if(job == Job::dhkey) {
+        mul.clear();
+        job  = Job::none;
+        priv = crypto::Bn256();
+    }
 }
 
 auto fail(const u8 reason) -> void {
     log<"{} smp: failed {02x}\n">(now_ms(), reason);
     const auto pdu = noxx::to_array<u8>({Op::PairingFailed, reason});
     send(pdu.data, pdu.size());
-    step = Step::idle;
+    end_pairing();
 }
 
 auto random(u8* const out, const usize n) -> void {
@@ -110,18 +134,52 @@ auto address(u8 (&out)[7], const u8 type, const u8 (&addr)[6]) -> void {
     reversed(addr, out + 1, 6);
 }
 
-auto make_key_pair() -> void {
+auto start_key() -> void {
     while(true) {
         auto r = noxx::Array<u8, 32>::uninit();
         random(r.data, r.size());
         priv = crypto::Bn256::from_be_bytes(r.data);
-        if(!priv.is_zero() && crypto::p256::scalar_valid(priv)) {
+        if(crypto::p256::scalar_valid(priv)) {
             break;
         }
     }
-    const auto q = crypto::p256::mul(crypto::p256::generator, priv);
-    q.x.to_be_bytes(pkb.data);
-    q.y.to_be_bytes(pkb.data + 32);
+    mul.start_base(priv);
+    job     = Job::key;
+    job_t0  = now_ms();
+    job_ms  = 0;
+    job_max = 0;
+}
+
+auto slice() -> void {
+    const auto t0   = now_ms();
+    const auto done = mul.step();
+    const auto ms   = now_ms() - t0;
+    job_ms += ms;
+    job_max = ms > job_max ? ms : job_max;
+    if(!done) {
+        return;
+    }
+    const auto& q = mul.result();
+    if(job == Job::key) {
+        q.x.to_be_bytes(pkb.data);
+        q.y.to_be_bytes(pkb.data + 32);
+        key_ready = true;
+        log<"{} smp: key pair in {} ms ({} ms of work, slices up to {} ms)\n">(now_ms(), now_ms() - job_t0, job_ms, job_max);
+    } else {
+        dhkey_bad = q.inf;
+        q.x.to_be_bytes(dhkey.data);
+        priv = crypto::Bn256(); // used up
+        log<"{} smp: dhkey in {} ms ({} ms of work, slices up to {} ms)\n">(now_ms(), now_ms() - job_t0, job_ms, job_max);
+    }
+    mul.clear();
+    job = Job::none;
+}
+
+// the rest of the running job now
+auto finish_job() -> void {
+    while(job != Job::none) {
+        slice();
+    }
 }
 
 auto on_request(const u8* const d, const usize len) -> void {
@@ -129,6 +187,7 @@ auto on_request(const u8* const d, const usize len) -> void {
         fail(Reason::InvalidParams);
         return;
     }
+    end_pairing(); // a pairing request starts over
     if(config.allow_pairing != nullptr && !config.allow_pairing()) {
         fail(Reason::NotSupported);
         return;
@@ -162,9 +221,6 @@ auto on_request(const u8* const d, const usize len) -> void {
     __builtin_memset(bond.irk, 0, 16);
     type = local(addr.data);
     address(a2.data, type, addr.data);
-    const auto t0 = now_ms();
-    make_key_pair();
-    log<"{} smp: key pair in {} ms\n">(now_ms(), now_ms() - t0);
     step = Step::public_key;
 }
 
@@ -181,8 +237,14 @@ auto on_public_key(const u8* const d, const usize len) -> void {
         fail(Reason::DhkeyCheckFailed);
         return;
     }
-    auto pdu = noxx::Array<u8, 65>::uninit();
-    pdu[0]   = Op::PublicKey;
+    // our key pair (made now if work() has not had the time)
+    if(!key_ready && job == Job::none) {
+        start_key();
+    }
+    finish_job();
+    key_ready = false;
+    auto pdu  = noxx::Array<u8, 65>::uninit();
+    pdu[0]    = Op::PublicKey;
     reversed(pkb.data, pdu.data + 1, 32);
     reversed(pkb.data + 32, pdu.data + 33, 32);
     send(pdu.data, pdu.size());
@@ -197,15 +259,12 @@ auto on_public_key(const u8* const d, const usize len) -> void {
     confirm[0]         = Op::PairingConfirm;
     reversed(cb.data, confirm.data + 1, 16);
     send(confirm.data, confirm.size());
-    const auto t0 = now_ms();
-    const auto s  = crypto::p256::mul(q, priv);
-    if(s.inf) {
-        fail(Reason::DhkeyCheckFailed);
-        return;
-    }
-    s.x.to_be_bytes(dhkey.data);
-    log<"{} smp: dhkey in {} ms\n">(now_ms(), now_ms() - t0);
-    step = Step::random;
+    mul.start(q, priv);
+    job     = Job::dhkey;
+    job_t0  = now_ms();
+    job_ms  = 0;
+    job_max = 0;
+    step    = Step::random;
 }
 
 auto on_random(const u8* const d, const usize len) -> void {
@@ -224,6 +283,14 @@ auto on_random(const u8* const d, const usize len) -> void {
 auto on_check(const u8* const d, const usize len) -> void {
     if(len != 16) {
         fail(Reason::InvalidParams);
+        return;
+    }
+    if(job == Job::dhkey) {
+        log<"{} smp: dhkey not ready at the check\n">(now_ms());
+        finish_job();
+    }
+    if(dhkey_bad) {
+        fail(Reason::DhkeyCheckFailed);
         return;
     }
     auto mac_key = Block();
@@ -271,7 +338,21 @@ auto on_identity(const u8 op, const u8* const d, const usize len) -> void {
 } // namespace
 
 auto reset() -> void {
-    step = Step::idle;
+    end_pairing();
+}
+
+auto work() -> bool {
+    if(job == Job::none && !key_ready) {
+        start_key();
+    }
+    if(job != Job::none) {
+        slice();
+    }
+    return busy();
+}
+
+auto busy() -> bool {
+    return job != Job::none || !key_ready;
 }
 
 auto handle(const u8* const data, const usize len) -> void {
@@ -283,7 +364,7 @@ auto handle(const u8* const data, const usize len) -> void {
     const auto n  = len - 1;
     log<"{} smp: op {02x} len {}\n">(now_ms(), op, len);
     if(op == Op::PairingFailed) {
-        step = Step::idle;
+        end_pairing();
         return;
     }
     if(op == Op::PairingRequest) {

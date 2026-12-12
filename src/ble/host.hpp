@@ -52,8 +52,12 @@ struct Config {
 
 auto init(const Config& config) -> void;
 
-// the received pdus and the end of terminate(). call from the task when the link wakes it and now and then
+// the received pdus, the end of terminate() and a slice of the pairing's p-256 work. call from the task when
+// the link wakes it, now and then, and at once again (after a yield) while busy()
 auto poll() -> void;
+// p-256 work waits (~0.1 s at most in all): the key pair of the next pairing (after init() and each pairing),
+// the dhkey of the running pairing
+auto busy() -> bool;
 
 // the link is encrypted
 auto encrypted() -> bool;

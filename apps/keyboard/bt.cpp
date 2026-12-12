@@ -567,7 +567,11 @@ auto task() -> coop::Async<void> {
     while(true) {
         // soon again while our pdus wait for their acknowledgement (the end of a terminate)
         const auto waiting = running && ble::state() == ble::State::connected && ble::tx_pending() != 0;
-        co_await coop::wait_for_event(event, waiting ? 100'000 : 1'000'000);
+        if(running && ble::host::busy()) {
+            co_await coop::yield(); // the p-256 work of a pairing, in slices
+        } else {
+            co_await coop::wait_for_event(event, waiting ? 100'000 : 1'000'000);
+        }
         if(!running) {
             continue;
         }
