@@ -347,7 +347,7 @@ auto busy() -> bool {
 }
 
 auto wake_init(void (*handler)()) -> void {
-    hw::wake_irq_enable(wake_lines.data, wake_lines.size() / sizeof(wake_lines[0]), handler);
+    hw::wake_irq_enable(wake_lines.data, wake_lines.size(), handler);
 }
 
 auto rest() -> bool {
@@ -395,6 +395,6 @@ auto off_now() -> void {
     persist::flush();
     usb::deinit();
     leds::off();
-    hw::soft_off(wake_lines.data, wake_lines.size() / sizeof(wake_lines[0]), keep_lines.data, keep_lines.size() / sizeof(keep_lines[0]));
+    hw::soft_off(wake_lines.data, wake_lines.size(), keep_lines.data, keep_lines.size());
 }
 } // namespace kb::power
