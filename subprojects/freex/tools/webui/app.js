@@ -521,7 +521,6 @@ function connectHtml() {
       ${err}<button class="primary big" data-cmd="connect" ${S.connecting ? 'disabled' : ''}>${esc(t(S.connecting ? 'Connecting…' : 'Connect'))}</button>`;
   }
   const file = `<div class="offline"><h2>${esc(t('Edit a settings file'))}</h2>
-    <p>${esc(t('Without a USB connection: edit settings here and save them as a file. Write the file later from a browser that can connect (Import, then Write to device), or with tools/fxctl.py config set FILE.'))}</p>
     <div class="row"><div class="seg">${['Free3', 'Free2'].map(m =>
       `<span class="${m === S.offlineModel ? 'on' : ''}" data-model="${m}">${m}</span>`).join('')}</div>
     <button data-cmd="import">${esc(t('Open a file…'))}</button>

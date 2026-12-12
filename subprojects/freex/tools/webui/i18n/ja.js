@@ -20,8 +20,6 @@ const I18N_JA = {
 
   // file editing without a device
   'Edit a settings file': '設定ファイルを編集',
-  'Without a USB connection: edit settings here and save them as a file. Write the file later from a browser that can connect (Import, then Write to device), or with tools/fxctl.py config set FILE.':
-    'USB で接続しなくても、ここで設定を編集してファイルに保存できます。保存したファイルは、接続できるブラウザーで「読み込み」→「本体に書き込む」とするか、tools/fxctl.py config set FILE で書き込めます。',
   'Open a file…': 'ファイルを開く…', 'Start from the default settings': '既定の設定から始める',
   'Opened "{f}".': '「{f}」を開きました。', 'New settings': '新しい設定',
   'Model shown (the Free2 has no third key)': '表示する機種 (Free2 には 3 つ目のキーがありません)',
