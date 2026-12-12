@@ -293,10 +293,11 @@ auto scan_task() -> coop::Async<void> {
             continue;
         }
         next += scan_ms;
-        if(i32(next - now_ms()) < 0) {
-            next = now_ms();
+        const auto t = now_ms(); // once: a tick between two reads made next - now -1 (a sleep of 49 days)
+        if(i32(next - t) < 0) {
+            next = t;
         }
-        co_await coop::sleep_us(u64(next - now_ms()) * 1000);
+        co_await coop::sleep_us(u64(next - t) * 1000);
     }
 }
 
