@@ -238,9 +238,9 @@ enum class Ep0Out : u8 {
     HidReport,
 };
 
-alignas(4) u8 ep0_buf[ep0_size];
-auto ep0_out   = Ep0Out::None;
-auto ep0_setup = SetupPacket();
+alignas(4) auto ep0_buf = noxx::Array<u8, ep0_size>();
+auto ep0_out            = Ep0Out::None;
+auto ep0_setup          = SetupPacket();
 
 #if CONFIG_USB_CDC
 // cdc
@@ -259,7 +259,7 @@ volatile auto tx_busy      = false;
 volatile auto tx_last_full = false; // the last packet was full, the transfer needs a short one
 
 // 115200 8N1, only reported back
-u8 line_coding[7] = {0x00, 0xc2, 0x01, 0x00, 0, 0, 8};
+auto line_coding = noxx::to_array<u8>({0x00, 0xc2, 0x01, 0x00, 0, 0, 8});
 
 auto rx_free() -> usize {
     return rx_buf_size - 1 - (rx_head - rx_tail + rx_buf_size) % rx_buf_size;
@@ -271,10 +271,10 @@ auto rx_take() -> void {
         rx_pending = true;
         return;
     }
-    rx_pending = false;
-    u8         packet[bulk_size];
-    const auto len  = port::ep_read(ep::cdc_out, {packet, sizeof(packet)});
-    auto       head = usize(rx_head);
+    rx_pending        = false;
+    auto       packet = noxx::Array<u8, bulk_size>::uninit();
+    const auto len    = port::ep_read(ep::cdc_out, {packet.data, packet.size()});
+    auto       head   = usize(rx_head);
     for(auto i = usize(0); i < len; i += 1) {
         rx_buf[head] = packet[i];
         head         = (head + 1) % rx_buf_size;
@@ -288,8 +288,8 @@ auto tx_kick() -> void {
     if(tx_busy || configured == 0) {
         return;
     }
-    u8   packet[bulk_size];
-    auto len = usize(0);
+    auto packet = noxx::Array<u8, bulk_size>::uninit();
+    auto len    = usize(0);
     while(tx_tail != tx_head && len < bulk_size) {
         packet[len] = tx_buf[tx_tail];
         tx_tail     = (tx_tail + 1) % tx_buf_size;
@@ -300,7 +300,7 @@ auto tx_kick() -> void {
     }
     // a transfer ends with a short packet: the host's cdc-acm reads in larger urbs and would keep a
     // full last packet until the next write
-    port::ep_write(ep::cdc_in, {packet, len});
+    port::ep_write(ep::cdc_in, {packet.data, len});
     tx_busy      = true;
     tx_last_full = len == bulk_size;
 }
@@ -336,7 +336,7 @@ auto receive(const Ep0Out out) -> void {
         return;
     }
     ep0_out = out;
-    port::ep0_receive({ep0_buf, ep0_setup.wLength});
+    port::ep0_receive({ep0_buf.data, ep0_setup.wLength});
 }
 
 auto get_descriptor() -> noxx::Span<const u8> {
@@ -426,16 +426,16 @@ auto standard_request() -> void {
         break;
     case Request::GetConfiguration:
         ep0_buf[0] = configured;
-        reply({ep0_buf, 1});
+        reply({ep0_buf.data, 1});
         break;
     case Request::GetStatus:
         ep0_buf[0] = 0;
         ep0_buf[1] = 0;
-        reply({ep0_buf, 2});
+        reply({ep0_buf.data, 2});
         break;
     case Request::GetInterface:
         ep0_buf[0] = 0;
-        reply({ep0_buf, 1});
+        reply({ep0_buf.data, 1});
         break;
     case Request::SetInterface:
     case Request::ClearFeature:
@@ -457,7 +457,7 @@ auto class_request() -> void {
             receive(Ep0Out::LineCoding);
             return;
         case cdc::Request::GetLineCoding:
-            reply({line_coding, sizeof(line_coding)});
+            reply({line_coding.data, line_coding.size()});
             return;
         case cdc::Request::SetControlLineState:
             port::ep0_ack();
@@ -469,11 +469,11 @@ auto class_request() -> void {
     if(interface == Interface::Hid) {
         switch(ep0_setup.bRequest) {
         case hid::Request::GetReport: {
-            const auto len = hid::get_report(u8(ep0_setup.wValue >> 8), u8(ep0_setup.wValue & 0xff), {ep0_buf, sizeof(ep0_buf)});
+            const auto len = hid::get_report(u8(ep0_setup.wValue >> 8), u8(ep0_setup.wValue & 0xff), {ep0_buf.data, ep0_buf.size()});
             if(len == 0) {
                 break;
             }
-            reply({ep0_buf, len});
+            reply({ep0_buf.data, len});
         }
             return;
         case hid::Request::SetReport:
@@ -481,11 +481,11 @@ auto class_request() -> void {
             return;
         case hid::Request::GetIdle:
             ep0_buf[0] = 0;
-            reply({ep0_buf, 1});
+            reply({ep0_buf.data, 1});
             return;
         case hid::Request::GetProtocol:
             ep0_buf[0] = 1; // report protocol
-            reply({ep0_buf, 1});
+            reply({ep0_buf.data, 1});
             return;
         case hid::Request::SetIdle:
         case hid::Request::SetProtocol:
@@ -534,12 +534,12 @@ auto ep0_received(const usize length) -> void {
     switch(noxx::exchange(ep0_out, Ep0Out::None)) {
 #if CONFIG_USB_CDC
     case Ep0Out::LineCoding:
-        noxx::memcpy(line_coding, ep0_buf, noxx::min(length, sizeof(line_coding)));
+        noxx::memcpy(line_coding.data, ep0_buf.data, noxx::min(length, line_coding.size()));
         break;
 #endif
 #if CONFIG_USB_HID
     case Ep0Out::HidReport:
-        hid::set_report(u8(ep0_setup.wValue >> 8), u8(ep0_setup.wValue & 0xff), {ep0_buf, length});
+        hid::set_report(u8(ep0_setup.wValue >> 8), u8(ep0_setup.wValue & 0xff), {ep0_buf.data, length});
         break;
 #endif
     default:

@@ -1,5 +1,6 @@
 // usb device controller, under the core of src/usb/device.cpp
 #include <intrinsics.hpp>
+#include <noxx/array.hpp>
 #include <noxx/macros/join.hpp>
 #include <noxx/math.hpp>
 #include <noxx/platform.hpp>
@@ -35,8 +36,8 @@ auto ep0_out_buf  = noxx::Span<u8>();
 auto ep0_out_len  = usize(0);
 
 // per endpoint number, data toggle of the next packet
-bool in_data1[16];
-bool out_data1[16];
+auto in_data1  = noxx::Array<bool, 16>();
+auto out_data1 = noxx::Array<bool, 16>();
 
 // DPRAM::epx_data offset per ep:dir
 constexpr auto ep_offset(const u32 ep, const bool in) -> u32 {

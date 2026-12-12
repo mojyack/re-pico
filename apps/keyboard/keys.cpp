@@ -9,6 +9,8 @@
 // - power + k2: the battery level
 // in the usb rest a key press shows the battery level, a press while it shows wakes the keyboard; neither
 // press nor its release goes on
+#include <noxx/array.hpp>
+
 #include "../../src/soc/ac636n/hal/gpio.hpp"
 #include "keyboard.hpp"
 
@@ -19,33 +21,33 @@ constexpr auto bright_idle_ms    = u32(3000); // the brightness mode ends after 
 constexpr auto bright_repeat_ms  = u32(400);  // auto-repeat: first after this, then every bright_rate_ms
 constexpr auto bright_rate_ms    = u32(150);
 
-constexpr gpio::Line pins[] = {
+constexpr auto pins = noxx::to_array<gpio::Line>({
     CONFIG_KB_PIN_POWER,
     CONFIG_KB_PIN_K1,
     CONFIG_KB_PIN_K2,
 #if CONFIG_KB_KEYS > 2
     CONFIG_KB_PIN_K3,
 #endif
-};
+});
 constexpr auto pin_count = sizeof(pins) / sizeof(pins[0]);
 
 auto key_bit(const u8 key) -> u8 {
     return u8(KeyBit::K1 << key);
 }
 
-u8   state;       // debounced KeyBit
-u8   last_raw;    // the last sample
-u8   captured;    // engine keys (bit k) taken by a gesture, until released
-u8   power_combo; // engine keys pressed while the power button is down
-bool power_done;  // the current power press has done its gesture
-u32  power_down_ms;
-bool bright_mode;
-u32  bright_last_ms;
-u32  bright_next_ms;  // next auto-repeat step (0: none)
-bool battery_keys;    // the battery display waits for power and k2 to be released
-bool momentary_shown; // a momentary profile was active at the last profile change
-u8   rest_keys;       // keys pressed in the rest (and the waking press): ignored until released
-bool rest_level;      // the level shown by a key in the rest: released once rest_keys are all up
+auto state           = u8(0); // debounced KeyBit
+auto last_raw        = u8(0); // the last sample
+auto captured        = u8(0); // engine keys (bit k) taken by a gesture, until released
+auto power_combo     = u8(0); // engine keys pressed while the power button is down
+auto power_done      = false; // the current power press has done its gesture
+auto power_down_ms   = u32(0);
+auto bright_mode     = false;
+auto bright_last_ms  = u32(0);
+auto bright_next_ms  = u32(0); // next auto-repeat step (0: none)
+auto battery_keys    = false;  // the battery display waits for power and k2 to be released
+auto momentary_shown = false;  // a momentary profile was active at the last profile change
+auto rest_keys       = u8(0);  // keys pressed in the rest (and the waking press): ignored until released
+auto rest_level      = false;  // the level shown by a key in the rest: released once rest_keys are all up
 
 auto bright_end(const u32 now) -> void {
     bright_mode = false;
@@ -193,7 +195,7 @@ auto bright_tick(const u32 now) -> void {
 } // namespace
 
 auto keys_init() -> void {
-    for(const auto& pin : pins) {
+    for(const auto& pin : pins.data) {
         gpio::configure(pin, gpio::Pull::Up);
         gpio::configure(pin, gpio::Mode::Input);
     }

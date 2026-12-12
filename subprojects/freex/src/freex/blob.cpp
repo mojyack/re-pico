@@ -1,3 +1,4 @@
+#include <noxx/array.hpp>
 #include <noxx/endian.hpp>
 
 #include "blob.hpp"
@@ -451,8 +452,8 @@ auto blob_build(const Keymap& keymap, const Settings* const settings, const noxx
 }
 
 auto blob_default_keymap(Keymap& keymap) -> void {
-    constexpr u8 usages[engine_keys] = {0x04, 0x05, 0x06}; // a, b, c
-    keymap                           = Keymap();
+    constexpr auto usages = noxx::Array<u8, engine_keys>{{0x04, 0x05, 0x06}}; // a, b, c
+    keymap                = Keymap();
     for(auto p = 0; p < engine_profiles; p += 1) {
         for(auto k = 0; k < engine_keys; k += 1) {
             auto& a       = keymap.keys[p][k].actions[Trigger::Press];

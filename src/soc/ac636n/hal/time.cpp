@@ -11,7 +11,7 @@ constexpr auto con_div8       = u32(5 << 4); // bits 4-7: 0 1, 1 4, 2 16, 3 64, 
 constexpr auto con_clear      = u32(1 << 14);
 constexpr auto con_pending    = u32(1 << 15);
 
-volatile u32 high; // overflows of TIMER0
+volatile auto high = u32(0); // overflows of TIMER0
 
 // call with interrupts disabled
 auto count_overflow() -> void {
@@ -26,9 +26,9 @@ auto count_overflow() -> void {
     count_overflow();
 }
 
-SleepStats    stats;
-bool          timer1_installed;
-volatile bool woken; // wake() since the last sleep ended
+auto          stats            = SleepStats();
+auto          timer1_installed = false;
+volatile auto woken            = false; // wake() since the last sleep ended
 
 [[gnu::interrupt]] auto timer1_isr() -> void {
     TIMER1_REGS.con |= con_clear;
@@ -88,7 +88,7 @@ auto sleep_until(const u64 deadline) -> void {
 }
 
 auto wake() -> void {
-    woken  = true;
+    woken   = true;
     auto& t = TIMER1_REGS;
     if((t.con & 3) == con_mode_count) {
         t.prd = t.cnt + 30; // 10 us from now

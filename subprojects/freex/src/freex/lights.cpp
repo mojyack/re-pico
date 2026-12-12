@@ -1,4 +1,6 @@
 // intensities are q12 (4096 = full)
+#include <noxx/array.hpp>
+
 #include "lights.hpp"
 
 namespace freex {
@@ -6,15 +8,15 @@ namespace {
 constexpr auto one = u32(4096);
 
 // x^2.2 at x = i / 32
-constexpr u16 gamma_tab[33] = {0, 2, 9, 22, 42, 69, 103, 145, 194, 251, 317,
-                               391, 473, 565, 665, 773, 891, 1019, 1155, 1301, 1456, 1621,
-                               1796, 1981, 2175, 2380, 2594, 2819, 3053, 3298, 3554, 3820, 4096};
+constexpr auto gamma_tab = noxx::Array<u16, 33>{{0, 2, 9, 22, 42, 69, 103, 145, 194, 251, 317,
+                                                 391, 473, 565, 665, 773, 891, 1019, 1155, 1301, 1456, 1621,
+                                                 1796, 1981, 2175, 2380, 2594, 2819, 3053, 3298, 3554, 3820, 4096}};
 // 0.5 - 0.5 cos(2 pi p) at p = i / 64 (the rising half)
-constexpr u16 rcos_tab[33] = {0, 10, 39, 88, 156, 242, 345, 465, 600, 749, 910,
-                              1083, 1264, 1453, 1648, 1847, 2048, 2249, 2448, 2643, 2832, 3013,
-                              3186, 3347, 3496, 3631, 3751, 3854, 3940, 4008, 4057, 4086, 4096};
+constexpr auto rcos_tab = noxx::Array<u16, 33>{{0, 10, 39, 88, 156, 242, 345, 465, 600, 749, 910,
+                                                1083, 1264, 1453, 1648, 1847, 2048, 2249, 2448, 2643, 2832, 3013,
+                                                3186, 3347, 3496, 3631, 3751, 3854, 3940, 4008, 4057, 4086, 4096}};
 // brightness mode: max(1, 255 (i / 16)^2.2), i = 1..16
-constexpr u8 steps[lights_steps] = {1, 3, 6, 12, 20, 29, 41, 55, 72, 91, 112, 135, 161, 190, 221, 255};
+constexpr auto steps = noxx::Array<u8, lights_steps>{{1, 3, 6, 12, 20, 29, 41, 55, 72, 91, 112, 135, 161, 190, 221, 255}};
 
 constexpr auto white  = Rgb{255, 255, 255};
 constexpr auto red    = Rgb{255, 0, 0};
@@ -33,7 +35,7 @@ auto interp(const u16* const tab, const u32 x) -> u32 {
 }
 
 auto gamma(const u32 x) -> u32 {
-    return interp(gamma_tab, x);
+    return interp(gamma_tab.data, x);
 }
 
 // raised cosine pulse, 0 at t = 0, full at period / 2
@@ -42,7 +44,7 @@ auto pulse(const u32 t, const u32 period) -> u32 {
     if(p > one / 2) {
         p = one - p;
     }
-    return interp(rcos_tab, p * 2);
+    return interp(rcos_tab.data, p * 2);
 }
 
 // fade out over ms (gamma), from full at t = 0

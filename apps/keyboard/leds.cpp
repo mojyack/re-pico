@@ -1,5 +1,7 @@
 // the lights (freex/lights.hpp) on the led chain: m4 m3 m2 m1 (k3) k2 k1, g r b on the wire.
 // the whole chain in every frame; the power goes off once everything has been dark for a while.
+#include <noxx/array.hpp>
+
 #include "../../src/soc/ac636n/hal/clock.hpp"
 #include "../../src/soc/ac636n/hal/led-chain.hpp"
 #include "keyboard.hpp"
@@ -24,18 +26,18 @@ constexpr auto key_led(const usize n) -> usize {
     return count - 1 - n; // k(n + 1): the chain ends at k1
 }
 
-Frame frame; // wanted
-Frame sent;
-Frame raw; // test frame of the protocol
-bool  raw_mode;
-bool  power;
-bool  valid; // sent is on the leds
-u32   lit_ms;
-u32   power_ms;
-u32   sent_ms;
-u32   release_at; // shot_release_in(): release the shot then (0: none)
-u32   battery_at; // the battery level taken then
-bool  battery_set;
+auto frame       = Frame(); // wanted
+auto sent        = Frame();
+auto raw         = Frame(); // test frame of the protocol
+auto raw_mode    = false;
+auto power       = false;
+auto valid       = false; // sent is on the leds
+auto lit_ms      = u32(0);
+auto power_ms    = u32(0);
+auto sent_ms     = u32(0);
+auto release_at  = u32(0); // shot_release_in(): release the shot then (0: none)
+auto battery_at  = u32(0); // the battery level taken then
+auto battery_set = false;
 
 auto dark(const Frame& f) -> bool {
     for(const auto& c : f.data) {
@@ -56,13 +58,13 @@ auto same(const Frame& a, const Frame& b) -> bool {
 }
 
 auto send(const Frame& f) -> void {
-    u8 grb[count * 3];
+    auto grb = noxx::Array<u8, count * 3>::uninit();
     for(auto i = usize(0); i < count; i += 1) {
         grb[i * 3 + 0] = f[i].g;
         grb[i * 3 + 1] = f[i].r;
         grb[i * 3 + 2] = f[i].b;
     }
-    led_chain::send(grb, count);
+    led_chain::send(grb.data, count);
 }
 
 auto output(const u32 now) -> void {

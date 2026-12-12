@@ -1,9 +1,11 @@
-#include "led-chain.hpp"
+#include <noxx/array.hpp>
+
 #include "../hw/iomap.hpp"
 #include "../hw/port-flash.hpp"
 #include "../hw/spi.hpp"
 #include "clock.hpp"
 #include "gpio.hpp"
+#include "led-chain.hpp"
 #include "time.hpp"
 
 #if CONFIG_AC636N_LED_CHAIN
@@ -17,8 +19,8 @@ constexpr auto spi_pending = u32(1 << 15);
 constexpr auto gap_bytes  = 96;
 constexpr auto tail_bytes = 8;
 
-u8   buffer[gap_bytes + max_leds * 24 + tail_bytes];
-bool powered;
+auto buffer  = noxx::Array<u8, gap_bytes + max_leds * 24 + tail_bytes>();
+auto powered = false;
 
 auto init_spi() -> void {
     // data low as a plain output first
@@ -63,7 +65,7 @@ auto send(const u8* const grb, usize count) -> void {
         n += 1;
     }
     auto& spi        = SPI1_REGS;
-    spi.adr          = u32(buffer);
+    spi.adr          = u32(buffer.data);
     spi.cnt          = u32(n);
     const auto start = time::now();
     while(!(spi.con & spi_pending) && time::now() - start < 10'000) {
@@ -72,8 +74,8 @@ auto send(const u8* const grb, usize count) -> void {
 }
 
 auto off() -> void {
-    const u8 dark[max_leds * 3] = {};
-    send(dark, max_leds);
+    const auto dark = noxx::Array<u8, max_leds * 3>();
+    send(dark.data, max_leds);
     gpio::set(CONFIG_AC636N_LED_CHAIN_POWER, false);
     SPI1_REGS.con = 0x4000;
     SPI1_REGS.con = 0;

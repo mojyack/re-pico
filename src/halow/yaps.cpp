@@ -2,6 +2,7 @@
 #include <coop/promise.hpp>
 #include <coop/timer.hpp>
 #include <hal/time.hpp>
+#include <noxx/array.hpp>
 #include <noxx/format.hpp>
 
 #include "crc.hpp"
@@ -50,9 +51,9 @@ auto tx_space_event = TxSpaceEvent();
 
 // crc7 over the delimiter payload bits, big-endian byte order (ref morse_yaps_crc)
 auto delim_crc(const u32 word) -> u8 {
-    const auto masked  = word & 0x1ffffff;
-    const u8   bytes[] = {u8(masked >> 24), u8(masked >> 16), u8(masked >> 8), u8(masked)};
-    return crc7(bytes, sizeof(bytes));
+    const auto masked = word & 0x1ffffff;
+    const auto bytes  = noxx::to_array<u8>({u8(masked >> 24), u8(masked >> 16), u8(masked >> 8), u8(masked)});
+    return crc7(bytes.data, bytes.size());
 }
 
 auto make_delim(const u32 pkt_size, const u32 pool, const bool irq) -> u32 {

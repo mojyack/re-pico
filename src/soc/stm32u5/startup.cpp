@@ -2,6 +2,7 @@
 #include <console-io.hpp>
 #include <hal/led.hpp>
 #include <hal/rng.hpp>
+#include <noxx/array.hpp>
 #include <noxx/malloc.hpp>
 #if CONFIG_HALOW
 #include <net/packet.hpp>
@@ -17,14 +18,14 @@
 #endif
 
 // from link.ld
-extern "C" void* vector[];
-extern u32       heap_start;
-extern u32       stack_top;
-extern u32       bss_start;
-extern u32       bss_end;
-extern u32       data_start;
-extern u32       data_end;
-extern u32       data_load;
+extern "C" noxx::Array<void*, 16 + u32(hw::nvic::IRQ::LpUart1) + 1> vector;
+extern u32                                                          heap_start;
+extern u32                                                          stack_top;
+extern u32                                                          bss_start;
+extern u32                                                          bss_end;
+extern u32                                                          data_start;
+extern u32                                                          data_end;
+extern u32                                                          data_load;
 extern void (*init_array_start[])();
 extern void (*init_array_end[])();
 
@@ -89,7 +90,7 @@ __attribute__((weak, alias("default_int_handler"))) auto systick_handler() -> vo
 __attribute__((weak, alias("default_int_handler"))) auto lpuart1_irq_handler() -> void;
 __attribute__((weak, alias("default_int_handler"))) auto halow_irq_handler() -> void;
 
-__attribute__((used, section(".vector"))) void* vector[16 + u32(hw::nvic::IRQ::LpUart1) + 1] = {
+__attribute__((used, section(".vector"))) auto vector = noxx::Array<void*, 16 + u32(hw::nvic::IRQ::LpUart1) + 1>{{
     (void*)&stack_top,
     (void*)&entry,
     (void*)&nmi_handler,
@@ -110,5 +111,5 @@ __attribute__((used, section(".vector"))) void* vector[16 + u32(hw::nvic::IRQ::L
     [16 + halow_exti_irq] = (void*)&halow_irq_handler, // exti line follows CONFIG_HALOW_PIN_IRQ
 #endif
     [16 + u32(hw::nvic::IRQ::LpUart1)] = (void*)&lpuart1_irq_handler,
-};
+}};
 }

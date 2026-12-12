@@ -1,8 +1,9 @@
 // the hid report map of the freex keyboard (report ids and layouts: src/freex/hid.hpp)
 #include <hal/usb.hpp>
+#include <noxx/array.hpp>
 
 namespace {
-constexpr u8 report_desc[] = {
+constexpr auto report_desc = noxx::to_array<u8>({
     0x05,
     0x01, // usage page: generic desktop
     0x09,
@@ -300,14 +301,14 @@ constexpr u8 report_desc[] = {
     0xb1,
     0x02, //   feature: data, variable, absolute
     0xc0, // end collection
-};
+});
 
-u8 keyboard_leds;
+auto keyboard_leds = u8(0);
 } // namespace
 
 namespace usb::hid {
 auto report_descriptor() -> noxx::Span<const u8> {
-    return {report_desc, sizeof(report_desc)};
+    return {report_desc.data, report_desc.size()};
 }
 
 auto get_report(const u8 type, const u8 id, const noxx::Span<u8> buf) -> usize {

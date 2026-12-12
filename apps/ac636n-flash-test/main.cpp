@@ -5,6 +5,7 @@
 #include <coop/promise.hpp>
 #include <coop/runner.hpp>
 #include <coop/timer.hpp>
+#include <noxx/array.hpp>
 
 #include "../../src/soc/ac636n/boot.hpp"
 #include "../../src/soc/ac636n/hal/gpio.hpp"
@@ -20,19 +21,19 @@ auto blink() -> coop::Async<void> {
     constexpr auto m1 = 3;
     auto           on = false;
     while(true) {
-        on                                = !on;
-        u8 frame[led_chain::max_leds * 3] = {};
+        on         = !on;
+        auto frame = noxx::Array<u8, led_chain::max_leds * 3>();
         if(on) {
             frame[m1 * 3] = 16; // g
         }
-        led_chain::send(frame, CONFIG_AC636N_LED_CHAIN_COUNT);
+        led_chain::send(frame.data, CONFIG_AC636N_LED_CHAIN_COUNT);
         co_await coop::sleep_us(time::now() < 10'000'000 ? 125'000 : 500'000);
     }
 }
 
 auto keys() -> coop::Async<void> {
-    constexpr gpio::Line both[] = {key1, key2};
-    for(const auto& key : both) {
+    constexpr auto both = noxx::to_array<gpio::Line>({key1, key2});
+    for(const auto& key : both.data) {
         gpio::configure(key, gpio::Pull::Up);
         gpio::configure(key, gpio::Mode::Input);
     }

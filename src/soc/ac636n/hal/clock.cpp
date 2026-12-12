@@ -4,7 +4,7 @@
 
 namespace clock {
 namespace {
-u32 lsb;
+auto lsb = u32(0);
 } // namespace
 
 auto lsb_hz() -> u32 {

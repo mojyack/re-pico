@@ -1,6 +1,7 @@
 #include <app.hpp>
 #include <console-io.hpp>
 #include <hal/led.hpp>
+#include <noxx/array.hpp>
 #include <noxx/malloc.hpp>
 
 #include "hal/uart.hpp"
@@ -10,14 +11,14 @@
 #include "system.hpp"
 
 // from linker script
-extern "C" void* vector[];
-extern u32       heap_start;
-extern u32       stack_top;
-extern u32       bss_start;
-extern u32       bss_end;
-extern u32       data_start;
-extern u32       data_end;
-extern u32       data_load;
+extern "C" noxx::Array<void*, 48> vector;
+extern u32                        heap_start;
+extern u32                        stack_top;
+extern u32                        bss_start;
+extern u32                        bss_end;
+extern u32                        data_start;
+extern u32                        data_end;
+extern u32                        data_load;
 
 namespace {
 // clang may optimize loops below to __aeabi_memclr/__aeabi_memcpy,
@@ -102,7 +103,7 @@ __attribute__((weak, alias("default_int_handler"))) auto i2c_0_irq_handler() -> 
 __attribute__((weak, alias("default_int_handler"))) auto i2c_1_irq_handler() -> void;
 __attribute__((weak, alias("default_int_handler"))) auto rtc_irq_handler() -> void;
 
-__attribute__((used, section(".vector"))) void* vector[48] = {
+__attribute__((used, section(".vector"))) auto vector = noxx::Array<void*, 48>{{
     // internal
     (void*)&stack_top,
     (void*)&entry,
@@ -153,5 +154,5 @@ __attribute__((used, section(".vector"))) void* vector[48] = {
     nullptr,
     nullptr,
     nullptr,
-};
+}};
 }

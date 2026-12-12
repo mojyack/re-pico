@@ -8,6 +8,7 @@
 // - the idle time (no key edge) ends in the soft-off without usb power, in the usb rest with it
 // - soft-off: wake-up by any key and by an LDO5V edge; the chip boots from the start
 #include <hal/usb.hpp>
+#include <noxx/array.hpp>
 
 #include "../../src/soc/ac636n/hal/adc.hpp"
 #include "../../src/soc/ac636n/hal/power.hpp"
@@ -48,18 +49,18 @@ enum class Usb : u8 {
     Keep, // LDO5V between the plug-out level and VBAT
 };
 
-constexpr gpio::Line wake_lines[] = {
+constexpr auto wake_lines = noxx::to_array<gpio::Line>({
     CONFIG_KB_PIN_POWER,
     CONFIG_KB_PIN_K1,
     CONFIG_KB_PIN_K2,
 #if CONFIG_KB_KEYS > 2
     CONFIG_KB_PIN_K3,
 #endif
-};
+});
 // the led chain's power switch stays driven off
-constexpr gpio::Line keep_lines[] = {
+constexpr auto keep_lines = noxx::to_array<gpio::Line>({
     CONFIG_AC636N_LED_CHAIN_POWER,
-};
+});
 
 auto usb_state       = Usb::Out;
 auto usb_cand        = Usb::Out;
@@ -259,7 +260,7 @@ auto init(const u32 now) -> void {
     gpio::configure(CONFIG_KB_PIN_SLIDE, gpio::Mode::Analog);
 #endif
     sample_battery(now);
-    tick_at      = now;
+    tick_at = now;
     print<"power: chip id {x}, efuse {08x} {08x}\n">(boot.chip_id, hw::efuse_page(0), hw::efuse_page(1));
     const auto w = hw::wake_reason();
     print<"power: trim {x} (uboot {}), vbg {} mv, vbat {} mv, wake src {x} pnd {x} sub {x}\n">(trim, boot.uboot, adc::vbg_mv(),
@@ -291,10 +292,10 @@ auto battery_mv() -> u16 {
 auto battery_pct() -> u8 {
     // rough li-ion curve (no load): 3.3 V = 0 %, 4.15 V = 100 %. while charging the terminal voltage
     // is above the open-circuit one: rough correction, and not 100 % before "full"
-    constexpr u16 mv[]     = {3300, 3500, 3600, 3700, 3750, 3800, 3900, 4000, 4100, 4150};
-    constexpr u8  pc[]     = {0, 5, 10, 25, 35, 45, 60, 75, 90, 100};
-    const auto    charging = charge == Charge::Charging;
-    auto          v        = vbat_mv;
+    constexpr auto mv       = noxx::to_array<u16>({3300, 3500, 3600, 3700, 3750, 3800, 3900, 4000, 4100, 4150});
+    constexpr auto pc       = noxx::to_array<u8>({0, 5, 10, 25, 35, 45, 60, 75, 90, 100});
+    const auto     charging = charge == Charge::Charging;
+    auto           v        = vbat_mv;
     if(charging) {
         v = v > charging_offset_mv ? v - charging_offset_mv : 0;
     }
@@ -338,7 +339,7 @@ auto busy() -> bool {
 }
 
 auto wake_init(void (*handler)()) -> void {
-    hw::wake_irq_enable(wake_lines, sizeof(wake_lines) / sizeof(wake_lines[0]), handler);
+    hw::wake_irq_enable(wake_lines.data, wake_lines.size() / sizeof(wake_lines[0]), handler);
 }
 
 auto rest() -> bool {
@@ -386,6 +387,6 @@ auto off_now() -> void {
     persist::flush();
     usb::deinit();
     leds::off();
-    hw::soft_off(wake_lines, sizeof(wake_lines) / sizeof(wake_lines[0]), keep_lines, sizeof(keep_lines) / sizeof(keep_lines[0]));
+    hw::soft_off(wake_lines.data, wake_lines.size() / sizeof(wake_lines[0]), keep_lines.data, keep_lines.size() / sizeof(keep_lines[0]));
 }
 } // namespace kb::power

@@ -26,10 +26,10 @@ struct Offset {
     };
 };
 
-auto store  = freex::Store();
-auto stored = noxx::Array<u8, data_size>(); // what the store holds (all 0: nothing)
-bool dirty;
-u32  changed_ms;
+auto store      = freex::Store();
+auto stored     = noxx::Array<u8, data_size>(); // what the store holds (all 0: nothing)
+auto dirty      = false;
+auto changed_ms = u32(0);
 
 auto gather() -> noxx::Array<u8, data_size> {
     auto d             = noxx::Array<u8, data_size>();

@@ -1,5 +1,6 @@
 #include <coop/ext-event.hpp>
 #include <hal/time.hpp>
+#include <noxx/array.hpp>
 #include <noxx/macros/join.hpp>
 
 #include "../../halow/halow.hpp"
@@ -14,7 +15,7 @@
 #include <noxx/assert.hpp>
 
 namespace {
-const gpio::Line lines[] = {
+const auto lines = noxx::Array<gpio::Line, u8(halow::Pin::Mosi) + 1>{{
     [u8(halow::Pin::Reset)] = CONFIG_HALOW_PIN_RESET,
     [u8(halow::Pin::Wake)]  = CONFIG_HALOW_PIN_WAKE,
     [u8(halow::Pin::Busy)]  = CONFIG_HALOW_PIN_BUSY,
@@ -23,7 +24,7 @@ const gpio::Line lines[] = {
     [u8(halow::Pin::Sck)]   = CONFIG_HALOW_PIN_SCK,
     [u8(halow::Pin::Miso)]  = CONFIG_HALOW_PIN_MISO,
     [u8(halow::Pin::Mosi)]  = CONFIG_HALOW_PIN_MOSI,
-};
+}};
 } // namespace
 
 // platform callbacks
@@ -37,7 +38,7 @@ auto prepare_pins_for_halow() -> bool {
     constexpr auto error_value = false;
 
     // enable gpio clocks
-    for(const auto& line : lines) {
+    for(const auto& line : lines.data) {
         gpio::enable(line);
     }
 
@@ -58,8 +59,8 @@ auto prepare_pins_for_halow() -> bool {
                              hw::rcc::ClockConfig1::SPI2Source.SysClk;
 
     // spi pins
-    const gpio::Line spi_lines[] = {CONFIG_HALOW_PIN_SCK, CONFIG_HALOW_PIN_MISO, CONFIG_HALOW_PIN_MOSI};
-    for(const auto& line : spi_lines) {
+    const auto spi_lines = noxx::to_array<gpio::Line>({CONFIG_HALOW_PIN_SCK, CONFIG_HALOW_PIN_MISO, CONFIG_HALOW_PIN_MOSI});
+    for(const auto& line : spi_lines.data) {
         gpio::configure_alt(line, CONFIG_HALOW_SPI_AF);
         gpio::configure(line, gpio::Speed::VeryHigh);
     }

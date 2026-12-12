@@ -1,6 +1,7 @@
 #include <coop/promise.hpp>
 #include <coop/runner.hpp>
 #include <hal/system.hpp>
+#include <noxx/array.hpp>
 #include <noxx/malloc.hpp>
 
 #include "../console.hpp"
@@ -41,12 +42,12 @@ auto mem(Args /*args*/) -> coop::Async<bool> {
     co_return true;
 }
 
-const Command commands[] = {
+const auto commands = noxx::to_array<Command>({
     {"reboot", "  reboot            reboot the board\n", reboot},
     {"ps", "  ps                print process tree\n", ps},
     {"mem", "  mem               dump heap chunks and usage\n", mem},
-};
+});
 } // namespace
 
-const Table core_table = {commands, sizeof(commands) / sizeof(commands[0])};
+const auto core_table = Table(commands);
 } // namespace cmd

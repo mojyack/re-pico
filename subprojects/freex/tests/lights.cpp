@@ -1,5 +1,6 @@
 // mode led patterns and keycap lights
 #include <assert.h>
+#include <noxx/array.hpp>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -94,7 +95,7 @@ auto test_shots() -> void {
     l.start_shot(LightsShot::Battery, 10000);
     l.release_shot(10100);
     assert(l.frame(10699, m) && lit_count() == 1 && m[0].r && !m[0].g); // 10 %: red
-    const u8 before = m[0].r;
+    const auto before = u8(m[0].r);
     assert(l.frame(10800, m) && m[0].r < before);
     assert(!l.frame(11100, m));
     // a new shot replaces the running one
@@ -196,104 +197,104 @@ auto test_brightness() -> void {
 }
 
 auto test_keycaps() -> void {
-    auto l                    = Lights();
-    l.key_brightness          = 255;
-    KeyLight cfg[lights_keys] = {
+    auto l           = Lights();
+    l.key_brightness = 255;
+    auto cfg         = noxx::Array<KeyLight, lights_keys>{{
         {{0, 0, 0}, {255, 0, 0}, 300}, // k1: red on press, 300 ms fade
         {{0, 0, 40}, {0, 0, 40}, 0},   // k2: steady dim blue
         {{0, 0, 0}, {0, 0, 0}, 0},     // k3: off
-    };
-    auto k = KeyFrame();
+    }};
+    auto k           = KeyFrame();
     l.note_activity(0);
-    assert(l.keycaps(cfg, 0, 100, k) && !k[0].r && k[1].b == 40 && !k[2].b);
+    assert(l.keycaps(cfg.data, 0, 100, k) && !k[0].r && k[1].b == 40 && !k[2].b);
     l.key(0, true, 200);
-    assert(l.keycaps(cfg, 0, 5000, k) && k[0].r == 255);
+    assert(l.keycaps(cfg.data, 0, 5000, k) && k[0].r == 255);
     l.key(0, false, 6000);
-    l.keycaps(cfg, 0, 6000, k);
+    l.keycaps(cfg.data, 0, 6000, k);
     assert(k[0].r == 255);
-    l.keycaps(cfg, 0, 6150, k);
+    l.keycaps(cfg.data, 0, 6150, k);
     assert(k[0].r > 30 && k[0].r < 120); // gamma: (1/2)^2.2 = 0.22
-    l.keycaps(cfg, 0, 6300, k);
+    l.keycaps(cfg.data, 0, 6300, k);
     assert(k[0].r == 0 && !(l.keys_fading & 1));
     // the brightness, r + g + b
     l.key_brightness = 0x60;
-    l.keycaps(cfg, 0, 6300, k);
+    l.keycaps(cfg.data, 0, 6300, k);
     assert(k[1].b == 16); // 40 * 96 / 255 rounded up
     // idle: dark after 30 s (default) without a key, a 1 s fade; any key wakes it
-    l.keycaps(cfg, 0, 6000 + 29999, k);
+    l.keycaps(cfg.data, 0, 6000 + 29999, k);
     assert(k[1].b == 16);
-    l.keycaps(cfg, 0, 6000 + 30500, k);
+    l.keycaps(cfg.data, 0, 6000 + 30500, k);
     assert(k[1].b > 0 && k[1].b < 16);
-    assert(!l.keycaps(cfg, 0, 6000 + 31000, k));
+    assert(!l.keycaps(cfg.data, 0, 6000 + 31000, k));
     l.note_activity(40000);
-    assert(l.keycaps(cfg, 0, 40000, k) && k[1].b == 16);
+    assert(l.keycaps(cfg.data, 0, 40000, k) && k[1].b == 16);
     // set timeout / never; a held key is activity
-    assert(!l.keycaps(cfg, 5, 46000, k));
-    assert(l.keycaps(cfg, lights_key_idle_never, 1000000, k));
+    assert(!l.keycaps(cfg.data, 5, 46000, k));
+    assert(l.keycaps(cfg.data, lights_key_idle_never, 1000000, k));
     l.key(2, true, 1000000);
-    assert(l.keycaps(cfg, 5, 1100000, k) && k[1].b == 16);
+    assert(l.keycaps(cfg.data, 5, 1100000, k) && k[1].b == 16);
     l.key(2, false, 1100000);
     // idle -> press colour fading to a lit idle colour
     cfg[1]           = KeyLight{{0, 0, 255}, {255, 0, 0}, 100};
     l.key_brightness = 255;
     l.key(1, true, 1200000);
-    l.keycaps(cfg, 0, 1200000, k);
+    l.keycaps(cfg.data, 0, 1200000, k);
     assert(k[1].r == 255 && k[1].b == 0);
     l.key(1, false, 1200010);
-    l.keycaps(cfg, 0, 1200060, k);
+    l.keycaps(cfg.data, 0, 1200060, k);
     assert(k[1].r > 0 && k[1].b > 0);
-    l.keycaps(cfg, 0, 1200110, k);
+    l.keycaps(cfg.data, 0, 1200110, k);
     assert(k[1].r == 0 && k[1].b == 255);
     // power-off: fades with the bar, then dark; download mode: dark
     l.note_activity(1300000);
     l.start_shot(LightsShot::PowerOff, 1300000);
-    l.keycaps(cfg, 0, 1300150, k);
+    l.keycaps(cfg.data, 0, 1300150, k);
     assert(k[1].b > 0 && k[1].b < 255);
-    assert(!l.keycaps(cfg, 0, 1300300, k));
+    assert(!l.keycaps(cfg.data, 0, 1300300, k));
     l.shot     = LightsShot::None;
     l.download = LightsDownload::Requested;
-    assert(!l.keycaps(cfg, 0, 1300300, k));
+    assert(!l.keycaps(cfg.data, 0, 1300300, k));
     l.download = LightsDownload::None;
     // rest (USB, DESIGN.md §11): dark at once
     l.note_activity(2000000);
-    assert(l.keycaps(cfg, 0, 2000000 + 29000, k));
+    assert(l.keycaps(cfg.data, 0, 2000000 + 29000, k));
     l.rest = true;
-    assert(!l.keycaps(cfg, 0, 2000000 + 29000, k));
+    assert(!l.keycaps(cfg.data, 0, 2000000 + 29000, k));
     l.rest = false;
-    assert(!l.keycaps(cfg, 0, 2000000 + 31000, k));
+    assert(!l.keycaps(cfg.data, 0, 2000000 + 31000, k));
     // K is separate from B
     l.note_activity(3000000);
     l.brightness     = 255;
     l.key_brightness = 0x60;
-    l.keycaps(cfg, 0, 3000000, k);
+    l.keycaps(cfg.data, 0, 3000000, k);
     assert(k[1].b == 0x60);
 }
 
 auto test_bright_target() -> void {
-    auto     l                = Lights();
-    KeyLight cfg[lights_keys] = {{{0, 0, 0}, {0, 0, 0}, 0}};
-    auto     k                = KeyFrame();
+    auto l   = Lights();
+    auto cfg = noxx::Array<KeyLight, lights_keys>{{{{0, 0, 0}, {0, 0, 0}, 0}}};
+    auto k   = KeyFrame();
     assert(l.key_brightness == lights_default_key_brightness);
     l.set_bright_mode(true);
     // the mode LEDs: white at B, the keycaps dark
     assert(l.frame(0, m) && lit_count() == 4);
-    assert(!l.keycaps(cfg, 0, 0, k));
+    assert(!l.keycaps(cfg.data, 0, 0, k));
     assert(l.bright_step(1, true, 10) && l.brightness == 112 && l.key_brightness == 161);
     // the keycaps: white at K, the mode LEDs dark; steps change K only
     l.set_bright_target(LightsTarget::Keys);
     assert(!l.frame(20, m));
-    assert(l.keycaps(cfg, 0, 20, k) && k[0].r == 161 && k[2].b == 161); // white at K
+    assert(l.keycaps(cfg.data, 0, 20, k) && k[0].r == 161 && k[2].b == 161); // white at K
     assert(l.bright_step(-1, true, 30) && l.key_brightness == 135 && l.brightness == 112);
     while(l.bright_step(1, true, 100)) {
     }
     assert(l.key_brightness == 255);
     l.frame(150, m);
-    assert(!l.keycaps(cfg, 0, 150, k)); // dip at the top step
+    assert(!l.keycaps(cfg.data, 0, 150, k)); // dip at the top step
     l.frame(220, m);
-    assert(l.keycaps(cfg, 0, 220, k));
+    assert(l.keycaps(cfg.data, 0, 220, k));
     // the end: back to the configured lights (none here); the next mode starts with B
     l.set_bright_mode(false);
-    assert(!l.keycaps(cfg, 0, 400, k));
+    assert(!l.keycaps(cfg.data, 0, 400, k));
     l.set_bright_mode(true);
     assert(l.bright_target == LightsTarget::Mode);
 }
@@ -301,18 +302,18 @@ auto test_bright_target() -> void {
 // keycap light frames for tools/webui/lights.js (check_webui.js replays the same events): lines
 // "cfg K IDLE_S  r g b r g b fade  ×3", "down|up|act K T" (key k / activity at T), "f T lit  r g b ×3"
 auto dump_keycaps(const char* const dir) -> void {
-    char path[512];
-    snprintf(path, sizeof(path), "%s/keycaps.txt", dir);
-    const auto f = fopen(path, "w");
+    auto path = noxx::Array<char, 512>::uninit();
+    snprintf(path.data, path.size(), "%s/keycaps.txt", dir);
+    const auto f = fopen(path.data, "w");
     assert(f != nullptr);
-    static const KeyLight cfgs[][lights_keys] = {
-        {{{0, 0, 0}, {255, 255, 255}, 300}, {{0, 0, 64}, {255, 153, 0}, 1000}, {{10, 200, 30}, {10, 200, 30}, 0}},
-        {{{255, 0, 0}, {0, 0, 255}, 10000}, {{1, 2, 3}, {200, 100, 50}, 7}, {{0, 0, 0}, {128, 0, 255}, 250}},
-    };
-    static const u8  ks[]    = {255, 161, 91, 1};
-    static const u16 idles[] = {0, 5, lights_key_idle_never, 1};
+    static const auto cfgs  = noxx::to_array<noxx::Array<KeyLight, lights_keys>>({
+        {{{{0, 0, 0}, {255, 255, 255}, 300}, {{0, 0, 64}, {255, 153, 0}, 1000}, {{10, 200, 30}, {10, 200, 30}, 0}}},
+        {{{{255, 0, 0}, {0, 0, 255}, 10000}, {{1, 2, 3}, {200, 100, 50}, 7}, {{0, 0, 0}, {128, 0, 255}, 250}}},
+    });
+    static const auto ks    = noxx::to_array<u8>({255, 161, 91, 1});
+    static const auto idles = noxx::to_array<u16>({0, 5, lights_key_idle_never, 1});
     for(auto c = usize(0); c < sizeof(cfgs) / sizeof(cfgs[0]); c += 1) {
-        for(auto i = usize(0); i < sizeof(ks); i += 1) {
+        for(auto i = usize(0); i < ks.size(); i += 1) {
             const auto idle  = idles[(c + i) % 4];
             auto       l     = Lights();
             l.key_brightness = ks[i];
@@ -324,8 +325,8 @@ auto dump_keycaps(const char* const dir) -> void {
             }
             fprintf(f, "\n");
             // events: (time, key, down); key 9 = activity only
-            static const u32 ev[][3] = {{100, 0, 1}, {350, 0, 0}, {400, 1, 1}, {420, 2, 1}, {900, 1, 0}, {905, 2, 0}, {1200, 1, 1}, {1210, 1, 0}, {1500, 9, 0}, {3000, 0, 1}, {3010, 0, 0}, {3015, 0, 1}, {3500, 0, 0}};
-            auto             e       = usize(0);
+            static const auto ev = noxx::to_array<noxx::Array<u32, 3>>({{100, 0, 1}, {350, 0, 0}, {400, 1, 1}, {420, 2, 1}, {900, 1, 0}, {905, 2, 0}, {1200, 1, 1}, {1210, 1, 0}, {1500, 9, 0}, {3000, 0, 1}, {3010, 0, 0}, {3015, 0, 1}, {3500, 0, 0}});
+            auto              e  = usize(0);
             for(auto t = u32(0); t <= 40000; t += 10) {
                 while(e < sizeof(ev) / sizeof(ev[0]) && ev[e][0] <= t) {
                     if(ev[e][1] == 9) {
@@ -338,7 +339,7 @@ auto dump_keycaps(const char* const dir) -> void {
                     e += 1;
                 }
                 auto       k   = KeyFrame();
-                const auto lit = l.keycaps(cfgs[c], idle, t, k);
+                const auto lit = l.keycaps(cfgs[c].data, idle, t, k);
                 if(t < 4000 || t % 250 == 0 || (t > 5000 && t < 7000) || (t > 30000 && t < 31600)) {
                     fprintf(f, "f %u %d  %u %u %u  %u %u %u  %u %u %u\n", t, lit, k[0].r, k[0].g, k[0].b, k[1].r,
                             k[1].g, k[1].b, k[2].r, k[2].g, k[2].b);

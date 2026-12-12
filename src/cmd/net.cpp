@@ -164,7 +164,7 @@ auto net_cmd(const Args elms) -> coop::Async<bool> {
     co_return true;
 }
 
-const Command commands[] = {
+const auto commands = noxx::to_array<Command>({
     {"net", R"(  net ...           network utilities
     net up                           bring the ip stack up over the halow link
     net ip <addr> [mask [gw]]        configure the ip address
@@ -175,8 +175,8 @@ const Command commands[] = {
     net tcp send <addr> <port> <text>  connect, send a line, print the reply
 )",
      net_cmd},
-};
+});
 } // namespace
 
-const Table net_table = {commands, sizeof(commands) / sizeof(commands[0])};
+const auto net_table = Table(commands);
 } // namespace cmd

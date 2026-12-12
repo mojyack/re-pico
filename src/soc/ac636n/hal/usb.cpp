@@ -1,5 +1,6 @@
 // usb device controller (mentor musb behind USB_CON1, endpoint dma buffers), under the core of
 // src/usb/device.cpp. the sequences follow the sdk's cpu.a (usb.c, usb_phy.c, usb_setup.c).
+#include <noxx/array.hpp>
 #include <noxx/math.hpp>
 #include <noxx/platform.hpp>
 #include <usb/port.hpp>
@@ -18,10 +19,10 @@ constexpr auto max_packet = usize(64);
 constexpr auto max_ep     = 4;
 constexpr auto priority   = u8(1);
 
-alignas(4) u8 ep0_dma[max_packet];
-alignas(4) u8 tx_dma[max_ep][max_packet];
+alignas(4) auto ep0_dma = noxx::Array<u8, max_packet>();
+alignas(4) auto tx_dma  = noxx::Array<noxx::Array<u8, max_packet>, max_ep>();
 // the sdk keeps 68 bytes per rx buffer
-alignas(4) u8 rx_dma[max_ep][max_packet + 8];
+alignas(4) auto rx_dma = noxx::Array<noxx::Array<u8, max_packet + 8>, max_ep>();
 
 enum class Ep0State : u8 {
     Idle,
@@ -96,7 +97,7 @@ auto ep_radr(const u32 n) -> v32& {
 auto ep0_tx_next() -> void {
     namespace bits = musb::csr0_bits;
     const auto len = noxx::min(ep0_in_buf.size(), max_packet);
-    noxx::memcpy(ep0_dma, ep0_in_buf.data, len);
+    noxx::memcpy(ep0_dma.data, ep0_in_buf.data, len);
     ep_cnt(0)  = len;
     ep0_in_buf = ep0_in_buf.subspan(len);
     // a full last packet is followed by a zero length one when the host asked for more
@@ -128,7 +129,7 @@ auto ep0_isr() -> void {
     case Ep0State::Idle:
         if(csr & bits::rx_pkt_rdy) {
             auto packet = SetupPacket();
-            noxx::memcpy(&packet, ep0_dma, sizeof(packet));
+            noxx::memcpy(&packet, ep0_dma.data, sizeof(packet));
             core::setup(packet);
         }
         break;
@@ -140,7 +141,7 @@ auto ep0_isr() -> void {
     case Ep0State::RxData:
         if(csr & bits::rx_pkt_rdy) {
             const auto len = noxx::min<usize>(core_read(musb::count0), ep0_out_buf.size() - ep0_out_len);
-            noxx::memcpy(ep0_out_buf.data + ep0_out_len, ep0_dma, len);
+            noxx::memcpy(ep0_out_buf.data + ep0_out_len, ep0_dma.data, len);
             ep0_out_len += len;
             if(ep0_out_len == ep0_out_buf.size() || len < max_packet) {
                 core::ep0_received(ep0_out_len);
@@ -220,9 +221,9 @@ auto init() -> void {
     USB_REGS.con0 = USB_REGS.con0 | con0::sieie;
 
     // usb_device_init: the rx buffers of the endpoints point to ep0's until they are opened
-    USB_REGS.ep0_adr = u32(ep0_dma);
+    USB_REGS.ep0_adr = u32(ep0_dma.data);
     for(auto n = 1u; n <= max_ep; n += 1) {
-        ep_radr(n) = u32(ep0_dma);
+        ep_radr(n) = u32(ep0_dma.data);
     }
     ep0_state    = Ep0State::Idle;
     pending_addr = -1;
@@ -288,13 +289,13 @@ auto ep_open(const u8 address, const EpType /*type*/, const u16 /*max_packet*/) 
     }
     core_write(musb::index, u8(n));
     if(address & 0x80) {
-        ep_tadr(n) = u32(tx_dma[n - 1]);
+        ep_tadr(n) = u32(tx_dma[n - 1].data);
         core_write(musb::tx_maxp, 0xff); // as the sdk (1023 truncated)
         core_write(musb::csr0, u8(musb::tx_csr_bits::clr_data_tog | musb::tx_csr_bits::flush_fifo));
         core_write(musb::tx_csr2, 0);
         intr_tx_enable |= u16(1 << n);
     } else {
-        ep_radr(n) = u32(rx_dma[n - 1]);
+        ep_radr(n) = u32(rx_dma[n - 1].data);
         core_write(musb::rx_maxp, 0xff);
         core_write(musb::rx_csr1, u8(musb::rx_csr_bits::clr_data_tog | musb::rx_csr_bits::flush_fifo));
         core_write(musb::rx_csr2, 0);
@@ -307,7 +308,7 @@ auto ep_open(const u8 address, const EpType /*type*/, const u16 /*max_packet*/) 
 auto ep_write(const u8 address, const noxx::Span<const u8> data) -> void {
     const auto n   = u32(address & 0x0f);
     const auto len = noxx::min(data.size(), max_packet);
-    noxx::memcpy(tx_dma[n - 1], data.data, len);
+    noxx::memcpy(tx_dma[n - 1].data, data.data, len);
     ep_cnt(n) = len;
     core_write(musb::index, u8(n));
     const auto csr = u16(core_read(musb::csr0) | core_read(musb::tx_csr2) << 8);
@@ -324,7 +325,7 @@ auto ep_read(const u8 address, const noxx::Span<u8> buf) -> usize {
     }
     const auto count = usize(core_read(musb::count0) | core_read(musb::rx_count2) << 8);
     const auto len   = noxx::min(noxx::min(count, buf.size()), max_packet);
-    noxx::memcpy(buf.data, rx_dma[n - 1], len);
+    noxx::memcpy(buf.data, rx_dma[n - 1].data, len);
     // release the buffer as the sdk's usb_g_ep_read
     const auto next = u16((csr & ~u16(0x175)) | musb::rx_csr_bits::flush_fifo);
     core_write(musb::rx_csr1, u8(next));

@@ -2,6 +2,7 @@
 #include <console.hpp>
 #include <coop/promise.hpp>
 #include <hal/time.hpp>
+#include <noxx/array.hpp>
 #include <noxx/charconv.hpp>
 #if CONFIG_USB
 #include <hal/usb.hpp>
@@ -53,12 +54,12 @@ auto gpio_cmd(const Args args) -> coop::Async<bool> {
     co_return true;
 }
 
-const Command commands[] = {
+const auto commands = noxx::to_array<Command>({
     {"bootsel", "  bootsel           reboot into usb bootloader\n", bootsel},
     {"version", "  version           print rom version and copyright\n", version},
     {"gpio", "  gpio PIN 0|1|read set/clear/read gpio\n", gpio_cmd},
-};
+});
 } // namespace
 
-const Table soc_table = {commands, sizeof(commands) / sizeof(commands[0])};
+const auto soc_table = Table(commands);
 } // namespace cmd

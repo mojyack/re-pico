@@ -66,7 +66,7 @@ auto load_segments(const u8* const blob, const FwSegment* const segments, const 
 }
 } // namespace
 
-const FwStore* fw_store = nullptr;
+auto fw_store = (const FwStore*)(nullptr);
 
 auto load_firmware(const FwStore& store) -> coop::Async<noxx::Optional<FirmwareInfo>> {
     constexpr auto error_value = noxx::nullopt;

@@ -4,12 +4,13 @@
 #include <coop/promise.hpp>
 #include <coop/runner.hpp>
 #include <coop/timer.hpp>
+#include <noxx/array.hpp>
 #include <noxx/platform.hpp>
 
 namespace {
 auto put(const char c) -> void {
-    const char str[2] = {c, '\0'};
-    noxx::console_out(str);
+    const auto str = noxx::to_array<char>({c, '\0'});
+    noxx::console_out(str.data);
 }
 
 struct Flag : coop::ExtEvent {
@@ -48,14 +49,14 @@ auto task_b(Flag& flag) -> coop::Async<bool> {
 
 // the mem functions (the rom's on ac636n) through noxx
 auto check_mem() -> bool {
-    u8 a[37];
-    u8 b[37];
-    noxx::memset(a, 0x5a, sizeof(a));
-    for(auto i = 0u; i < sizeof(b); i += 1) {
+    auto a = noxx::Array<u8, 37>::uninit();
+    auto b = noxx::Array<u8, 37>::uninit();
+    noxx::memset(a.data, 0x5a, a.size());
+    for(auto i = 0u; i < b.size(); i += 1) {
         b[i] = u8(i);
     }
-    noxx::memcpy(a + 1, b, 35);
-    return a[0] == 0x5a && a[36] == 0x5a && noxx::memcmp(a + 1, b, 35) == 0 && noxx::memcmp(a, b, 2) > 0 &&
+    noxx::memcpy(a.data + 1, b.data, 35);
+    return a[0] == 0x5a && a[36] == 0x5a && noxx::memcmp(a.data + 1, b.data, 35) == 0 && noxx::memcmp(a.data, b.data, 2) > 0 &&
            noxx::strlen("coop") == 4;
 }
 } // namespace

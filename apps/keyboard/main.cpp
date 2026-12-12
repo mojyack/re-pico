@@ -22,10 +22,10 @@ namespace {
 // cdc transmit ring: the protocol's responses, sent by tx_task
 constexpr auto tx_size = usize(2048);
 
-noxx::Array<u8, tx_size> tx_ring;
-usize                    tx_head; // next write
-usize                    tx_tail; // next read
-u32                      tx_dropped;
+auto tx_ring    = noxx::Array<u8, tx_size>();
+auto tx_head    = usize(0); // next write
+auto tx_tail    = usize(0); // next read
+auto tx_dropped = u32(0);
 
 // hid reports (id + report) queued for the interrupt endpoint, sent by hid_task
 constexpr auto hid_queue_size = usize(16);
@@ -35,9 +35,9 @@ struct QueuedReport {
     noxx::Array<u8, 1 + freex::hid_max_size> data;
 };
 
-noxx::Array<QueuedReport, hid_queue_size> hid_queue;
-usize                                     hid_head;
-usize                                     hid_tail;
+auto hid_queue = noxx::Array<QueuedReport, hid_queue_size>();
+auto hid_head  = usize(0);
+auto hid_tail  = usize(0);
 
 // wakes a task waiting for it when the test is true
 template <class Test>
@@ -56,7 +56,7 @@ auto tx_event  = Event([] { return tx_head != tx_tail; });
 auto hid_event = Event([] { return hid_head != hid_tail; });
 
 // the scan rate (keyboard.hpp): scan_woken is set by a key edge (interrupt) or protocol data
-volatile bool scan_woken;
+volatile auto scan_woken   = false;
 auto          scan_event   = Event([] { return scan_woken; });
 auto          scan_slow    = false;
 auto          scan_idle_ms = idle_scan_ms; // Command::Power (test)
@@ -92,7 +92,7 @@ auto pending_action = freex::PlatformAction::None;
 auto pending_at     = u32(0);
 
 // usb serial number: the first 8 bytes of the flash's unique id in hex (as the jieli sdk)
-noxx::Array<char, 17> serial;
+auto serial = noxx::Array<char, 17>();
 
 auto make_serial() -> void {
     auto uid = noxx::Array<u8, flash::uid_size>();
@@ -107,9 +107,9 @@ auto make_serial() -> void {
 
 // the sectors of the stores
 auto flash_allowed(const u32 addr, const usize size) -> bool {
-    constexpr u32 sectors[] = {CONFIG_KB_CONFIG_SECTOR_A, CONFIG_KB_CONFIG_SECTOR_B, CONFIG_KB_STATE_SECTOR_A, CONFIG_KB_STATE_SECTOR_B,
-                               CONFIG_KB_BLE_SECTOR_A, CONFIG_KB_BLE_SECTOR_B};
-    for(const auto s : sectors) {
+    constexpr auto sectors = noxx::to_array<u32>({CONFIG_KB_CONFIG_SECTOR_A, CONFIG_KB_CONFIG_SECTOR_B, CONFIG_KB_STATE_SECTOR_A, CONFIG_KB_STATE_SECTOR_B,
+                                                  CONFIG_KB_BLE_SECTOR_A, CONFIG_KB_BLE_SECTOR_B});
+    for(const auto s : sectors.data) {
         if(addr >= s && size <= freex::store_sector && addr - s <= freex::store_sector - size) {
             return true;
         }
@@ -121,7 +121,7 @@ auto flash_allowed(const u32 addr, const usize size) -> bool {
     const auto now   = now_ms();
     const auto sleep = time::sleep_stats();
     print<"download mode at {} ms: fast scan {} ms, wake irqs {}, sleeps {} ({} ms)\n">(now, scan_fast_total(now), ::power::wake_irq_count(),
-                                                                                       sleep.sleeps, u32(sleep.slept_us / 1000));
+                                                                                        sleep.sleeps, u32(sleep.slept_us / 1000));
     persist::flush();
     leds::off();
     usb::deinit();
@@ -331,11 +331,11 @@ auto send(const noxx::Span<const u8> frame) -> void {
 }
 
 auto info(noxx::SpanWriter& out) -> bool {
-    const auto     boot    = startup::boot_info();
-    const auto     sleep   = time::sleep_stats();
-    const auto     flags   = u8((boot.keep_valid ? 1 : 0) | (boot.usb ? 2 : 0) | (boot.key ? 4 : 0) |
-                                (usb_configured() ? 8 : 0) | (boot.requested ? 16 : 0));
-    constexpr char build[] = "freex on re-pico";
+    const auto     boot  = startup::boot_info();
+    const auto     sleep = time::sleep_stats();
+    const auto     flags = u8((boot.keep_valid ? 1 : 0) | (boot.usb ? 2 : 0) | (boot.key ? 4 : 0) |
+                              (usb_configured() ? 8 : 0) | (boot.requested ? 16 : 0));
+    constexpr auto build = noxx::to_array("freex on re-pico");
     return out.append_obj<u8>(info_version) &&
            out.append_obj<u8>(CONFIG_KB_MODEL_ID) &&
            out.append_obj<u16>(fw_version) &&
@@ -360,7 +360,7 @@ auto info(noxx::SpanWriter& out) -> bool {
            out.append_obj<u32>(sleep.sleeps) &&
            out.append_obj<u32>(u32(sleep.slept_us / 1000)) &&
            out.append_obj<u32>(scan_fast_total(now_ms())) &&
-           out.append_span({(const u8*)build, sizeof(build)});
+           out.append_span({(const u8*)build.data, build.size()});
 }
 
 auto action_allowed(const PlatformAction action) -> bool {
@@ -393,7 +393,7 @@ auto hid_send(const u8 report_id, const noxx::Span<const u8> report) -> bool {
 }
 
 auto hid_report(const u8 report_id, const noxx::Span<const u8> report) -> u8 {
-    constexpr u8 sizes[HidReport::Count] = {0, hid_keyboard_size, hid_consumer_size, hid_mouse_size, hid_absolute_size, hid_touch_size};
+    constexpr auto sizes = noxx::Array<u8, HidReport::Count>{{0, hid_keyboard_size, hid_consumer_size, hid_mouse_size, hid_absolute_size, hid_touch_size}};
     if(report_id == 0 || report_id >= HidReport::Count || report.size() != sizes[report_id]) {
         return Status::BadParameter;
     }

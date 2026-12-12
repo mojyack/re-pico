@@ -6,6 +6,7 @@
 #include <coop/runner.hpp>
 #include <coop/timer.hpp>
 #include <hal/usb.hpp>
+#include <noxx/array.hpp>
 #include <noxx/platform.hpp>
 
 #include "../../src/soc/ac636n/boot.hpp"
@@ -69,9 +70,9 @@ auto crc16(const u8* data, const usize len, u16 crc = 0xffff) -> u16 {
     return crc;
 }
 
-u8   rx[2 + 2 + max_payload + 2];
-auto rx_len = usize(0);
-u8   tx[2 + 2 + 1 + max_payload + 2];
+auto rx         = noxx::Array<u8, 2 + 2 + max_payload + 2>();
+auto rx_len     = usize(0);
+auto tx         = noxx::Array<u8, 2 + 2 + 1 + max_payload + 2>();
 auto frames_ok  = u32(0);
 auto frames_bad = u32(0);
 
@@ -98,12 +99,12 @@ auto respond(const u8 command, const u8 seq, const u8 status, const u8* data = n
     tx[3]             = seq;
     tx[4]             = status;
     if(len > 0) {
-        noxx::memcpy(tx + 5, data, len);
+        noxx::memcpy(tx.data + 5, data, len);
     }
-    const auto crc = crc16(tx, 2 + length);
+    const auto crc = crc16(tx.data, 2 + length);
     tx[2 + length] = u8(crc);
     tx[3 + length] = u8(crc >> 8);
-    co_return co_await write_all(tx, 4 + length);
+    co_return co_await write_all(tx.data, 4 + length);
 }
 
 auto put32(u8* p, const u32 v) -> void {
@@ -118,21 +119,21 @@ auto handle(const u8 command, const u8 seq, const u8* payload, const usize len) 
     case Command::Info: {
         // version 1 (fxctl.py show_info): ver, model, fw, uptime, boots, unhealthy, flags, reset src, vbat,
         // frames ok, bad, rx dropped, build string
-        u8         info[32 + 32] = {};
-        const auto keep          = boot::keep_get();
-        info[0]                  = 1;
-        info[1]                  = 1; // free3
-        info[2]                  = 0;
-        info[3]                  = 0;
-        put32(info + 4, u32(time::now() / 1000));
-        put32(info + 8, keep.boots);
-        put32(info + 12, keep.unhealthy);
+        auto       info = noxx::Array<u8, 32 + 32>();
+        const auto keep = boot::keep_get();
+        info[0]         = 1;
+        info[1]         = 1; // free3
+        info[2]         = 0;
+        info[3]         = 0;
+        put32(info.data + 4, u32(time::now() / 1000));
+        put32(info.data + 8, keep.boots);
+        put32(info.data + 12, keep.unhealthy);
         info[16] = u8((boot::keep_valid() ? 1 : 0) | (usb::current_config() != 0 ? 8 : 0));
-        put32(info + 20, frames_ok);
-        put32(info + 24, frames_bad);
-        constexpr char build[] = "re-pico ac636n-usb-test";
-        noxx::memcpy(info + 32, build, sizeof(build));
-        co_await respond(command, seq, Status::Ok, info, 32 + sizeof(build));
+        put32(info.data + 20, frames_ok);
+        put32(info.data + 24, frames_bad);
+        constexpr auto build = noxx::to_array("re-pico ac636n-usb-test");
+        noxx::memcpy(info.data + 32, build.data, build.size());
+        co_await respond(command, seq, Status::Ok, info.data, 32 + build.size());
     } break;
     case Command::Echo:
         co_await respond(command, seq, Status::Ok, payload, len);
@@ -178,12 +179,12 @@ auto process() -> coop::Async<void> {
             co_return;
         }
         const auto crc = u16(rx[2 + length] | rx[3 + length] << 8);
-        if(crc != crc16(rx, 2 + length)) {
+        if(crc != crc16(rx.data, 2 + length)) {
             frames_bad += 1;
             co_await respond(rx[2], rx[3], Status::BadCrc);
         } else {
             frames_ok += 1;
-            co_await handle(rx[2], rx[3], rx + 4, length - 2);
+            co_await handle(rx[2], rx[3], rx.data + 4, length - 2);
         }
         for(auto i = total; i < rx_len; i += 1) {
             rx[i - total] = rx[i];
@@ -200,9 +201,9 @@ auto task() -> coop::Async<void> {
             rx_len = 0;
             continue;
         }
-        rx_len += usb::read({rx + rx_len, sizeof(rx) - rx_len});
+        rx_len += usb::read({rx.data + rx_len, rx.size() - rx_len});
         co_await process();
-        if(rx_len == sizeof(rx)) {
+        if(rx_len == rx.size()) {
             rx_len = 0;
         }
     }
@@ -238,8 +239,8 @@ auto keys() -> coop::Async<void> {
         if(now_down == down || usb::current_config() == 0) {
             continue;
         }
-        const u8 report[] = {1, 0, 0, u8(now_down ? 0x04 : 0), 0, 0, 0, 0, 0};
-        if(usb::hid::send({report, sizeof(report)})) {
+        const auto report = noxx::to_array<u8>({1, 0, 0, u8(now_down ? 0x04 : 0), 0, 0, 0, 0, 0});
+        if(usb::hid::send({report.data, report.size()})) {
             down = now_down;
             print<"key: k1 {}\n">(down ? "down" : "up");
         }

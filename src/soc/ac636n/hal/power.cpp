@@ -1,4 +1,5 @@
-#include "power.hpp"
+#include <noxx/array.hpp>
+
 #include "../hw/adc.hpp"
 #include "../hw/clock.hpp"
 #include "../hw/dsp.hpp"
@@ -10,6 +11,7 @@
 #include "../hw/usb.hpp"
 #include "../irq.hpp"
 #include "p33.hpp"
+#include "power.hpp"
 #include "time.hpp"
 
 #define RAM [[gnu::section(".ram_code"), gnu::noinline]]
@@ -58,10 +60,10 @@ constexpr auto rtc_con_wkup_ie      = u32(1 << 4);
 constexpr auto irq_wakeup           = u8(10);
 constexpr auto irq_wakeup_priority  = u8(1);
 
-WakeReason           reason;
-u8                   charger_cc = 14; // 300 mA
-WakeHandler          wake_handler;
-volatile u32         wake_count;
+auto          reason       = WakeReason();
+auto          charger_cc   = u8(14); // 300 mA
+auto          wake_handler = WakeHandler();
+volatile auto wake_count   = u32(0);
 
 auto port_regs(const u32 port) -> hw::port_flash::Regs& {
     return *(hw::port_flash::Regs*)(PORTA_BASE + (PORTB_BASE - PORTA_BASE) * port);
@@ -168,7 +170,7 @@ RAM auto close_flash(const bool port_b) -> void {
 // the sdk's board_set_soft_poweroff(): every pin an input without pulls but the protected ones
 auto pins_off(const gpio::Line* const wake, const usize wake_count, const gpio::Line* const keep,
               const usize keep_count) -> void {
-    u32  off[4]  = {0xffff, 0xffff, 0xffff, 0xffff};
+    auto off     = noxx::to_array<u32>({0xffff, 0xffff, 0xffff, 0xffff});
     auto protect = [&off](const gpio::Line& line) { off[u32(line.port)] &= ~(1u << line.pin); };
     // the flash: power PD4, clk PD0, do PD1; port a: cs PD3, di PD2; port b: cs PC1, di PC2
     protect({gpio::Port::D, 0});
@@ -437,8 +439,8 @@ auto soft_off(const gpio::Line* const wake, const usize wake_count, const gpio::
     p33::clear_bits(p33::reg::vld_keep, 0x10);
     p33::write(p33::reg::lp_tmr0_con, 0);
     p33::write(p33::reg::lp_tmr1_con, 0);
-    constexpr u8 lp_prp[] = {0x00, 0x02, 0x11, 0x11, 0x33, 0x03}; // P3_LP_PRP0 .. P3_LP_STB6
-    for(auto i = u16(0); i < sizeof(lp_prp); i += 1) {
+    constexpr auto lp_prp = noxx::to_array<u8>({0x00, 0x02, 0x11, 0x11, 0x33, 0x03}); // P3_LP_PRP0 .. P3_LP_STB6
+    for(auto i = u16(0); i < lp_prp.size(); i += 1) {
         p33::write(p33::reg::lp_prp0 + i, lp_prp[i]);
     }
     p33::set_bits(p33::reg::ivs_set, 0x20); // RESET_MASK_SW(0)

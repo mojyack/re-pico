@@ -1,5 +1,6 @@
 #include <app.hpp>
 #include <hal/led.hpp>
+#include <noxx/array.hpp>
 #include <noxx/malloc.hpp>
 
 #include "boot.hpp"
@@ -16,13 +17,13 @@ extern u32 heap_end;
 extern u32 bss_start;
 extern u32 bss_end;
 
-volatile result::Result ram_result;
+volatile auto ram_result = result::Result();
 
 namespace {
-bool taken_over;
-u64  last_wdt_clear;
+auto taken_over     = false;
+auto last_wdt_clear = u64(0);
 
-alignas(8) u8 take_over_stack[0x1000];
+alignas(8) auto take_over_stack = noxx::Array<u8, 0x1000>();
 
 [[noreturn]] auto take_over_main(void (*fn)()) -> void {
     fn();
@@ -33,7 +34,7 @@ alignas(8) u8 take_over_stack[0x1000];
 } // namespace
 
 namespace startup {
-bool from_flash = false;
+auto from_flash = false;
 
 auto boot_info() -> BootInfo {
     return {};
@@ -57,7 +58,7 @@ auto take_over(void (*const fn)()) -> void {
     asm volatile("r0 = %0\n"
                  "sp = %1\n"
                  "goto %2\n" ::"r"(fn),
-                 "r"(take_over_stack + sizeof(take_over_stack)), "r"(take_over_main)
+                 "r"(take_over_stack.data + take_over_stack.size()), "r"(take_over_main)
                  : "r0");
     __builtin_unreachable();
 }

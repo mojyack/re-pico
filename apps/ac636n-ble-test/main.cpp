@@ -2,6 +2,7 @@
 // connection with the ll control procedures and a small gatt server (gap, battery). the run takes the
 // rom's usb over (no 5 s limit) and ends in the download mode again after run_ms, the log stays in ram.
 #include <app.hpp>
+#include <noxx/array.hpp>
 
 #include <freex/store.hpp>
 
@@ -28,7 +29,7 @@ constexpr auto terminate_ms = u32(35'000); // after the start, the connection is
 #define BLE_TEST_VBG_TRIM -1 // the ram run has no band gap trim (the Free3's: 5), the trims are not stored
 #endif
 
-constexpr u8 address[6] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xc0}; // static random (top bits 11), lsb first
+constexpr auto address = noxx::Array<u8, 6>{{0x01, 0x23, 0x45, 0x67, 0x89, 0xc0}}; // static random (top bits 11), lsb first
 
 auto now_ms() -> u32 {
     return u32(time::now() / 1000);
@@ -36,16 +37,16 @@ auto now_ms() -> u32 {
 
 // the gatt database: gap (name, appearance), gatt, battery (level with notifications)
 namespace gatt {
-u8 gap_service[]  = {0x00, 0x18};
-u8 name_decl[]    = {0x02, 0x03, 0x00, 0x00, 0x2a};
-u8 name[]         = {'r', 'e', '-', 'p', 'i', 'c', 'o'};
-u8 appear_decl[]  = {0x02, 0x05, 0x00, 0x01, 0x2a};
-u8 appear[]       = {0xc1, 0x03}; // keyboard
-u8 gatt_service[] = {0x01, 0x18};
-u8 bas_service[]  = {0x0f, 0x18};
-u8 level_decl[]   = {0x12, 0x09, 0x00, 0x19, 0x2a};
-u8 level[]        = {77};
-u8 level_cccd[]   = {0, 0};
+auto gap_service  = noxx::to_array<u8>({0x00, 0x18});
+auto name_decl    = noxx::to_array<u8>({0x02, 0x03, 0x00, 0x00, 0x2a});
+auto name         = noxx::to_array<u8>({'r', 'e', '-', 'p', 'i', 'c', 'o'});
+auto appear_decl  = noxx::to_array<u8>({0x02, 0x05, 0x00, 0x01, 0x2a});
+auto appear       = noxx::to_array<u8>({0xc1, 0x03}); // keyboard
+auto gatt_service = noxx::to_array<u8>({0x01, 0x18});
+auto bas_service  = noxx::to_array<u8>({0x0f, 0x18});
+auto level_decl   = noxx::to_array<u8>({0x12, 0x09, 0x00, 0x19, 0x2a});
+auto level        = noxx::to_array<u8>({77});
+auto level_cccd   = noxx::to_array<u8>({0, 0});
 
 constexpr auto level_handle = u16(9);
 constexpr auto cccd_handle  = u16(10);
@@ -54,18 +55,18 @@ using A = ble::host::Attr;
 
 constexpr auto secure = u8(BLE_TEST_SECURE ? A::Secure : 0);
 
-const A attrs[] = {
-    {0x2800, gap_service, 2, 0},                    // 1
-    {0x2803, name_decl, 5, 0},                      // 2
-    {0x2a00, name, 7, 0},                           // 3
-    {0x2803, appear_decl, 5, 0},                    // 4
-    {0x2a01, appear, 2, 0},                         // 5
-    {0x2800, gatt_service, 2, 0},                   // 6
-    {0x2800, bas_service, 2, 0},                    // 7
-    {0x2803, level_decl, 5, 0},                     // 8
-    {0x2a19, level, 1, secure},                     // 9
-    {0x2902, level_cccd, 2, u8(A::Write | secure)}, // 10
-};
+const auto attrs = noxx::to_array<A>({
+    {0x2800, gap_service.data, 2, 0},                    // 1
+    {0x2803, name_decl.data, 5, 0},                      // 2
+    {0x2a00, name.data, 7, 0},                           // 3
+    {0x2803, appear_decl.data, 5, 0},                    // 4
+    {0x2a01, appear.data, 2, 0},                         // 5
+    {0x2800, gatt_service.data, 2, 0},                   // 6
+    {0x2800, bas_service.data, 2, 0},                    // 7
+    {0x2803, level_decl.data, 5, 0},                     // 8
+    {0x2a19, level.data, 1, secure},                     // 9
+    {0x2902, level_cccd.data, 2, u8(A::Write | secure)}, // 10
+});
 
 constexpr auto slot = u8(0); // the bond's slot in the ble store
 
@@ -91,11 +92,11 @@ auto on_write(const u16 handle) -> void {
 }
 } // namespace gatt
 
-constexpr u8 adv_data[]  = {2, 0x01, 0x06, 3, 0x03, 0x0f, 0x18, 3, 0x19, 0xc1, 0x03};
-constexpr u8 scan_data[] = {8, 0x09, 'r', 'e', '-', 'p', 'i', 'c', 'o'};
+constexpr auto adv_data  = noxx::to_array<u8>({2, 0x01, 0x06, 3, 0x03, 0x0f, 0x18, 3, 0x19, 0xc1, 0x03});
+constexpr auto scan_data = noxx::to_array<u8>({8, 0x09, 'r', 'e', '-', 'p', 'i', 'c', 'o'});
 
 auto start_adv() -> void {
-    ble::adv_start(160, adv_data, sizeof(adv_data), scan_data, sizeof(scan_data)); // 100 ms
+    ble::adv_start(160, adv_data.data, adv_data.size(), scan_data.data, scan_data.size()); // 100 ms
 }
 
 auto print_stats() -> void {
@@ -115,8 +116,8 @@ auto print_channels() -> void {
 
 auto run() -> void {
     {
-        static u8 buf[freex::store_max_data];
-        kb::ble_store::init(buf);
+        static auto buf = noxx::Array<u8, freex::store_max_data>();
+        kb::ble_store::init(buf.data);
     }
     print<"bond in slot {}: {}\n">(gatt::slot, kb::ble_store::bond(gatt::slot) != nullptr);
     // the band gap trim for the ldo trims: uboot's
@@ -129,9 +130,9 @@ auto run() -> void {
                                                                   t.rx_psk3);
     print<"trim: ldo {} {} {} {} {} {} {} {} en {02x}\n">(t.ldo[0], t.ldo[1], t.ldo[2], t.ldo[3], t.ldo[4],
                                                           t.ldo[5], t.ldo[6], t.ldo[7], t.ldo_en);
-    ble::init(address);
+    ble::init(address.data);
     ble::host::init({
-        .attrs    = {gatt::attrs, sizeof(gatt::attrs) / sizeof(gatt::attrs[0])},
+        .attrs    = gatt::attrs,
         .on_write = gatt::on_write,
         .get_ltk  = gatt::get_ltk,
         .on_bond  = gatt::on_bond,
@@ -154,8 +155,8 @@ auto run() -> void {
                 param_requested     = false;
                 gatt::level_cccd[0] = 0;
                 const auto p        = ble::conn_params();
-                u8         peer[6];
-                const auto pt = ble::peer(peer);
+                auto       peer     = noxx::Array<u8, 6>::uninit();
+                const auto pt       = ble::peer(peer.data);
                 print<"{} connected: peer {02x}:{02x}:{02x}:{02x}:{02x}:{02x}/{} win {} +{} interval {} latency {} "
                       "timeout {} hop {} sca {} map {02x}{02x}{02x}{02x}{02x}\n">(
                     now_ms(), peer[5], peer[4], peer[3], peer[2], peer[1], peer[0], pt, p.win_size, p.win_offset,
@@ -196,8 +197,8 @@ auto run() -> void {
     }
     ble::deinit();
     print_stats();
-    const ble::Trace* tr;
-    const auto        n = ble::trace_get(tr);
+    auto       tr = (const ble::Trace*)(nullptr);
+    const auto n  = ble::trace_get(tr);
     print<"trace {} entries at {08x}\n">(n, u32(usize(tr)));
 }
 } // namespace
@@ -205,8 +206,8 @@ auto run() -> void {
 namespace freex::platform {
 // only the ble store's sectors
 auto flash_allowed(const u32 addr, const usize size) -> bool {
-    constexpr u32 sectors[] = {CONFIG_KB_BLE_SECTOR_A, CONFIG_KB_BLE_SECTOR_B};
-    for(const auto s : sectors) {
+    constexpr auto sectors = noxx::to_array<u32>({CONFIG_KB_BLE_SECTOR_A, CONFIG_KB_BLE_SECTOR_B});
+    for(const auto s : sectors.data) {
         if(addr >= s && size <= freex::store_sector && addr - s <= freex::store_sector - size) {
             return true;
         }

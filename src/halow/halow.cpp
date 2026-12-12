@@ -81,7 +81,7 @@ struct MemRange {
     u32 begin;
     u32 end;
 };
-constexpr MemRange memory_ranges[] = {
+constexpr auto memory_ranges = noxx::to_array<MemRange>({
     {0x00170000, 0x00180000}, // host yaps
     {0x00100000, 0x00120000}, // apps dmem
     {0x00120000, 0x00130000}, // mac dmem
@@ -90,10 +90,10 @@ constexpr MemRange memory_ranges[] = {
     {0x00538000, 0x0053C000}, // uphy aon
     {0x00540000, 0x00550000}, // lphy mem
     {0x0055c000, 0x0055e000}, // lphy aon
-};
+});
 
 auto is_memory(const u32 address) -> bool {
-    for(const auto& range : memory_ranges) {
+    for(const auto& range : memory_ranges.data) {
         if(address >= range.begin && address < range.end) {
             return true;
         }
@@ -292,8 +292,8 @@ auto read_u32(const u32 address) -> noxx::Optional<u32> {
     const auto func = is_memory(address) ? arg_func2 : arg_func1;
     ensure(set_window(address, func));
     ensure(sdio_cmd(Cmd::RWExtended, func | arg_addr_inc | (address & 0xffff) << arg_addr_bits | 4));
-    u8 data[4];
-    ensure(cmd53_read_data(data, 4, 0));
+    auto data = noxx::Array<u8, 4>::uninit();
+    ensure(cmd53_read_data(data.data, 4, 0));
     return u32(data[0]) | u32(data[1]) << 8 | u32(data[2]) << 16 | u32(data[3]) << 24;
 }
 
@@ -336,8 +336,8 @@ auto read_multi(u32 address, u8* data, u32 size) -> bool {
 }
 
 auto write_u32(const u32 address, const u32 value) -> bool {
-    const u8 data[4] = {u8(value), u8(value >> 8), u8(value >> 16), u8(value >> 24)};
-    return write_multi(address, data, 4);
+    const auto data = noxx::to_array<u8>({u8(value), u8(value >> 8), u8(value >> 16), u8(value >> 24)});
+    return write_multi(address, data.data, 4);
 }
 
 // write `size` bytes (multiple of 4) to chip memory/registers, splitting across

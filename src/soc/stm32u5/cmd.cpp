@@ -1,6 +1,7 @@
 #include <cmd/cmd.hpp>
 #include <console.hpp>
 #include <coop/promise.hpp>
+#include <noxx/array.hpp>
 
 #include "hw/dbgmcu.hpp"
 
@@ -17,10 +18,10 @@ auto version(Args /*args*/) -> coop::Async<bool> {
     co_return true;
 }
 
-const Command commands[] = {
+const auto commands = noxx::to_array<Command>({
     {"version", "  version           print dbgmcu versions\n", version},
-};
+});
 } // namespace
 
-const Table soc_table = {commands, sizeof(commands) / sizeof(commands[0])};
+const auto soc_table = Table(commands);
 } // namespace cmd

@@ -1,6 +1,7 @@
 #include <coop/ext-event.hpp>
 #include <hal/uart.hpp>
 #include <intrinsics.hpp>
+#include <noxx/array.hpp>
 #include <noxx/bits.hpp>
 #include <noxx/macros/join.hpp>
 
@@ -22,7 +23,7 @@ constexpr auto rx_buf_size = usize(256); // must be a power of two
 
 // single-producer (ISR) / single-consumer (read()) ring buffer.
 // empty when head == tail, full when (head + 1) % size == tail.
-volatile u8   rx_buf[rx_buf_size];
+auto          rx_buf  = noxx::Array<volatile u8, rx_buf_size>();
 volatile auto rx_head = usize(0); // advanced by the ISR
 volatile auto rx_tail = usize(0); // advanced by the reader
 

@@ -5,6 +5,7 @@
 #include <coop/promise.hpp>
 #include <coop/runner.hpp>
 #include <coop/task-handle.hpp>
+#include <noxx/array.hpp>
 #include <split.hpp>
 #if CONFIG_USB_CDC
 #include <coop/ext-event.hpp>
@@ -29,14 +30,14 @@ auto con_cmd(const cmd::Args args) -> coop::Async<bool> {
     co_return true;
 }
 
-const cmd::Command shell_commands[] = {
+const auto shell_commands = noxx::to_array<cmd::Command>({
     {"con", "  con uart|acm      switch console device\n", con_cmd},
-};
-const cmd::Table shell_table = {shell_commands, sizeof(shell_commands) / sizeof(shell_commands[0])};
+});
+const auto shell_table    = cmd::Table(shell_commands);
 #endif
 
 // pointers, to keep this constant-initialized
-const cmd::Table* const tables[] = {
+const auto tables = noxx::to_array<const cmd::Table*>({
 #if CONFIG_USB_CDC
     &shell_table,
 #endif
@@ -46,12 +47,12 @@ const cmd::Table* const tables[] = {
     &cmd::halow_table,
     &cmd::net_table,
 #endif
-};
+});
 
 auto print_help() -> coop::Async<void> {
     co_await con.print("commands:\n"
                        "  help              print this message\n");
-    for(const auto table : tables) {
+    for(const auto table : tables.data) {
         for(auto i = usize(0); i < table->size(); i += 1) {
             co_await con.print((*table)[i].help);
         }
@@ -69,7 +70,7 @@ auto handle_command(const noxx::StringView line) -> coop::Async<bool> {
         co_await print_help();
         co_return true;
     }
-    for(const auto table : tables) {
+    for(const auto table : tables.data) {
         for(auto i = usize(0); i < table->size(); i += 1) {
             const auto& command = (*table)[i];
             if(elms[0] == command.name) {

@@ -1,4 +1,5 @@
 #pragma once
+#include <noxx/array.hpp>
 #include <noxx/int.hpp>
 
 namespace halow {
@@ -36,6 +37,6 @@ constexpr auto crc16(const u8* const data, const usize size) -> u16 {
     return crc;
 }
 
-constexpr u8 cmd0_frame[] = {0x40, 0, 0, 0, 0};
-static_assert(crc7(cmd0_frame, 5) == 0x4a); // known CMD0 crc
+constexpr auto cmd0_frame = noxx::to_array<u8>({0x40, 0, 0, 0, 0});
+static_assert(crc7(cmd0_frame.data, 5) == 0x4a); // known CMD0 crc
 } // namespace halow

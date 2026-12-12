@@ -1,6 +1,8 @@
-#include "irq.hpp"
+#include <noxx/array.hpp>
+
 #include "hw/q32dsp.hpp"
 #include "hw/rom.hpp"
+#include "irq.hpp"
 
 namespace irq {
 namespace {
@@ -14,7 +16,7 @@ struct Saved {
     bool    valid;
 };
 
-Saved saved[max_irqs];
+auto saved = noxx::Array<Saved, max_irqs>();
 
 auto icfg(const u8 index) -> v32& {
     return (&Q32DSP_REGS.icfg00)[index / 8];

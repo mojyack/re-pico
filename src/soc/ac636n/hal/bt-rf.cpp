@@ -1,10 +1,12 @@
-#include "bt-rf.hpp"
+#include <noxx/array.hpp>
+
 #include "../hw/ana.hpp"
 #include "../hw/bt.hpp"
 #include "../hw/clock.hpp"
 #include "../hw/wl.hpp"
 #include "../irq.hpp"
 #include "adc.hpp"
+#include "bt-rf.hpp"
 #include "p33.hpp"
 
 namespace bt_rf {
@@ -28,14 +30,14 @@ auto ana(const u32 n) -> v32& {
 }
 
 // the vco bank boundaries: [i] = the lowest frequency of bank [63] + 1 - i, [63] = the middle bank | 15
-u8 bank_limit[64];
+auto bank_limit = noxx::Array<u8, 64>();
 
 // the pll's frequency table read by the hardware through mdm 0x88 (rf.pll_config_tab): 81 entries of
 // {bank << 2 | 0x200 or 0x600, int << 20 | frac >> 4, 0x124} for 2400.5 + i MHz
-u32 pll_table[243];
+auto pll_table = noxx::Array<u32, 243>();
 
 // the agc table (btagc.c agc_tlb), written to the modem from the last entry down, low word first
-constexpr u64 agc_table[64] = {
+constexpr auto agc_table = noxx::Array<u64, 64>{{
     0x00000000001f,
     0x0000000007e0,
     0xfffffffff800,
@@ -100,12 +102,12 @@ constexpr u64 agc_table[64] = {
     0x00000f22faed,
     0x00000f21f9ef,
     0x00000f20f8f1,
-};
+}};
 
-constexpr u32 txpwr_table[10] = {0x73a2d1, 0x73a2d1, 0x73a2d1, 0x73a2d1, 0x73a2d1,
-                                 0x73a2d1, 0x73a2d1, 0x73a2d1, 0x73a2d1, 0x73a2d1};
-constexpr u32 txset_table[10] = {0xf006f2, 0xf00ef2, 0xf01ef2, 0xf03ef2, 0xf07ef2,
-                                 0xf0fef2, 0xf1fef2, 0xf3fef2, 0xf7fef2, 0xfffef2};
+constexpr auto txpwr_table = noxx::Array<u32, 10>{{0x73a2d1, 0x73a2d1, 0x73a2d1, 0x73a2d1, 0x73a2d1,
+                                                   0x73a2d1, 0x73a2d1, 0x73a2d1, 0x73a2d1, 0x73a2d1}};
+constexpr auto txset_table = noxx::Array<u32, 10>{{0xf006f2, 0xf00ef2, 0xf01ef2, 0xf03ef2, 0xf07ef2,
+                                                   0xf0fef2, 0xf1fef2, 0xf3fef2, 0xf7fef2, 0xfffef2}};
 // the sdk's bt_get_pwr_max_level for BT_NORMAL
 constexpr auto max_level = u8(9);
 
@@ -263,7 +265,7 @@ auto bank_scan(const u32 freq) -> u8 {
 }
 
 auto pll_config_init() -> void {
-    mdm(hw::bt::mdm_reg::pll_table) = u32(reinterpret_cast<usize>(pll_table));
+    mdm(hw::bt::mdm_reg::pll_table) = u32(reinterpret_cast<usize>(pll_table.data));
     for(auto i = u32(0); i < 81; i += 1) {
         const auto bank  = u32(pll_bank(u8(120 + i)));
         auto       ratio = pll_ratio(i);
@@ -307,7 +309,7 @@ auto agc_init() -> void {
 
 // ---- trims (analog.c set_bt_trim_mode, bt_ldo_trim)
 
-Trim trim;
+auto trim = Trim();
 
 auto mset(const u32 off, const u32 bits, const u32 wait = 2) -> void {
     mdm(off) = mdm(off) | bits;
@@ -518,7 +520,7 @@ auto tx_iq_trim() -> void {
 }
 
 // the rx adc's samples (mdm 0xb8 = the buffer, 0xb4 = the capture: bit 21 run, bit 0 the q channel)
-alignas(4) u32 adc_buf[65];
+alignas(4) auto adc_buf = noxx::Array<u32, 65>();
 
 auto rx_dc_trim() -> void {
     analog_part_init();
@@ -534,7 +536,7 @@ auto rx_dc_trim() -> void {
     mdm(0x7c) = mdm(0x7c) | 16;
     touch(mdm(0x24));
     mdm(0x00) = mdm(0x00) & ~0x400'0000u;
-    mdm(0xb8) = u32(reinterpret_cast<usize>(adc_buf));
+    mdm(0xb8) = u32(reinterpret_cast<usize>(adc_buf.data));
     for(auto i = 0; i < 64; i += 1) {
         adc_buf[i] = 0;
     }
@@ -550,7 +552,7 @@ auto rx_dc_trim() -> void {
         }
     }
     // WLA_CON1: i steps bits 0-7 (sign bit 8), q steps bits 9-16 (sign bit 17), stepped until the dc is small
-    u16 count[2] = {0, 0};
+    auto count = noxx::Array<u16, 2>();
     for(auto k = u32(0); k < 2; k += 1) {
         const auto sign  = k == 0 ? 0x100u : 0x2'0000u;
         const auto shift = k == 0 ? 0u : 9u;
@@ -706,7 +708,7 @@ struct LdoField {
     u8  shift;
     u32 mask;
 };
-constexpr LdoField ldo_fields[8] = {
+constexpr auto ldo_fields = noxx::Array<LdoField, 8>{{
     {10, 18, 0x1c'0000},
     {10, 21, 0xe0'0000},
     {10, 24, 0x700'0000},
@@ -715,7 +717,7 @@ constexpr LdoField ldo_fields[8] = {
     {3, 24, 0x700'0000},
     {4, 9, 0x600},
     {6, 10, 0x1c00},
-};
+}};
 
 // set_ldo_trim_res: not used with more than one level at 0 (not measured)
 auto apply_ldo_trim() -> void {

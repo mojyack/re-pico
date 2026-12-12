@@ -1,5 +1,6 @@
 // snapshot of the mask rom's state in the download mode, read back by the host
 #include <app.hpp>
+#include <noxx/array.hpp>
 #include <noxx/platform.hpp>
 
 #include "../../src/soc/ac636n/hw/rom.hpp"
@@ -15,7 +16,7 @@ struct RomState {
 };
 
 extern "C" {
-RomState rom_state;
+auto rom_state = RomState();
 }
 
 namespace {
@@ -42,8 +43,8 @@ auto app_main() -> void {
     copy(&s.chip_id, 0x1e0200, 1);
     copy(s.vectors, 0x31f00, 64);
     // only the registers named in the sdk's p33.h
-    constexpr u8 ranges[][2] = {{0x00, 0x1d}, {0x30, 0x3b}, {0x40, 0x4f}, {0x54, 0x65}, {0x70, 0x75}, {0x80, 0x80}, {0x90, 0x97}, {0xa0, 0xb2}, {0xc0, 0xc7}};
-    for(const auto& r : ranges) {
+    constexpr auto ranges = noxx::to_array<noxx::Array<u8, 2>>({{0x00, 0x1d}, {0x30, 0x3b}, {0x40, 0x4f}, {0x54, 0x65}, {0x70, 0x75}, {0x80, 0x80}, {0x90, 0x97}, {0xa0, 0xb2}, {0xc0, 0xc7}});
+    for(const auto& r : ranges.data) {
         for(auto i = r[0]; i <= r[1]; i += 1) {
             s.p33[i] = p33_rx_1byte(u16(i));
         }

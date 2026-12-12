@@ -14,13 +14,13 @@
 #include <noxx/assert.hpp>
 
 // from link-boot.ld
-extern "C" void* vector[];
-extern u32       bss_start;
-extern u32       bss_end;
-extern u32       data_start;
-extern u32       data_end;
-extern u32       data_load;
-extern u32       stack_top;
+extern "C" noxx::Array<void*, 16 + u32(hw::nvic::IRQ::LpUart1) + 1> vector;
+extern u32                                                          bss_start;
+extern u32                                                          bss_end;
+extern u32                                                          data_start;
+extern u32                                                          data_end;
+extern u32                                                          data_load;
+extern u32                                                          stack_top;
 
 namespace {
 constexpr auto fw_load_base  = usize(0x20000000);
@@ -154,7 +154,7 @@ __attribute__((weak, alias("default_int_handler"))) auto debug_monitor_handler()
 __attribute__((weak, alias("default_int_handler"))) auto pend_sv_call_handler() -> void;
 __attribute__((weak, alias("default_int_handler"))) auto systick_handler() -> void;
 
-__attribute__((used, section(".vector"))) void* vector[16 + u32(hw::nvic::IRQ::LpUart1) + 1] = {
+__attribute__((used, section(".vector"))) auto vector = noxx::Array<void*, 16 + u32(hw::nvic::IRQ::LpUart1) + 1>{{
     (void*)&stack_top,
     (void*)&entry,
     (void*)&nmi_handler,
@@ -172,5 +172,5 @@ __attribute__((used, section(".vector"))) void* vector[16 + u32(hw::nvic::IRQ::L
     (void*)&pend_sv_call_handler,
     (void*)&systick_handler,
     [16 + u32(hw::nvic::IRQ::LpUart1)] = (void*)&lpuart1_irq_handler,
-};
+}};
 }

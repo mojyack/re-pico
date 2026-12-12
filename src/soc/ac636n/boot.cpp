@@ -20,7 +20,7 @@ constexpr auto boot_state_usb_soft_key = u32(2);
 
 // at a fixed address (0x31ac0, the linker script's .boot_keep, as hanlinyue-freex), not cleared at start-up.
 // volatile: the compiler must not assume the start value (lto shrank the magic into a flag otherwise)
-[[gnu::section(".boot_keep")]] volatile Keep keep;
+[[gnu::section(".boot_keep")]] volatile auto keep = Keep();
 
 auto check_of(const u32 magic, const u32 unhealthy, const u32 boots, const u32 request) -> u32 {
     return ~(magic ^ unhealthy ^ (boots << 1) ^ (request << 2));

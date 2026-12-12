@@ -2,6 +2,7 @@
 // interrupt, an interrupt from TIMER1 next to the rom's usb interrupt, the watchdog
 #include <app.hpp>
 #include <hal/time.hpp>
+#include <noxx/array.hpp>
 #include <noxx/format.hpp>
 #include <noxx/platform.hpp>
 
@@ -65,7 +66,7 @@ auto check_overflow() -> void {
     print<"overflow: {}\n">(a < b && b < expect && c > expect && c - b < 60'000 ? "ok" : "failed");
 }
 
-volatile u32 timer1_count;
+volatile auto timer1_count = u32(0);
 
 [[gnu::interrupt]] auto timer1_isr() -> void {
     TIMER1_REGS.con |= 1 << 14;
@@ -117,8 +118,8 @@ auto check_gpio() -> void {
     print<"gpio: rom porta dir {x} die {x} pu {x} portb dir {x} die {x} pu {x} out {x}\n">(
         u32(save_a.dir), u32(save_a.die), u32(save_a.pu), u32(save_b.dir), u32(save_b.die), u32(save_b.pu), u32(save_b.out));
 
-    constexpr gpio::Line keys[] = {GPIO_LINE(A, 5), GPIO_LINE(B, 3), GPIO_LINE(B, 1), GPIO_LINE(A, 6)};
-    for(const auto& key : keys) {
+    constexpr auto keys = noxx::to_array<gpio::Line>({GPIO_LINE(A, 5), GPIO_LINE(B, 3), GPIO_LINE(B, 1), GPIO_LINE(A, 6)});
+    for(const auto& key : keys.data) {
         gpio::configure(key, gpio::Pull::Up);
         gpio::configure(key, gpio::Mode::Input);
     }
@@ -147,14 +148,14 @@ auto check_keys() -> void {
     const auto save_a = PORTA_REGS.pu, save_a_dir = PORTA_REGS.dir, save_a_die = PORTA_REGS.die;
     const auto save_b = PORTB_REGS.pu, save_b_dir = PORTB_REGS.dir, save_b_die = PORTB_REGS.die;
 
-    constexpr gpio::Line  keys[]  = {GPIO_LINE(A, 5), GPIO_LINE(B, 3), GPIO_LINE(B, 1), GPIO_LINE(A, 6)};
-    constexpr const char* names[] = {"power", "k1", "k2", "k3"};
-    for(const auto& key : keys) {
+    constexpr auto keys  = noxx::to_array<gpio::Line>({GPIO_LINE(A, 5), GPIO_LINE(B, 3), GPIO_LINE(B, 1), GPIO_LINE(A, 6)});
+    constexpr auto names = noxx::to_array<const char*>({"power", "k1", "k2", "k3"});
+    for(const auto& key : keys.data) {
         gpio::configure(key, gpio::Pull::Up);
         gpio::configure(key, gpio::Mode::Input);
     }
     time::delay(1000);
-    u32 low_ms[4] = {};
+    auto low_ms = noxx::Array<u32, 4>();
     for(auto ms = 0; ms < 3000; ms += 1) {
         time::delay(1000);
         for(auto i = 0; i < 4; i += 1) {
@@ -183,9 +184,9 @@ auto check_keys() -> void {
 auto check_led_idle() -> void {
     print<"clock: lsb {} Hz\n">(clock::lsb_hz());
 #if CONFIG_AC636N_LED_CHAIN
-    u8 frame[led_chain::max_leds * 3] = {};
-    frame[3 * 3]                      = 16;
-    led_chain::send(frame, led_chain::max_leds);
+    auto frame   = noxx::Array<u8, led_chain::max_leds * 3>();
+    frame[3 * 3] = 16;
+    led_chain::send(frame.data, led_chain::max_leds);
     time::delay(1'000'000);
     led_chain::off();
 #endif

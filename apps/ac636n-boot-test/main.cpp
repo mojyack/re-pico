@@ -6,6 +6,7 @@
 //   rom's loader must work (a read of the flash with jl-uboot-tool)
 // - AC636N_BOOT_TEST_RESET: chip reset into the flashed firmware
 #include <app.hpp>
+#include <noxx/array.hpp>
 #include <noxx/format.hpp>
 #include <noxx/platform.hpp>
 
@@ -43,8 +44,8 @@ auto app_main() -> void {
 
     print<"usb power: {} (ldo5v_con {x})\n">(boot::usb_power(), p33::read(0xa1));
 
-    const gpio::Line keys[] = {boot_key, power_key};
-    print<"boot key held: {}\n">(boot::keys_held(keys, 2));
+    const auto keys = noxx::to_array<gpio::Line>({boot_key, power_key});
+    print<"boot key held: {}\n">(boot::keys_held(keys.data, 2));
 
     if(boot::keep_valid()) {
         const auto k = boot::keep_get();

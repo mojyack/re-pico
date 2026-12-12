@@ -1,5 +1,6 @@
 // hid, trigger and engine
 #include <assert.h>
+#include <noxx/array.hpp>
 #include <stdio.h>
 #include <string.h>
 
@@ -15,11 +16,11 @@ struct Report {
     u8 data[8];
 };
 
-Report reports[256];
-int    report_count;
-int    fail_sends; // the next n sends fail
-int    profile_events[8];
-int    profile_event_count;
+auto reports             = noxx::Array<Report, 256>();
+auto report_count        = 0;
+auto fail_sends          = 0; // the next n sends fail
+auto profile_events      = noxx::Array<int, 8>();
+auto profile_event_count = 0;
 
 auto clear() -> void {
     report_count        = 0;
@@ -123,19 +124,19 @@ auto test_hid() -> void {
     hid.buttons(0x01, false);
     assert(report_count == 3);
     assert(reports[0].id == HidReport::Mouse && reports[0].size == hid_mouse_size && reports[0].data[0] == 1);
-    const u8 move[] = {0x01, 0xfe, 0xff, 0x2c, 0x01, 0x01, 0x00};
-    assert(memcmp(reports[1].data, move, sizeof(move)) == 0);
+    const auto move = noxx::to_array<u8>({0x01, 0xfe, 0xff, 0x2c, 0x01, 0x01, 0x00});
+    assert(memcmp(reports[1].data, move.data, move.size()) == 0);
     assert(reports[2].data[0] == 0);
 }
 
 // ---- trigger ----
 
-char trace[256];
+auto trace = noxx::Array<char, 256>();
 
 auto trace_emit(const u8 trigger, const bool down) -> void {
-    static const char names[] = "ptdh";
-    const usize       n       = strlen(trace);
-    assert(n + 2 < sizeof(trace));
+    static const auto names = noxx::to_array("ptdh");
+    const auto        n     = usize(strlen(trace.data));
+    assert(n + 2 < trace.size());
     trace[n]     = down ? (char)(names[trigger] - 32) : names[trigger]; // upper case = down
     trace[n + 1] = 0;
 }
@@ -145,10 +146,10 @@ auto run(const u8 slots, const char* script) -> const char* {
     const auto config = TriggerConfig{slots, 200, 250};
     auto       key    = KeyTrigger();
     trace[0]          = 0;
-    const char* p     = script;
+    auto p            = (const char*)(script);
     while(*p) {
-        const char op  = *p++;
-        u32        now = 0;
+        const auto op  = char(*p++);
+        auto       now = u32(0);
         while(*p >= '0' && *p <= '9') {
             now = now * 10 + (u32)(*p++ - '0');
         }
@@ -164,7 +165,7 @@ auto run(const u8 slots, const char* script) -> const char* {
             key.key(config, op == '+', now, trace_emit);
         }
     }
-    return trace;
+    return trace.data;
 }
 
 #define P trigger_bit(Trigger::Press)
@@ -204,14 +205,14 @@ auto test_trigger() -> void {
     key.cancel();
     key.tick(config, 500, trace_emit);
     key.key(config, false, 600, trace_emit);
-    expect(trace, "", "cancelled");
+    expect(trace.data, "", "cancelled");
     assert(key.state == KeyTrigger::State::Idle && !key.busy());
     // timer wrap
     key.key(config, true, 0xffffff00u, trace_emit);
     key.tick(config, 0xffffff00u + 199, trace_emit);
-    expect(trace, "", "wrap, before");
+    expect(trace.data, "", "wrap, before");
     key.tick(config, 0x00000010u, trace_emit);
-    expect(trace, "H", "wrap, hold");
+    expect(trace.data, "H", "wrap, hold");
 }
 
 // ---- engine ----
@@ -437,9 +438,9 @@ auto ticks(Engine& engine, u32 from, u32 to) -> void {
 }
 
 auto test_timed() -> void {
-    static auto      map = Keymap();
-    static MacroStep steps[16];
-    map = Keymap();
+    static auto map   = Keymap();
+    static auto steps = noxx::Array<MacroStep, 16>();
+    map               = Keymap();
     // 0-3: tap a, delay 100, shift down, tap b (shift held at the end: released by the stop)
     steps[0] = step(MacroOp::Tap, key_action(0x04, 0));
     steps[1] = delay(100);
@@ -451,7 +452,7 @@ auto test_timed() -> void {
     steps[4]       = step(MacroOp::Down, btn);
     steps[5]       = delay(30);
     steps[6]       = step(MacroOp::Up, btn);
-    map.steps      = steps;
+    map.steps      = steps.data;
     map.step_count = 7;
 
     map.keys[0][0].actions[Trigger::Press] = macro_action(0, 4, MacroMode::Once, 2);
@@ -536,7 +537,7 @@ auto test_timed() -> void {
     engine.key(2, false, 3211); // second tap -> stop
     assert(!engine.busy());
     assert(reports[report_count - 1].data[0] == 0);
-    const int n = report_count;
+    const auto n = int(report_count);
     ticks(engine, 3215, 3400);
     assert(report_count == n);
 

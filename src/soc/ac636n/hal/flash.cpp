@@ -1,4 +1,5 @@
 #include <noxx/algorithm.hpp>
+#include <noxx/array.hpp>
 
 #include "../hw/dsp.hpp"
 #include "../hw/iomap.hpp"
@@ -57,7 +58,7 @@ constexpr auto spi_baud      = u32(3);
 
 // the flash's pins: 0 = port a (cs PD3, di PD2), 1 = port b (cs PC1, di PC2); both: clk PD0, do PD1,
 // hold PC4
-u8 port;
+auto port = u8(0);
 
 // what suspend() changes, put back by resume()
 struct Saved {
@@ -65,7 +66,7 @@ struct Saved {
     u32 pd_out, pd_dir, pd_pu, pd_pd;
     u32 spi_con, spi_baud, iomap_con0, iomap_con1;
 };
-Saved saved;
+auto saved = Saved();
 
 RAM auto input_pull_up(hw::port_flash::Regs& r, const u32 mask) -> void {
     r.pu  = r.pu | mask;
@@ -231,12 +232,12 @@ RAM auto exit_continuous() -> bool {
 RAM auto enter_continuous() -> void {
     const auto quad = sfc_mode() == 7;
     // element by element: an initializer would be copied from .rodata
-    u8 addr_mode[4];
+    u8 addr_mode[4]; // lint: allow (ram code: Array's members may stay in the flash)
     addr_mode[0] = 0;
     addr_mode[1] = 0;
     addr_mode[2] = 0;
     addr_mode[3] = continuous_mode;
-    u8 buf[2];
+    u8 buf[2]; // lint: allow
     cs(false);
     write_byte(quad ? cmd_quad_io_read : cmd_dual_io_read);
     write_wide(addr_mode, 4);
@@ -347,11 +348,11 @@ auto erase_sector(const u32 addr) -> bool {
 
 auto program(u32 addr, const u8* data, usize size) -> bool {
     // through ram: the data may be in the flash (.rodata)
-    u8 page[page_size];
+    auto page = noxx::Array<u8, page_size>::uninit();
     while(size > 0) {
         const auto n = noxx::min(usize(page_size - addr % page_size), size);
-        memcpy(page, data, n);
-        if(!program_raw(addr, page, n)) {
+        memcpy(page.data, data, n);
+        if(!program_raw(addr, page.data, n)) {
             return false;
         }
         addr += n;
@@ -366,8 +367,8 @@ auto read_uid(u8* const uid) -> void {
 }
 
 auto read_id() -> u32 {
-    u8 id[3];
-    read_reg(cmd_read_id, 0, id, 3);
+    auto id = noxx::Array<u8, 3>::uninit();
+    read_reg(cmd_read_id, 0, id.data, 3);
     return u32(id[0]) << 16 | u32(id[1]) << 8 | id[2];
 }
 

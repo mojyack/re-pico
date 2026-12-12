@@ -196,7 +196,7 @@ auto mac_cmd(const Args /*elms*/) -> coop::Async<bool> {
     co_return true;
 }
 
-const Command commands[] = {
+const auto commands = noxx::to_array<Command>({
     {"halow", R"(  halow ...         control mm8108
     halow init                       init pins, download firmwares, start command channel
     halow ver                        query firmware version over command channel
@@ -211,8 +211,8 @@ const Command commands[] = {
 )",
      halow_cmd},
     {"mac", "  mac               print halow mac address\n", mac_cmd},
-};
+});
 } // namespace
 
-const Table halow_table = {commands, sizeof(commands) / sizeof(commands[0])};
+const auto halow_table = Table(commands);
 } // namespace cmd

@@ -10,6 +10,7 @@
 //    idle loop.
 #include <app.hpp>
 #include <hal/led.hpp>
+#include <noxx/array.hpp>
 #if CONFIG_USB
 #include <hal/usb.hpp>
 #endif
@@ -42,10 +43,10 @@ extern u32 heap_end[];
 
 // the log of the last boot, kept across resets (not cleared before the early boot decided to stay):
 // read it from the download mode with tools/ac636n-ram.py log
-[[gnu::section(".ram_result")]] volatile result::Result ram_result;
+[[gnu::section(".ram_result")]] volatile auto ram_result = result::Result();
 
 namespace startup {
-bool from_flash = true;
+auto from_flash = true;
 
 namespace {
 // boots in a row that did not become healthy, the next one enters the download mode (with usb power)
@@ -65,9 +66,9 @@ struct Boot {
     bool       requested;
 };
 
-Boot boot_state;
-bool healthy;
-u64  last_wdt_clear;
+auto boot_state     = Boot();
+auto healthy        = false;
+auto last_wdt_clear = u64(0);
 
 auto copy_words(u32* dest, const u32* src, const u32* src_end) -> void {
     while(src < src_end) {
@@ -94,12 +95,12 @@ auto early_boot() -> void {
     }
 
     // 3. into the rom's download mode, only with usb power (the rom needs the host)
-    const auto           k      = boot::keep_get();
-    constexpr gpio::Line keys[] = {CONFIG_AC636N_BOOT_KEY, CONFIG_AC636N_PINR_KEY};
-    boot_state.usb              = boot::usb_power();
-    boot_state.key              = boot::keys_held(keys, 2);
-    boot_state.hung             = k.unhealthy > crash_limit;
-    boot_state.requested        = request == boot::Request::Download;
+    const auto     k     = boot::keep_get();
+    constexpr auto keys  = noxx::to_array<gpio::Line>({CONFIG_AC636N_BOOT_KEY, CONFIG_AC636N_PINR_KEY});
+    boot_state.usb       = boot::usb_power();
+    boot_state.key       = boot::keys_held(keys.data, 2);
+    boot_state.hung      = k.unhealthy > crash_limit;
+    boot_state.requested = request == boot::Request::Download;
     if(boot_state.usb && (boot_state.key || boot_state.hung || boot_state.requested)) {
         boot::keep_store(0, k.boots, boot::Request::None);
         boot::enter_download_mode();
@@ -156,7 +157,9 @@ auto boot_state_log() -> void {
     print<"boot: record {} (unhealthy {} boots {} request {x}), usb {} key {} hung {} requested {}\n">(
         b.keep_valid ? "valid" : "new", k.unhealthy, k.boots, k.request, b.usb, b.key, b.hung, b.requested);
     print<"boot: pinr {x} wdt {x}\n">(boot::get_pinr_raw(), wdt::get_config());
-    u32 sp, usp, ssp;
+    auto sp  = u32();
+    auto usp = u32();
+    auto ssp = u32();
     asm volatile("%0 = sp" : "=r"(sp));
     asm volatile("%0 = usp" : "=r"(usp));
     asm volatile("%0 = ssp" : "=r"(ssp));
@@ -189,10 +192,13 @@ struct Crash {
 };
 constexpr auto crash_magic = u32(0x48535243); // "CRSH"
 
-[[gnu::section(".crash_record")]] volatile Crash crash_record;
+[[gnu::section(".crash_record")]] volatile auto crash_record = Crash();
 
 [[gnu::interrupt]] auto exception_isr() -> void {
-    u32 reti, rets, psr, sp;
+    auto reti = u32();
+    auto rets = u32();
+    auto psr  = u32();
+    auto sp   = u32();
     asm volatile("%0 = reti" : "=r"(reti));
     asm volatile("%0 = rets" : "=r"(rets));
     asm volatile("%0 = psr" : "=r"(psr));
@@ -230,7 +236,7 @@ auto crash_log() -> void {
 
 [[noreturn]] auto flash_main(const u32* const info) -> void {
     // uboot's boot info, before the ram is cleared
-    u32 info_copy[6] = {};
+    auto info_copy = noxx::Array<u32, 6>();
     if(u32(info) >= 0x10000 && u32(info) < 0x32000 - sizeof(info_copy)) {
         for(auto i = 0; i < 6; i += 1) {
             info_copy[i] = info[i];
@@ -250,7 +256,7 @@ auto crash_log() -> void {
 
     // interrupts off as the sdk's startup.S (icfg bit 9: cli / sti, bit 8: a second gate)
     {
-        u32 icfg;
+        auto icfg = u32();
         asm volatile("%0 = icfg" : "=r"(icfg));
         icfg &= ~u32(0x300);
         asm volatile("icfg = %0" ::"r"(icfg));
@@ -268,7 +274,7 @@ auto crash_log() -> void {
     noxx::set_heap(heap_start, usize(heap_end) - usize(heap_start));
     // interrupts on: bit 8 here, bit 9 through the rom's counter (0 -> sti)
     {
-        u32 icfg;
+        auto icfg = u32();
         asm volatile("%0 = icfg" : "=r"(icfg));
         asm volatile("icfg = %0" ::"r"(icfg | 0x100));
         asm volatile("sti");

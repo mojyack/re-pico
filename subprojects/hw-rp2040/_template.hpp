@@ -6,7 +6,7 @@
 
 namespace hw::ns {
 struct Reg {
-    static constexpr u32 MASK = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0000);
+    constexpr static auto MASK = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0000);
 };
 
 struct Regs {

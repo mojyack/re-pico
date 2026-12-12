@@ -26,8 +26,8 @@ auto sum(const u8* const data, const usize size) -> u32 {
     return s;
 }
 
-noxx::Array<u8, flash::sector_size> saved;
-noxx::Array<u8, flash::sector_size> buf;
+auto saved = noxx::Array<u8, flash::sector_size>();
+auto buf   = noxx::Array<u8, flash::sector_size>();
 
 #ifdef SFC_TEST_SECTOR
 auto all(const u8* const data, const usize size, const u8 value) -> bool {
@@ -79,8 +79,8 @@ auto app_main() -> void {
     const auto s = flash::state();
     print<"sfc: con {08x} baud {08x} base {08x}\n">(s.sfc_con, s.sfc_baud, s.sfc_base);
     print<"spi0: con {08x} baud {08x} iomap_con1 {08x} port {}\n">(s.spi_con, s.spi_baud, s.iomap_con1, s.port);
-    hw::port_flash::Regs* ports[] = {&PORTC_REGS, &PORTD_REGS};
-    for(const auto* r : ports) {
+    const auto ports = noxx::to_array<hw::port_flash::Regs*>({&PORTC_REGS, &PORTD_REGS});
+    for(const auto* r : ports.data) {
         print<"port{}: out {04x} in {04x} dir {04x} die {04x} pu {04x} pd {04x} hd {04x}\n">(r == &PORTC_REGS ? 'c' : 'd', r->out, r->in, r->dir, r->die, r->pu, r->pd, r->hd);
     }
     print<"iomap: {08x} {08x} {08x} {08x} {08x} {08x}\n">(IOMAP_REGS.con0, IOMAP_REGS.con1, IOMAP_REGS.con2, IOMAP_REGS.con3, IOMAP_REGS.con4, IOMAP_REGS.con5);
@@ -88,8 +88,8 @@ auto app_main() -> void {
     auto uid = noxx::Array<u8, flash::uid_size>();
     flash::read_uid(uid.data);
     print_hex("uid", 0, uid.data, uid.size());
-    constexpr u32 addrs[] = {0, 0x1000, 0x75000, 0x76000, 0x77000, 0x7f000};
-    for(const auto addr : addrs) {
+    constexpr auto addrs = noxx::to_array<u32>({0, 0x1000, 0x75000, 0x76000, 0x77000, 0x7f000});
+    for(const auto addr : addrs.data) {
         flash::read(addr, buf.data, 16);
         print_hex("read", addr, buf.data, 16);
     }

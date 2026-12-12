@@ -2,6 +2,7 @@
 #include "hw/spi-flash/w25q80.hpp"
 #include "hw/ssi.hpp"
 
+#include <noxx/array.hpp>
 #include <noxx/macros/join.hpp>
 
 extern "C" {
@@ -63,5 +64,5 @@ __attribute__((section(".boot2"))) auto boot_stage2() -> void {
     asm("bx %0" ::"r"(((void**)M0PLUS_REGS.vector_table_offset)[1]));       // jump to entry
 }
 
-__attribute__((used, section(".crc"))) u8 crc[4] = {'c', 'r', 'c', 'p'};
+__attribute__((used, section(".crc"))) auto crc = noxx::to_array<u8>({'c', 'r', 'c', 'p'});
 }

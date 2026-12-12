@@ -1,3 +1,4 @@
+#include <noxx/array.hpp>
 #include <noxx/optional.hpp>
 
 #include "../../../ble/sec.hpp"
@@ -52,22 +53,22 @@ constexpr auto rx_stride = u32(20 + 256);
 constexpr auto tx_off    = rx_off + 2 * rx_stride;
 constexpr auto tx_stride = u32(20 + 44);
 constexpr auto xmem_size = tx_off + 2 * tx_stride;
-alignas(4) u8 xmem[xmem_size];
+alignas(4) auto xmem     = noxx::Array<u8, xmem_size>();
 
 auto fp() -> BleParam& {
-    return *reinterpret_cast<BleParam*>(xmem + fp_off);
+    return *reinterpret_cast<BleParam*>(xmem.data + fp_off);
 }
 
 auto off(const void* const p) -> u16 {
-    return u16(static_cast<const u8*>(p) - xmem);
+    return u16(static_cast<const u8*>(p) - xmem.data);
 }
 
 auto rx_data(const u32 slot) -> u8* {
-    return xmem + rx_off + slot * rx_stride + 20;
+    return xmem.data + rx_off + slot * rx_stride + 20;
 }
 
 auto tx_data(const u32 slot) -> u8* {
-    return xmem + tx_off + slot * tx_stride + 20;
+    return xmem.data + tx_off + slot * tx_stride + 20;
 }
 
 auto csync() -> void {
@@ -144,7 +145,7 @@ auto set_channel_map(const u8* const map) -> void {
             num += 1;
         }
     }
-    constexpr u8 adv_mhz[3] = {0, 24, 78};
+    constexpr auto adv_mhz = noxx::Array<u8, 3>{{0, 24, 78}};
     for(auto i = 0u; i < 3; i += 1) {
         f.frq_idx0[37 + i] = u8(37 + i);
         f.frq_tbl0[37 + i] = adv_mhz[i];
@@ -156,7 +157,7 @@ auto set_channel_map(const u8* const map) -> void {
     f.chmap2 = u16(num << 5 | (map[4] & 0x1f));
 }
 
-constexpr u8 all_channels[5] = {0xff, 0xff, 0xff, 0xff, 0x1f};
+constexpr auto all_channels = noxx::Array<u8, 5>{{0xff, 0xff, 0xff, 0xff, 0x1f}};
 
 // __set_winsize: WINCNTL0/1 the receive window of the first packet after an anchor jump (us),
 // WINCNTL2 the normal one (us?)
@@ -233,32 +234,32 @@ auto set_widen_drift(const u32 widen, const u32 win) -> bool {
 }
 
 // le_hw_open's __set_hw_frame_init_4_2 and the local address (__set_local_addr)
-u8 local_addr[6];
+auto local_addr = noxx::Array<u8, 6>();
 
 auto frame_init() -> void {
-    __builtin_memset(xmem, 0, sizeof(xmem));
-    reinterpret_cast<u16*>(xmem)[hw_id] = u16(fp_off | 0x8000);
-    auto& f                             = fp();
-    f.advidx                            = 0xd388;
-    f.widen1                            = 0x51e7;
-    f.bdaddr0                           = 0xbed6;
-    f.bdaddr1                           = 0x8e89;
-    f.crcword0                          = 0x5555;
-    f.crcword1                          = 0x55;
-    f.optcntl                           = 40 | 0x200;
-    f.txptr[0]                          = 1;
-    f.txptr[1]                          = 1;
-    f.intframe                          = 6;
-    f.tx_pwer                           = bt_rf::tx_power(6);
-    f.tx_set                            = bt_rf::tx_set(6);
-    f.pll_comp                          = 0; // no crystal offset
-    f.rfpriocntl                        = 0x101;
-    f.rfpriostat                        = 1;
-    f.txdhdr[0]                         = 1;
-    f.txdhdr[1]                         = 1;
-    f.rxmaxbuf                          = 255;
-    f.ifscnt                            = 0x8295;
-    set_channel_map(all_channels);
+    __builtin_memset(xmem.data, 0, xmem.size());
+    reinterpret_cast<u16*>(xmem.data)[hw_id] = u16(fp_off | 0x8000);
+    auto& f                                  = fp();
+    f.advidx                                 = 0xd388;
+    f.widen1                                 = 0x51e7;
+    f.bdaddr0                                = 0xbed6;
+    f.bdaddr1                                = 0x8e89;
+    f.crcword0                               = 0x5555;
+    f.crcword1                               = 0x55;
+    f.optcntl                                = 40 | 0x200;
+    f.txptr[0]                               = 1;
+    f.txptr[1]                               = 1;
+    f.intframe                               = 6;
+    f.tx_pwer                                = bt_rf::tx_power(6);
+    f.tx_set                                 = bt_rf::tx_set(6);
+    f.pll_comp                               = 0; // no crystal offset
+    f.rfpriocntl                             = 0x101;
+    f.rfpriostat                             = 1;
+    f.txdhdr[0]                              = 1;
+    f.txdhdr[1]                              = 1;
+    f.rxmaxbuf                               = 255;
+    f.ifscnt                                 = 0x8295;
+    set_channel_map(all_channels.data);
     f.format    = f.format | 8;
     f.localadrl = u16(local_addr[1] << 8 | local_addr[0]);
     f.localadrm = u16(local_addr[3] << 8 | local_addr[2]);
@@ -292,7 +293,7 @@ struct Queue {
     }
 };
 
-Queue<Pdu, 8> rx_queue;
+auto rx_queue = Queue<Pdu, 8>();
 // a queued pdu, encrypted when queued (the mic appended)
 struct TxPdu {
     u8 llid;
@@ -300,15 +301,15 @@ struct TxPdu {
     u8 data[max_payload + 4];
 };
 
-Queue<TxPdu, 8> tx_queue;
+auto tx_queue = Queue<TxPdu, 8>();
 
 // link layer encryption: the session key's schedule, the iv, the directions on and their packet counters
-noxx::Optional<crypto::Aes128> enc_aes;
-u8                             enc_iv[8];
-volatile bool                  enc_rx;
-bool                           enc_tx;
-u64                            rx_counter;
-u64                            tx_counter; // the task's
+auto          enc_aes    = noxx::Optional<crypto::Aes128>();
+auto          enc_iv     = noxx::Array<u8, 8>();
+volatile auto enc_rx     = false;
+auto          enc_tx     = false;
+auto          rx_counter = u64(0);
+auto          tx_counter = u64(0); // the task's
 
 // advertising pdus (type, header and payload), copied to the tx slots by the event interrupt
 struct AdvPdu {
@@ -316,30 +317,30 @@ struct AdvPdu {
     u8 len;
     u8 data[37];
 };
-AdvPdu adv_pdu[2];
+auto adv_pdu = noxx::Array<AdvPdu, 2>();
 
-volatile State state_ = State::idle;
-volatile Lost  lost_  = Lost::none;
-Stats          stats_ = {};
-ConnParams     conn   = {};
-u8             peer_addr[6];
-u8             peer_type;
-volatile u16   evt_count;
-bool           tx_busy[2];
-u32            widening; // us
-u32            timeout_us;
-u64            last_rx_us;
-bool           got_rx;         // since the connection started
-bool           rx_in_event;    // any pdu, good or bad, in the current event
-bool           acked_in_event; // a good pdu that acknowledged ours
+volatile auto state_         = State::idle;
+volatile auto lost_          = Lost::none;
+auto          stats_         = Stats();
+auto          conn           = ConnParams();
+auto          peer_addr      = noxx::Array<u8, 6>();
+auto          peer_type      = u8(0);
+volatile auto evt_count      = u16(0);
+auto          tx_busy        = noxx::Array<bool, 2>();
+auto          widening       = u32(0); // us
+auto          timeout_us     = u32(0);
+auto          last_rx_us     = u64(0);
+auto          got_rx         = false; // since the connection started
+auto          rx_in_event    = false; // any pdu, good or bad, in the current event
+auto          acked_in_event = false; // a good pdu that acknowledged ours
 // slave latency (anchor 2 bit 11, the sdk's latency_en / latency_substate / hold_cnt): the events the
 // hardware must not skip from the next one on
-bool latency_on;
-u16  hold_cnt;
+auto latency_on = false;
+auto hold_cnt   = u16(0);
 // the receive window after missed events (ble_window_autozoom): the normal window, the widening added
-u32 window;
-u32 widen_auto;
-u32 evts_since_start;
+auto window           = u32(0);
+auto widen_auto       = u32(0);
+auto evts_since_start = u32(0);
 
 // a pending connection update or channel map update, applied by the event interrupt before its instant
 struct Pending {
@@ -351,14 +352,14 @@ struct Pending {
     u16        chmap_instant;
     u8         channels[5];
 };
-Pending pending;
+auto pending = Pending();
 
 constexpr auto widen_step = u32(100); // us (config_vendor_le_bb 0)
 constexpr auto widen_max  = u32(2000);
 
 // the receive window is reset to the normal one (2 widenings) by the first good pdu after the
 // connection start or an update (link_layer.c __set_conn_winsize)
-bool reset_window;
+auto reset_window = false;
 
 // __set_latency_hold_cnt(0, ...): the next n events at least are listened to
 auto hold_latency(const u16 n) -> void {
@@ -374,8 +375,8 @@ auto latency_manual_hold() -> void {
     }
 }
 
-Trace trace_buf[trace_size];
-u32   trace_n;
+auto trace_buf = noxx::Array<Trace, trace_size>();
+auto trace_n   = u32(0);
 
 auto trace(const char kind, const u16 a, const u16 b, const u8 ch = 0) -> void {
     if(trace_n < trace_size) {
@@ -395,8 +396,8 @@ auto set_adv_tx(const AdvPdu& pdu, const u32 slot) -> void {
 
 // ll_slave_cal_widening: the master's sca and 500 ppm of ours over interval * (latency + 1), in us
 auto cal_widening(const ConnParams& p) -> u32 {
-    constexpr u16 master_sca[8] = {500, 250, 150, 100, 75, 50, 30, 20};
-    const auto    sca           = u32(master_sca[p.hop_sca >> 5]) + 500;
+    constexpr auto master_sca = noxx::Array<u16, 8>{{500, 250, 150, 100, 75, 50, 30, 20}};
+    const auto     sca        = u32(master_sca[p.hop_sca >> 5]) + 500;
     return 2 * (u32(p.interval) * 1250 * sca * (u32(p.latency) + 1) / 1'000'000) + 2;
 }
 
@@ -410,7 +411,7 @@ auto end_connection(const Lost reason) -> void {
 
 // le_hw_ioctrl(6) for the slave, from the rx interrupt of the CONNECT_IND
 auto connect_start(const u8* const data, const u8 txadd) -> void {
-    __builtin_memcpy(peer_addr, data, 6);
+    __builtin_memcpy(peer_addr.data, data, 6);
     peer_type = txadd;
     __builtin_memcpy(&conn, data + 12, sizeof(conn));
     widening = cal_widening(conn);
@@ -478,9 +479,9 @@ auto connect_start(const u8* const data, const u8 txadd) -> void {
 // __hw_tx_process: a free slot (TXBUFnCNTL bit 0, set by the hardware when the central acknowledged it)
 // takes the next pdu, the current one (TXTOG) first. the slots keep their sn, the hardware alternates them.
 auto tx_process() -> void {
-    auto& f   = fp();
-    auto  tog = u32(0);
-    u8    cntl[2];
+    auto& f    = fp();
+    auto  tog  = u32(0);
+    auto  cntl = noxx::Array<u8, 2>::uninit();
     while(true) {
         tog     = f.txtog & 1;
         cntl[0] = f.txbufcntl[0] & 1;
@@ -550,24 +551,24 @@ auto conn_rx(const u32 slot) -> void {
     if(llid == 1 && len == 0) {
         return;
     }
-    u8   buf[max_payload + 4];
+    auto buf  = noxx::Array<u8, max_payload + 4>::uninit();
     auto data = rx_data(slot);
     if(enc_rx && len != 0) {
-        if(len < 4 || len > sizeof(buf)) {
+        if(len < 4 || len > buf.size()) {
             end_connection(Lost::mic);
             return;
         }
-        __builtin_memcpy(buf, data, len);
-        u8 nonce[13];
-        sec::nonce(rx_counter, true, enc_iv, nonce);
-        if(!sec::ccm_decrypt(*enc_aes, nonce, llid, buf, len)) {
+        __builtin_memcpy(buf.data, data, len);
+        auto nonce = noxx::Array<u8, 13>::uninit();
+        sec::nonce(rx_counter, true, enc_iv.data, nonce.data);
+        if(!sec::ccm_decrypt(*enc_aes, nonce.data, llid, buf.data, len)) {
             trace('x', f.evtcount, u16(rx_counter));
             end_connection(Lost::mic);
             return;
         }
         rx_counter += 1;
         len  = u8(len - 4);
-        data = buf;
+        data = buf.data;
     }
     const auto pdu = rx_queue.back();
     if(pdu == nullptr || len > max_payload) {
@@ -605,7 +606,7 @@ auto conn_rx(const u32 slot) -> void {
         const auto data = rx_data(slot);
         if(type == 3) {
             stats_.scan_req += 1;
-        } else if(type == 5 && len == 34 && __builtin_memcmp(data + 6, local_addr, 6) == 0) {
+        } else if(type == 5 && len == 34 && __builtin_memcmp(data + 6, local_addr.data, 6) == 0) {
             connect_start(data, u8((ahdr >> 6) & 1));
             time::wake();
         }
@@ -615,8 +616,8 @@ auto conn_rx(const u32 slot) -> void {
         return;
     }
     // both slots may be full, the one at RXTOG is the older then
-    auto tog = u32(0);
-    u8   cntl[2];
+    auto tog  = u32(0);
+    auto cntl = noxx::Array<u8, 2>::uninit();
     while(true) {
         tog     = f.rxtog & 1;
         cntl[0] = f.rxbufcntl[tog] & 1;
@@ -742,14 +743,14 @@ auto apply_update() -> void {
 } // namespace
 
 auto init(const u8 (&addr)[6]) -> void {
-    __builtin_memcpy(local_addr, addr, 6);
+    __builtin_memcpy(local_addr.data, addr, 6);
     // le_hw_init
     mdm(0x80)     = mdm(0x80) | 1;
     ble(br::con0) = 1;
     ble(0x34)     = 0xb01;
-    __builtin_memset(xmem, 0, sizeof(xmem));
-    mdm(hw::bt::mdm_reg::ble_base) = u32(reinterpret_cast<usize>(xmem));
-    mdm(hw::bt::mdm_reg::ble_end)  = u32(reinterpret_cast<usize>(xmem + sizeof(xmem)));
+    __builtin_memset(xmem.data, 0, xmem.size());
+    mdm(hw::bt::mdm_reg::ble_base) = u32(reinterpret_cast<usize>(xmem.data));
+    mdm(hw::bt::mdm_reg::ble_end)  = u32(reinterpret_cast<usize>(xmem.data + xmem.size()));
     ble(br::con0)                  = ble(br::con0) | 0x2000;
     ble(br::con0)                  = ble(br::con0) | 0x4000;
     ble(br::con0)                  = ble(br::con0) & ~0x10u;
@@ -791,10 +792,10 @@ auto adv_start(const u32 interval_slots, const u8* const adv, const usize adv_le
     const auto al = adv_len > 31 ? 31 : adv_len;
     const auto sl = scan_rsp_len > 31 ? 31 : scan_rsp_len;
     adv_pdu[0]    = {.type = 0, .len = u8(6 + al), .data = {}};
-    __builtin_memcpy(adv_pdu[0].data, local_addr, 6);
+    __builtin_memcpy(adv_pdu[0].data, local_addr.data, 6);
     __builtin_memcpy(adv_pdu[0].data + 6, adv, al);
     adv_pdu[1] = {.type = 4, .len = u8(6 + sl), .data = {}};
-    __builtin_memcpy(adv_pdu[1].data, local_addr, 6);
+    __builtin_memcpy(adv_pdu[1].data, local_addr.data, 6);
     __builtin_memcpy(adv_pdu[1].data + 6, scan_rsp, sl);
 
     // le_hw_advertising
@@ -856,12 +857,12 @@ auto conn_params() -> ConnParams {
 
 auto peer(u8 (&addr)[6]) -> u8 {
     auto lock = irq::Lock();
-    __builtin_memcpy(addr, peer_addr, 6);
+    __builtin_memcpy(addr, peer_addr.data, 6);
     return peer_type;
 }
 
 auto local(u8 (&addr)[6]) -> u8 {
-    __builtin_memcpy(addr, local_addr, 6);
+    __builtin_memcpy(addr, local_addr.data, 6);
     return 1; // static random
 }
 
@@ -892,9 +893,9 @@ auto send(const Pdu& pdu) -> bool {
     p->len  = pdu.len;
     __builtin_memcpy(p->data, pdu.data, pdu.len);
     if(enc_tx && pdu.len != 0) {
-        u8 nonce[13];
-        sec::nonce(tx_counter, false, enc_iv, nonce);
-        sec::ccm_encrypt(*enc_aes, nonce, pdu.llid, p->data, pdu.len);
+        auto nonce = noxx::Array<u8, 13>::uninit();
+        sec::nonce(tx_counter, false, enc_iv.data, nonce.data);
+        sec::ccm_encrypt(*enc_aes, nonce.data, pdu.llid, p->data, pdu.len);
         tx_counter += 1;
         p->len = u8(pdu.len + 4);
     }
@@ -924,13 +925,13 @@ auto conn_update(const ConnParams& params, const u16 instant) -> bool {
         return false;
     }
     // the receive window of the first event: the drift over the old interval and the window offset
-    constexpr u16 master_sca[8] = {500, 250, 150, 100, 75, 50, 30, 20};
-    const auto    sca           = u32(master_sca[conn.hop_sca >> 5]) + 500;
-    const auto    drift         = 2 * (sca * 1250 * (u32(conn.interval) + params.win_offset) / 1'000'000) + 2;
-    pending.params              = params;
-    pending.widening_offset     = widening > drift ? widening + drift : 0;
-    pending.update_instant      = instant;
-    pending.update              = true;
+    constexpr auto master_sca = noxx::Array<u16, 8>{{500, 250, 150, 100, 75, 50, 30, 20}};
+    const auto     sca        = u32(master_sca[conn.hop_sca >> 5]) + 500;
+    const auto     drift      = 2 * (sca * 1250 * (u32(conn.interval) + params.win_offset) / 1'000'000) + 2;
+    pending.params            = params;
+    pending.widening_offset   = widening > drift ? widening + drift : 0;
+    pending.update_instant    = instant;
+    pending.update            = true;
     anchor_set(5, instant);
     set_prio(30);
     if(!before_instant(evt_count, u16(instant - 1))) {
@@ -969,7 +970,7 @@ auto set_session_key(const u8 (&sk)[16], const u8 (&iv)[8]) -> void {
     auto aes  = crypto::Aes128(key);
     auto lock = irq::Lock();
     enc_aes.emplace(aes);
-    __builtin_memcpy(enc_iv, iv, 8);
+    __builtin_memcpy(enc_iv.data, iv, 8);
 }
 
 auto set_rx_encryption(const bool on) -> void {
@@ -984,7 +985,7 @@ auto set_tx_encryption(const bool on) -> void {
 }
 
 auto trace_get(const Trace*& entries) -> u32 {
-    entries = trace_buf;
+    entries = trace_buf.data;
     return trace_n;
 }
 

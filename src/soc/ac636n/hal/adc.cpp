@@ -15,7 +15,7 @@ constexpr auto delay_15 = u32(0xf << 12); // start-up delay 15 * 8 adc clocks
 
 constexpr auto mux_channel = u8(15);
 
-u8 vbg_trim;
+auto vbg_trim = u8(0);
 
 auto run(const u8 channel, const u8 count) -> u16 {
     auto& adc = ADC_REGS;
