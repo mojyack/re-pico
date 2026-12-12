@@ -565,7 +565,9 @@ auto init_radio() -> void {
 
 auto task() -> coop::Async<void> {
     while(true) {
-        co_await coop::wait_for_event(event, running && ble::state() != ble::State::idle ? 100'000 : 1'000'000);
+        // soon again while our pdus wait for their acknowledgement (the end of a terminate)
+        const auto waiting = running && ble::state() == ble::State::connected && ble::tx_pending() != 0;
+        co_await coop::wait_for_event(event, waiting ? 100'000 : 1'000'000);
         if(!running) {
             continue;
         }
