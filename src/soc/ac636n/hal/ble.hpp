@@ -50,6 +50,8 @@ auto stop() -> void;
 
 // the interrupts call time::wake() when they queue a received pdu or change the state
 auto state() -> State;
+// received pdus wait in the queue (recv())
+auto rx_pending() -> bool;
 // why the last connection ended (cleared by adv_start)
 auto lost() -> Lost;
 auto stats() -> Stats;

@@ -9,6 +9,12 @@
 #include "time.hpp"
 
 namespace ble {
+// LL_CONNECTION_UPDATE_IND and LL_CHANNEL_MAP_IND, applied from the rx interrupt (below): a task held up
+// (a p-256 multiplication, a flash erase) must not let an instant pass. false: the instant has passed (the
+// connection is lost)
+auto conn_update(const ConnParams& params, u16 instant) -> bool;
+auto channel_map_update(const u8 (&channels)[5], u16 instant) -> bool;
+
 namespace {
 using hw::bt::ble;
 using hw::bt::mdm;
@@ -572,6 +578,25 @@ auto conn_rx(const u32 slot) -> void {
         len  = u8(len - 4);
         data = buf.data;
     }
+    if(llid == 3 && len == 12 && data[0] == 0x00) {
+        auto       p     = conn;
+        const auto get16 = [data](const usize i) { return u16(data[i] | data[i + 1] << 8); };
+        p.win_size       = data[1];
+        p.win_offset     = get16(2);
+        p.interval       = get16(4);
+        p.latency        = get16(6);
+        p.timeout        = get16(8);
+        if(!conn_update(p, get16(10))) {
+            return;
+        }
+    } else if(llid == 3 && len == 8 && data[0] == 0x01) {
+        auto map = noxx::Array<u8, 5>::uninit();
+        __builtin_memcpy(map.data, data + 1, 5);
+        if(!channel_map_update(map.data, u16(data[6] | data[7] << 8))) {
+            return;
+        }
+    }
+    // (the two above are queued for the host's log)
     const auto pdu = rx_queue.back();
     if(pdu == nullptr || len > max_payload) {
         stats_.rx_drop += 1;
@@ -915,6 +940,10 @@ auto send(const Pdu& pdu) -> bool {
     hold_latency(2);
     latency_manual_hold();
     return true;
+}
+
+auto rx_pending() -> bool {
+    return rx_queue.size() != 0;
 }
 
 auto tx_free() -> usize {

@@ -59,12 +59,6 @@ auto tx_pending() -> usize {
 auto tx_free() -> usize {
     return tx_room;
 }
-auto conn_update(const ConnParams&, u16) -> bool {
-    return true;
-}
-auto channel_map_update(const u8 (&)[5], u16) -> bool {
-    return true;
-}
 auto set_session_key(const u8 (&)[16], const u8 (&)[8]) -> void {}
 auto set_rx_encryption(bool) -> void {}
 auto set_tx_encryption(bool) -> void {}

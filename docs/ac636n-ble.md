@@ -72,6 +72,9 @@ On LL_CONNECTION_UPDATE_IND: anchor 5 = instant. In the event interrupt of the e
 (anchor 3 = instant - 1): `WINCNTL = winsize * 1250 + 625 (+ a widening offset)`, state 7 again, the new
 widening (at most 500 us), anchor 4 = `winoffset * 2 - 1 | 0x8000`, the new interval. The hardware moves the anchor
 at the instant. LL_CHANNEL_MAP_IND: the new map is written in the same event interrupt.
+Both are taken from the rx interrupt (and queued for the host's log only): handled by the task, they were
+lost when it was held up (the p-256 key pair of a pairing request, 535 ms, let BlueZ's early update's instant
+pass, `Lost::instant`).
 
 The hardware reads the descriptor's map and tables at every event: a local change of the map takes effect
 at the next event without any anchor write. For a remapped event it tunes to `FRQ_TBL1[unmapped % used count]`
@@ -105,8 +108,11 @@ controller boundary `src/ble/link.hpp`, which `hal/ble.cpp` implements. Log line
 - `ble::host`: LL_ENC_REQ -> LL_ENC_RSP (random skds, ivs), the ltk (the running pairing's, or the app's
   `get_ltk`), LL_START_ENC_REQ and decryption on (the central sends only empty pdus until its encrypted
   LL_START_ENC_RSP), then encryption on and our LL_START_ENC_RSP; l2cap data is held meanwhile. Pause is
-  answered (seen: BlueZ's HCI_LE_Start_Encryption on an encrypted link, key refresh complete, reads after it). Without a key LL_REJECT_IND (pin or key missing). Attributes with `Attr::Secure` answer insufficient
-  authentication on a plain link (BlueZ then pairs or encrypts).
+  answered (seen: BlueZ's HCI_LE_Start_Encryption on an encrypted link, key refresh complete, reads after
+  it). Without a key LL_REJECT_IND (pin or key missing). Attributes with `Attr::Secure` answer insufficient
+  authentication on a plain link (BlueZ then pairs or encrypts). Att mtu up to 247 (BlueZ asks for 517,
+  gets 247; l2cap frames in 27-byte pdus, sent only when all of them fit the link's 16-entry queue), 128-bit
+  uuids, Stream attributes (writes of any length to a callback: the vendor protocol), read blob.
 - `src/ble/smp.cpp`: le secure connections, just works, as the responder; legacy pairing is refused. P-256 from
   `src/crypto` (one scalar multiplication 534 ms on the AC636N at the rom's clock: the key pair at the pairing
   request, the dhkey after the central's public key). f4 / f5 / f6 checked against the core 3.H appendix d
@@ -118,6 +124,9 @@ controller boundary `src/ble/link.hpp`, which `hal/ble.cpp` implements. Log line
   0x04c11db7 (shift left), one step per read and ~284 kHz; `RAND64H` holds the bits shifted out of it.
   Its state shows in the pairing's nonces, from which the private key generated just before would follow.
 - Bonds: one per slide switch slot in the ble store (`apps/keyboard/ble-store.cpp`), a new pairing replaces it.
+  The keyboard (`apps/keyboard/bt.cpp`) accepts a pairing only while the slot has no bond or in the pairing
+  mode (smp answers pairing not supported, BlueZ then disconnects) and sends the security request after
+  connecting.
 - Seen with BlueZ (ASUS host): `pair` -> bonded, encrypted; a reconnect and a fresh boot encrypt with the
   stored ltk; a secure attribute read makes BlueZ pair on its own (its agent asks to accept).
 

@@ -116,26 +116,14 @@ auto handle(const Pdu& pdu) -> void {
     const auto d  = pdu.data + 1;
     log<"{} ll: rx op {02x} len {}\n">(now_ms(), op, pdu.len);
     switch(op) {
-    case conn_update_ind: {
-        auto p             = conn_params();
-        p.win_size         = d[0];
-        p.win_offset       = get16(d + 1);
-        p.interval         = get16(d + 3);
-        p.latency          = get16(d + 5);
-        p.timeout          = get16(d + 7);
-        const auto instant = get16(d + 9);
+    case conn_update_ind: // applied by the link layer
         log<"  update: win {} +{} interval {} latency {} timeout {} instant {} (now {})\n">(
-            p.win_size, p.win_offset, p.interval, p.latency, p.timeout, instant, event_counter());
-        conn_update(p, instant);
-    } break;
-    case channel_map_ind: {
-        auto map = noxx::Array<u8, 5>::uninit();
-        __builtin_memcpy(map.data, d, 5);
-        const auto instant = get16(d + 5);
-        log<"  chmap {02x}{02x}{02x}{02x}{02x} instant {} (now {})\n">(map[4], map[3], map[2], map[1], map[0], instant,
+            d[0], get16(d + 1), get16(d + 3), get16(d + 5), get16(d + 7), get16(d + 9), event_counter());
+        break;
+    case channel_map_ind:
+        log<"  chmap {02x}{02x}{02x}{02x}{02x} instant {} (now {})\n">(d[4], d[3], d[2], d[1], d[0], get16(d + 5),
                                                                        event_counter());
-        channel_map_update(map.data, instant);
-    } break;
+        break;
     case terminate_ind:
         log<"  terminate: {02x}\n">(d[0]);
         disconnect();
