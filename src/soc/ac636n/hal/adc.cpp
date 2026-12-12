@@ -17,7 +17,8 @@ constexpr auto mux_channel = u8(15);
 
 auto vbg_trim = u8(0);
 
-auto run(const u8 channel, const u8 count) -> u16 {
+// count conversions: their average, each of them in out (if not null)
+auto run(const u8 channel, const usize count, u16* const out = nullptr) -> u16 {
     auto& adc = ADC_REGS;
     adc.con   = 0;
     adc.con   = con::div_96 | con::delay_15 | u32(channel) << 8;
@@ -25,11 +26,15 @@ auto run(const u8 channel, const u8 count) -> u16 {
     adc.con   = adc.con | con::start;
     // the first result after the start-up is dropped
     auto sum = u32(0);
-    for(auto i = 0; i <= count; i += 1) {
+    for(auto i = usize(0); i <= count; i += 1) {
         while(!(adc.con & con::pending)) {
         }
         if(i != 0) {
-            sum += adc.res & 0x3ff;
+            const auto v = u16(adc.res & 0x3ff);
+            sum += v;
+            if(out != nullptr) {
+                out[i - 1] = v;
+            }
         }
         adc.con = adc.con | con::start;
     }
@@ -39,6 +44,17 @@ auto run(const u8 channel, const u8 count) -> u16 {
     adc.con = 0;
     return u16(sum / count);
 }
+
+auto pmu_run(const Pmu pmu, const usize count, u16* const out) -> u16 {
+    // adc_pmu_detect_en(): ANA_CON2 bit 1 (needed for the band gap; left on as the sdk does)
+    p33::set_field(p33::reg::ana_con2, 1, 1, 1);
+    const auto saved = p33::read(p33::reg::ana_con4);
+    p33::write(p33::reg::ana_con4, u8((saved & ~0x0f) | 1 | u8(pmu) << 1));
+    time::delay(100);
+    const auto raw = run(mux_channel, count, out);
+    p33::write(p33::reg::ana_con4, saved);
+    return raw;
+}
 } // namespace
 
 auto sample(const u8 channel, const u8 count) -> u16 {
@@ -46,14 +62,11 @@ auto sample(const u8 channel, const u8 count) -> u16 {
 }
 
 auto sample(const Pmu pmu, const u8 count) -> u16 {
-    // adc_pmu_detect_en(): ANA_CON2 bit 1 (needed for the band gap; left on as the sdk does)
-    p33::set_field(p33::reg::ana_con2, 1, 1, 1);
-    const auto saved = p33::read(p33::reg::ana_con4);
-    p33::write(p33::reg::ana_con4, u8((saved & ~0x0f) | 1 | u8(pmu) << 1));
-    time::delay(100);
-    const auto raw = run(mux_channel, count);
-    p33::write(p33::reg::ana_con4, saved);
-    return raw;
+    return pmu_run(pmu, count, nullptr);
+}
+
+auto samples(const Pmu pmu, const noxx::Span<u16> out) -> void {
+    pmu_run(pmu, out.size(), out.data);
 }
 
 auto set_vbg_trim(const u8 trim) -> void {

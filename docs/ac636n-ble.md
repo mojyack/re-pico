@@ -95,7 +95,9 @@ controller boundary `src/ble/link.hpp`, which `hal/ble.cpp` implements. Log line
 - The baseband does not encrypt: the sdk runs aes-ccm over each data pdu in software around the AES block
   (`ble_hw_encrpty` / `ble_hw_decrypt`, `ccm_memory_v2` at 0x1e4300) and the hardware sends the bytes as given.
   Here `src/ble/sec.cpp` does it with `crypto::Aes128`: the driver encrypts a pdu when it is queued (task) and
-  decrypts in the rx interrupt (a failed mic ends the connection, `Lost::mic`). Nonce: the 39-bit packet counter
+  decrypts in the rx interrupt (a failed mic ends the connection silently, `Lost::mic`: the host sees a
+  supervision timeout; a bad mic of ours makes the host end it with 0x3d; both seen with a bit flipped on
+  purpose). Nonce: the 39-bit packet counter
   lsb first, bit 39 set for central to peripheral, then iv = ivm | ivs (lsb first); the additional data is the
   header's llid; mic 4 bytes. sk = e(ltk, skds | skdm) with the spec's msb-first notation. Checked against the
   core 6.C sample data (sk 99ad1b52..., LL_START_ENC_RSP 9fcda7f448 / a34c13a415). `RXSTAT` other than 1
@@ -103,13 +105,18 @@ controller boundary `src/ble/link.hpp`, which `hal/ble.cpp` implements. Log line
 - `ble::host`: LL_ENC_REQ -> LL_ENC_RSP (random skds, ivs), the ltk (the running pairing's, or the app's
   `get_ltk`), LL_START_ENC_REQ and decryption on (the central sends only empty pdus until its encrypted
   LL_START_ENC_RSP), then encryption on and our LL_START_ENC_RSP; l2cap data is held meanwhile. Pause is
-  answered. Without a key LL_REJECT_IND (pin or key missing). Attributes with `Attr::Secure` answer insufficient
+  answered (seen: BlueZ's HCI_LE_Start_Encryption on an encrypted link, key refresh complete, reads after it). Without a key LL_REJECT_IND (pin or key missing). Attributes with `Attr::Secure` answer insufficient
   authentication on a plain link (BlueZ then pairs or encrypts).
 - `src/ble/smp.cpp`: le secure connections, just works, as the responder; legacy pairing is refused. P-256 from
   `src/crypto` (one scalar multiplication 534 ms on the AC636N at the rom's clock: the key pair at the pairing
   request, the dhkey after the central's public key). f4 / f5 / f6 checked against the core 3.H appendix d
-  vectors (host test in the session notes). The central's identity (irk, address) is taken when distributed.
-- Random numbers: `RAND64L` (0x1e3b00) as the sdk's `get_random_number` (`hal/rng.cpp`).
+  vectors (tests/ble-sec.cpp). The central's identity (irk, address) is taken when distributed.
+- Random numbers (`hal/rng.cpp`): HMAC_DRBG (sha-256, `src/crypto/hmac-drbg`) seeded at `rng::init()` with
+  512 single conversions each of the band gap and vbat (~0.3 s; 2-3 codes of noise, 0.4-0.8 bits of
+  min-entropy each, no correlation with the previous one) hashed with sha-256. The sdk's `get_random_number`
+  reads `RAND64L` (0x1e3b00), which is no random source: a 32-bit galois lfsr with the crc-32 polynomial
+  0x04c11db7 (shift left), one step per read and ~284 kHz; `RAND64H` holds the bits shifted out of it.
+  Its state shows in the pairing's nonces, from which the private key generated just before would follow.
 - Bonds: one per slide switch slot in the ble store (`apps/keyboard/ble-store.cpp`), a new pairing replaces it.
 - Seen with BlueZ (ASUS host): `pair` -> bonded, encrypted; a reconnect and a fresh boot encrypt with the
   stored ltk; a secure attribute read makes BlueZ pair on its own (its agent asks to accept).

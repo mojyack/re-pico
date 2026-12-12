@@ -10,6 +10,9 @@ OBJS-1 += $(OUT)/apps/ac636n-ble-test/main.o \
 		  $(OUT)/ble/smp.o \
 		  $(OUT)/crypto/p256.o \
 		  $(OUT)/soc/ac636n/hal/rng.o \
+		  $(OUT)/crypto/sha256.o \
+		  $(OUT)/crypto/hmac-sha256.o \
+		  $(OUT)/crypto/hmac-drbg.o \
 		  $(OUT)/crypto/aes.o \
 		  $(OUT)/crypto/aes-cmac.o \
 		  $(OUT)/soc/ac636n/hal/adc.o \

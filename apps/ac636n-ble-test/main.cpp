@@ -2,6 +2,7 @@
 // connection with the ll control procedures and a small gatt server (gap, battery). the run takes the
 // rom's usb over (no 5 s limit) and ends in the download mode again after run_ms, the log stays in ram.
 #include <app.hpp>
+#include <hal/rng.hpp>
 #include <noxx/array.hpp>
 
 #include <freex/store.hpp>
@@ -130,6 +131,9 @@ auto run() -> void {
                                                                   t.rx_psk3);
     print<"trim: ldo {} {} {} {} {} {} {} {} en {02x}\n">(t.ldo[0], t.ldo[1], t.ldo[2], t.ldo[3], t.ldo[4],
                                                           t.ldo[5], t.ldo[6], t.ldo[7], t.ldo_en);
+    const auto t1 = time::now();
+    rng::init();
+    print<"rng init {} us\n">(u32(time::now() - t1));
     ble::init(address.data);
     ble::host::init({
         .attrs    = gatt::attrs,

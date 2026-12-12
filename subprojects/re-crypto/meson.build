@@ -17,6 +17,7 @@ crypto_files = files(
     'src/crypto/aes-cmac.cpp',
     'src/crypto/aes-keywrap.cpp',
     'src/crypto/aes.cpp',
+    'src/crypto/hmac-drbg.cpp',
     'src/crypto/hmac-sha256.cpp',
     'src/crypto/kdf.cpp',
     'src/crypto/p256.cpp',
@@ -34,6 +35,7 @@ support_files = files('submodules/nolibc++/tests/noxx-support.cpp')
 foreach name : [
     'sha256',
     'hmac-sha256',
+    'hmac-drbg',
     'aes',
     'aes-cmac',
     'aes-keywrap',
