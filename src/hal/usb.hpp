@@ -12,7 +12,7 @@ auto current_config() -> u8; // 0: unconfigured
 
 #if CONFIG_USB_SERIAL
 constexpr auto serial_number_max = usize(32);
-// provided by the app: the serial number (ascii, up to serial_number_max characters), read by init()
+// provided by the soc: the serial number (ascii, up to serial_number_max characters), read by init()
 auto serial_number() -> const char*;
 #endif
 

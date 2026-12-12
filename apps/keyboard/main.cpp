@@ -134,20 +134,6 @@ auto scan_wake() -> void {
 auto pending_action = freex::PlatformAction::None;
 auto pending_at     = u32(0);
 
-// usb serial number: the first 8 bytes of the flash's unique id in hex (as the jieli sdk)
-auto serial = noxx::Array<char, 17>();
-
-auto make_serial() -> void {
-    auto uid = noxx::Array<u8, flash::uid_size>();
-    flash::read_uid(uid.data);
-    constexpr auto hex = "0123456789ABCDEF";
-    for(auto i = 0; i < 8; i += 1) {
-        serial[i * 2]     = hex[uid[i] >> 4];
-        serial[i * 2 + 1] = hex[uid[i] & 0xf];
-    }
-    serial[16] = '\0';
-}
-
 // the sectors of the stores
 auto flash_allowed(const u32 addr, const usize size) -> bool {
     constexpr auto sectors = noxx::to_array<u32>({CONFIG_KB_CONFIG_SECTOR_A, CONFIG_KB_CONFIG_SECTOR_B, CONFIG_KB_STATE_SECTOR_A, CONFIG_KB_STATE_SECTOR_B,
@@ -318,7 +304,6 @@ auto run() -> void {
     print<"keyboard: start at {} ms\n">(now_ms());
     const auto s = flash::state();
     print<"flash: id {06x}, sfc con {08x}\n">(flash::read_id(), s.sfc_con);
-    make_serial();
     config.init(CONFIG_KB_CONFIG_SECTOR_A, CONFIG_KB_CONFIG_SECTOR_B);
     leds::init();
     persist::init(); // after leds::init(): b and k into the lights
@@ -378,10 +363,6 @@ auto host_profile_note() -> void {
     }
 }
 } // namespace kb
-
-auto usb::serial_number() -> const char* {
-    return kb::serial.data;
-}
 
 namespace freex::platform {
 using namespace kb;

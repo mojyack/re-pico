@@ -1,5 +1,6 @@
 // usb device controller (mentor musb behind USB_CON1, endpoint dma buffers), under the core of
 // src/usb/device.cpp. the sequences follow the sdk's cpu.a (usb.c, usb_phy.c, usb_setup.c).
+#include <hal/usb.hpp>
 #include <noxx/array.hpp>
 #include <noxx/math.hpp>
 #include <noxx/platform.hpp>
@@ -9,6 +10,7 @@
 #include "../hw/usb-io.hpp"
 #include "../hw/usb.hpp"
 #include "../irq.hpp"
+#include "flash.hpp"
 #include "time.hpp"
 
 namespace usb::port {
@@ -333,3 +335,26 @@ auto ep_read(const u8 address, const noxx::Span<u8> buf) -> usize {
     return len;
 }
 } // namespace usb::port
+
+#if CONFIG_USB_SERIAL
+namespace usb {
+namespace {
+// the first 8 bytes of the flash's unique id in hex (as the jieli sdk), read once
+auto serial = noxx::Array<char, 1 + 8 * 2>();
+} // namespace
+
+auto serial_number() -> const char* {
+    if(serial[0] == '\0') {
+        auto uid = noxx::Array<u8, flash::uid_size>();
+        flash::read_uid(uid.data);
+        constexpr auto hex = "0123456789ABCDEF";
+        for(auto i = 0; i < 8; i += 1) {
+            serial[i * 2]     = hex[uid[i] >> 4];
+            serial[i * 2 + 1] = hex[uid[i] & 0xf];
+        }
+        serial[16] = '\0';
+    }
+    return serial.data;
+}
+} // namespace usb
+#endif
