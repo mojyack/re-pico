@@ -1,4 +1,6 @@
 #include "crypto/p256.hpp"
+#include "crypto/p256-comb.hpp"
+#include "crypto/p256-field.hpp"
 #include "util.hpp"
 
 #include <noxx/assert.hpp>
@@ -110,6 +112,161 @@ auto scalar_helpers() -> bool {
     ensure(!p256::scalar_valid(p256::order));
     return true;
 }
+
+// xorshift64 for test values
+auto rnd_state = u64(0x9e3779b97f4a7c15);
+
+auto rnd32() -> u32 {
+    rnd_state ^= rnd_state << 13;
+    rnd_state ^= rnd_state >> 7;
+    rnd_state ^= rnd_state << 17;
+    return u32(rnd_state >> 16);
+}
+
+// random below m, with runs of all-ones and all-zero words now and then
+auto rnd_below(const Bn256& m) -> Bn256 {
+    while(true) {
+        auto r = Bn256();
+        for(auto i = 0; i < 8; i += 1) {
+            const auto kind = rnd32() % 8;
+            r.w[i]          = kind == 0 ? 0 : kind == 1 ? 0xffffffff
+                                                        : rnd32();
+        }
+        if(crypto::bn_cmp(r, m) < 0) {
+            return r;
+        }
+    }
+}
+
+constexpr auto fm = crypto::Field::make(p256::prime);
+
+// the field against the generic montgomery one
+auto field_ops() -> bool {
+    auto pm1 = Bn256();
+    crypto::bn_sub(pm1, p256::prime, Bn256::from_u32(1));
+    auto pm2 = Bn256();
+    crypto::bn_sub(pm2, p256::prime, Bn256::from_u32(2));
+    const auto edges = noxx::to_array<Bn256>({Bn256(), Bn256::from_u32(1), Bn256::from_u32(2), pm1, pm2, p256::gen_x, p256::gen_y,
+                                              Bn256{{0, 0, 0, 0, 0, 0, 0, 0x80000000}}, Bn256{{0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0, 0xffffffff}}});
+    auto       check = [&](const Bn256& a, const Bn256& b) -> bool {
+        // the same montgomery domain (r = 2^256)
+        ensure(crypto::p256::field::mul(a, b) == fm.mul(a, b));
+        ensure(crypto::p256::field::mul(b, a) == fm.mul(a, b));
+        ensure(crypto::p256::field::sqr(a) == fm.sqr(a));
+        ensure(crypto::p256::field::add(a, b) == fm.add(a, b));
+        ensure(crypto::p256::field::sub(a, b) == fm.sub(a, b));
+        ensure(crypto::p256::field::to_mont(a) == fm.to_mont(a));
+        ensure(crypto::p256::field::from_mont(a) == fm.from_mont(a));
+        if(!a.is_zero()) {
+            ensure(crypto::p256::field::mul(a, p256::field_inv(a)) == crypto::p256::field::one);
+        }
+        return true;
+    };
+    for(auto i = usize(0); i < edges.size(); i += 1) {
+        for(auto j = usize(0); j < edges.size(); j += 1) {
+            ensure(check(edges[i], edges[j]));
+        }
+    }
+    for(auto i = 0; i < 2000; i += 1) {
+        ensure(check(rnd_below(p256::prime), rnd_below(p256::prime)));
+    }
+    return true;
+}
+
+// affine double-and-add over the montgomery field: the reference for the scalar multiplications
+auto ref_add(const p256::Point& a, const p256::Point& b) -> p256::Point {
+    if(a.inf) {
+        return b;
+    }
+    if(b.inf) {
+        return a;
+    }
+    const auto ax = fm.to_mont(a.x), ay = fm.to_mont(a.y), bx = fm.to_mont(b.x), by = fm.to_mont(b.y);
+    auto       l = Bn256();
+    if(a.x == b.x) {
+        if(fm.add(ay, by).is_zero()) {
+            return p256::infinity;
+        }
+        const auto x2 = fm.sqr(ax);
+        const auto n  = fm.sub(fm.add(fm.add(x2, x2), x2), fm.to_mont(Bn256::from_u32(3)));
+        l             = fm.mul(n, fm.inv(fm.add(ay, ay)));
+    } else {
+        l = fm.mul(fm.sub(by, ay), fm.inv(fm.sub(bx, ax)));
+    }
+    const auto x = fm.sub(fm.sub(fm.sqr(l), ax), bx);
+    const auto y = fm.sub(fm.mul(l, fm.sub(ax, x)), ay);
+    return p256::Point{fm.from_mont(x), fm.from_mont(y)};
+}
+
+auto ref_mul(const p256::Point& p, const Bn256& k) -> p256::Point {
+    auto r = p256::infinity;
+    for(auto i = usize(256); i > 0; i -= 1) {
+        r = ref_add(r, r);
+        if(k.bit(i - 1)) {
+            r = ref_add(r, p);
+        }
+    }
+    return r;
+}
+
+auto scalar_mul() -> bool {
+    // the comb table
+    for(auto i = 1; i < 16; i += 1) {
+        auto e = Bn256();
+        for(auto j = 0; j < 4; j += 1) {
+            if(i >> j & 1) {
+                e.w[2 * j] = 1;
+            }
+        }
+        const auto q = ref_mul(p256::generator, e);
+        ensure(q.x == fm.from_mont(crypto::p256::comb::table[i - 1].x) && q.y == fm.from_mont(crypto::p256::comb::table[i - 1].y));
+    }
+    auto nm1 = Bn256();
+    crypto::bn_sub(nm1, p256::order, Bn256::from_u32(1));
+    auto all = Bn256();
+    crypto::bn_sub(all, Bn256(), Bn256::from_u32(1));
+    const auto edges = noxx::to_array<Bn256>({Bn256::from_u32(1), Bn256::from_u32(2), Bn256::from_u32(3), Bn256::from_u32(15), Bn256::from_u32(16),
+                                              Bn256::from_u32(17), nm1, all, Bn256{{0, 0, 1, 0, 0, 0, 0, 0}}, Bn256{{0, 0, 0, 0, 0, 0, 1, 0}},
+                                              Bn256{{1, 0, 1, 0, 1, 0, 1, 0}}, Bn256{{0, 0, 0, 0, 0, 0, 0, 0x80000000}}});
+    const auto other = p256::mul(p256::generator, Bn256::from_u32(0x12345));
+    auto       check = [&](const Bn256& k) -> bool {
+        const auto rg = ref_mul(p256::generator, k);
+        ensure(p256::mul_base(k) == rg);
+        ensure(p256::mul(p256::generator, k) == rg);
+        ensure(p256::mul(other, k) == ref_mul(other, k));
+        return true;
+    };
+    for(auto i = usize(0); i < edges.size(); i += 1) {
+        ensure(check(edges[i]));
+    }
+    for(auto i = 0; i < 24; i += 1) {
+        ensure(check(rnd_below(p256::order)));
+    }
+    ensure(p256::mul_base(Bn256()).inf);
+    ensure(p256::mul_base(p256::order).inf);
+    ensure(p256::mul(other, Bn256()).inf);
+    ensure(p256::mul(other, p256::order).inf);
+
+    // the slices
+    const auto  k = rnd_below(p256::order);
+    static auto m = p256::Mul();
+    auto        n = 0;
+    m.start(other, k);
+    ensure(m.busy());
+    while(!m.step()) {
+        n += 1;
+    }
+    ensure(n + 1 == 18 && m.done() && m.result() == ref_mul(other, k));
+    n = 0;
+    m.start_base(k);
+    while(!m.step()) {
+        n += 1;
+    }
+    ensure(n + 1 == 5 && m.result() == ref_mul(p256::generator, k));
+    m.clear();
+    ensure(!m.busy() && !m.done());
+    return true;
+}
 } // namespace
 
 auto main() -> int {
@@ -119,6 +276,8 @@ auto main() -> int {
     ensure(ecdh_rfc5903());
     ensure(field_helpers());
     ensure(scalar_helpers());
+    ensure(field_ops());
+    ensure(scalar_mul());
     printf("pass\n");
     return 0;
 }

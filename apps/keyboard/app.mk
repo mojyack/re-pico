@@ -19,6 +19,7 @@ OBJS-1 += $(OUT)/apps/keyboard/main.o \
 		  $(OUT)/ble/sec.o \
 		  $(OUT)/ble/smp.o \
 		  $(OUT)/crypto/p256.o \
+		  $(OUT)/crypto/p256-field.o \
 		  $(OUT)/crypto/aes.o \
 		  $(OUT)/crypto/aes-cmac.o \
 		  $(OUT)/crypto/sha256.o \

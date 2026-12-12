@@ -19,6 +19,7 @@ crypto_files = files(
     'src/crypto/aes.cpp',
     'src/crypto/hmac-sha256.cpp',
     'src/crypto/kdf.cpp',
+    'src/crypto/p256-field.cpp',
     'src/crypto/p256.cpp',
     'src/crypto/sha256.cpp',
 )

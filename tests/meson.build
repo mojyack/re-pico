@@ -16,7 +16,7 @@ support_files = files('../submodules/nolibc++/tests/noxx-support.cpp')
 tests = {
     'ble-sec': ['../src/ble/sec.cpp', '../src/crypto/aes.cpp', '../src/crypto/aes-cmac.cpp'],
     'ble-host': ['../src/ble/host.cpp', '../src/ble/smp.cpp', '../src/ble/sec.cpp', '../src/crypto/aes.cpp',
-                 '../src/crypto/aes-cmac.cpp', '../src/crypto/p256.cpp'],
+                 '../src/crypto/aes-cmac.cpp', '../src/crypto/p256.cpp', '../src/crypto/p256-field.cpp'],
 }
 
 foreach name, sources : tests

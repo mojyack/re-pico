@@ -15,6 +15,8 @@ CONFIG_FLAGS := -include $(CONFIG)/config.h -include src/config-defaults.h
 
 CFLAGS += -Oz -nostdinc -Isrc $(CONFIG_FLAGS) -DCOOP_FREESTANDING -Wundef -ffunction-sections -MMD -MP -flto
 CXXFLAGS += $(CFLAGS) -std=c++23 -fno-exceptions -fno-rtti -fno-use-cxa-atexit
+# the p-256 field for speed (2.4-3x -Oz on the AC636N; a pairing waits for the scalar multiplications)
+$(OUT)/crypto/p256-field.o: CXXFLAGS += -O2
 LDFLAGS += -nostdlib --gc-sections
 
 # CONFIG_* macros as make variables (string quotes stripped), regenerated and reloaded by make
@@ -78,7 +80,8 @@ OBJS-$(CONFIG_HALOW) += \
 		  $(OUT)/crypto/aes.o \
 		  $(OUT)/crypto/aes-cmac.o \
 		  $(OUT)/crypto/aes-keywrap.o \
-		  $(OUT)/crypto/p256.o
+		  $(OUT)/crypto/p256.o \
+		  $(OUT)/crypto/p256-field.o
 OBJS-$(CONFIG_NET) += \
 		  $(OUT)/net/ip.o \
 		  $(OUT)/net/arp.o \
