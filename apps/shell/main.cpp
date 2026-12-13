@@ -86,16 +86,13 @@ auto console_task = coop::TaskHandle();
 
 auto console_task_main() -> coop::Async<bool> {
     constexpr auto error_value = false;
-loop:
-    co_await con.print("% ");
-    co_unwrap(line, co_await con.read_line());
-    co_await con.print("\n");
-    if(line.size() == 0) {
-        goto loop;
+
+    while(true) {
+        co_await con.print("% ");
+        co_unwrap(line, co_await con.read_line());
+        co_await con.print("\n");
+        co_await handle_command(line);
     }
-    co_await handle_command(line);
-    goto loop;
-    co_return true;
 }
 
 #if CONFIG_USB_CDC
@@ -116,7 +113,6 @@ auto usb_monitor_task_main() -> coop::Async<bool> {
         }
         (co_await coop::reveal_runner())->push_task(console_task_main(), &console_task);
     }
-    co_return true;
 }
 #endif
 } // namespace

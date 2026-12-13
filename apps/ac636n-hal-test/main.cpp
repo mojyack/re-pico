@@ -1,10 +1,11 @@
-// ac636n hal checks in the ram run: time against the usb frame counter, the TIMER0 overflow and its
-// interrupt, an interrupt from TIMER1 next to the rom's usb interrupt, the watchdog
+// ac636n hal checks in the ram run. the config selects the checks:
+// - default: time against the usb frame counter, the TIMER0 overflow and its interrupt, an interrupt
+//   from TIMER1 next to the rom's usb interrupt, the watchdog, the free3's keys and pulls
+// - AC636N_HAL_TEST_LED_IDLE: the lsb clock, the led chain, the idle instruction
+// - AC636N_HAL_TEST_KEYS: the free3's keys pressed during 3 s
 #include <app.hpp>
 #include <hal/time.hpp>
 #include <noxx/array.hpp>
-#include <noxx/format.hpp>
-#include <noxx/platform.hpp>
 
 #include "../../src/soc/ac636n/hal/clock.hpp"
 #include "../../src/soc/ac636n/hal/gpio.hpp"
@@ -15,16 +16,9 @@
 #include "../../src/soc/ac636n/hw/rom.hpp"
 #include "../../src/soc/ac636n/hw/timer.hpp"
 #include "../../src/soc/ac636n/irq.hpp"
+#include "../../src/soc/ac636n/print.hpp"
 
 namespace {
-template <noxx::comptime::String str, class... Args>
-auto print(const Args&... args) -> void {
-    auto s = noxx::format<str>(args...);
-    if(s && s->append('\0')) {
-        noxx::console_out(s->data());
-    }
-}
-
 // low byte of the usb frame number (the host's sof, 1 ms). the high byte is not latched with it.
 auto frame() -> u32 {
     return musb_read_usb(0x0c);
@@ -100,30 +94,42 @@ auto check_wdt() -> void {
     wdt::set_config(rom);
     print<"wdt: rom {} 1s {} restored {}\n">(rom, set, p33::read(p33::reg::wdt_con));
 }
-// free3: keys (active low, released) and the pulls, the ports are restored afterwards
-auto check_gpio() -> void {
-    struct Saved {
-        u32 out, dir, die, pu, pd;
-    };
-    const auto save    = [](const hw::port_flash::Regs& r) { return Saved{r.out, r.dir, r.die, r.pu, r.pd}; };
-    const auto restore = [](hw::port_flash::Regs& r, const Saved& s) {
-        r.out = s.out;
-        r.pu  = s.pu;
-        r.pd  = s.pd;
-        r.die = s.die;
-        r.dir = s.dir;
-    };
-    const auto save_a = save(PORTA_REGS);
-    const auto save_b = save(PORTB_REGS);
-    print<"gpio: rom porta dir {x} die {x} pu {x} portb dir {x} die {x} pu {x} out {x}\n">(
-        u32(save_a.dir), u32(save_a.die), u32(save_a.pu), u32(save_b.dir), u32(save_b.die), u32(save_b.pu), u32(save_b.out));
+// free3, active low
+constexpr auto keys      = noxx::to_array<gpio::Line>({GPIO_LINE(A, 5), GPIO_LINE(B, 3), GPIO_LINE(B, 1), GPIO_LINE(A, 6)});
+constexpr auto key_names = noxx::to_array<const char*>({"power", "k1", "k2", "k3"});
 
-    constexpr auto keys = noxx::to_array<gpio::Line>({GPIO_LINE(A, 5), GPIO_LINE(B, 3), GPIO_LINE(B, 1), GPIO_LINE(A, 6)});
+struct Saved {
+    u32 out, dir, die, pu, pd;
+};
+
+auto save(const hw::port_flash::Regs& r) -> Saved {
+    return {r.out, r.dir, r.die, r.pu, r.pd};
+}
+
+auto restore(hw::port_flash::Regs& r, const Saved& s) -> void {
+    r.out = s.out;
+    r.pu  = s.pu;
+    r.pd  = s.pd;
+    r.die = s.die;
+    r.dir = s.dir;
+}
+
+auto configure_keys() -> void {
     for(const auto& key : keys.data) {
         gpio::configure(key, gpio::Pull::Up);
         gpio::configure(key, gpio::Mode::Input);
     }
     time::delay(1000);
+}
+
+// the keys (released) and the pulls, the ports are restored afterwards
+auto check_gpio() -> void {
+    const auto save_a = save(PORTA_REGS);
+    const auto save_b = save(PORTB_REGS);
+    print<"gpio: rom porta dir {x} die {x} pu {x} portb dir {x} die {x} pu {x} out {x}\n">(
+        u32(save_a.dir), u32(save_a.die), u32(save_a.pu), u32(save_b.dir), u32(save_b.die), u32(save_b.pu), u32(save_b.out));
+
+    configure_keys();
     print<"gpio: keys power {} k1 {} k2 {} k3 {}\n">(gpio::get(keys[0]), gpio::get(keys[1]), gpio::get(keys[2]), gpio::get(keys[3]));
 
     // pb2 (led power) with the pulls only: it reads 0 as an output even when driven high
@@ -142,23 +148,17 @@ auto check_gpio() -> void {
     restore(PORTB_REGS, save_b);
 }
 
-// free3: poll the keys for 3 s and report which went low (press them during the run).
+// poll the keys for 3 s and report which went low (press them during the run).
 // pb1 is the rom's pinr key (reset after 8 s held), a short press is safe.
 auto check_keys() -> void {
-    const auto save_a = PORTA_REGS.pu, save_a_dir = PORTA_REGS.dir, save_a_die = PORTA_REGS.die;
-    const auto save_b = PORTB_REGS.pu, save_b_dir = PORTB_REGS.dir, save_b_die = PORTB_REGS.die;
+    const auto save_a = save(PORTA_REGS);
+    const auto save_b = save(PORTB_REGS);
 
-    constexpr auto keys  = noxx::to_array<gpio::Line>({GPIO_LINE(A, 5), GPIO_LINE(B, 3), GPIO_LINE(B, 1), GPIO_LINE(A, 6)});
-    constexpr auto names = noxx::to_array<const char*>({"power", "k1", "k2", "k3"});
-    for(const auto& key : keys.data) {
-        gpio::configure(key, gpio::Pull::Up);
-        gpio::configure(key, gpio::Mode::Input);
-    }
-    time::delay(1000);
-    auto low_ms = noxx::Array<u32, 4>();
+    configure_keys();
+    auto low_ms = noxx::Array<u32, keys.size()>();
     for(auto ms = 0; ms < 3000; ms += 1) {
         time::delay(1000);
-        for(auto i = 0; i < 4; i += 1) {
+        for(auto i = 0u; i < keys.size(); i += 1) {
             if(!gpio::get(keys[i])) {
                 low_ms[i] += 1;
             }
@@ -167,26 +167,23 @@ auto check_keys() -> void {
             wdt::clear();
         }
     }
-    for(auto i = 0; i < 4; i += 1) {
-        print<"keys: {} low {} ms\n">(names[i], low_ms[i]);
+    for(auto i = 0u; i < keys.size(); i += 1) {
+        print<"keys: {} low {} ms\n">(key_names[i], low_ms[i]);
     }
 
-    PORTA_REGS.pu  = save_a;
-    PORTA_REGS.die = save_a_die;
-    PORTA_REGS.dir = save_a_dir;
-    PORTB_REGS.pu  = save_b;
-    PORTB_REGS.die = save_b_die;
-    PORTB_REGS.dir = save_b_dir;
+    restore(PORTA_REGS, save_a);
+    restore(PORTB_REGS, save_b);
 }
-} // namespace
 
 // the lsb clock, the led chain (m1 green for 1 s, then dark) and the idle instruction (TIMER1 wakes it)
 auto check_led_idle() -> void {
     print<"clock: lsb {} Hz\n">(clock::lsb_hz());
 #if CONFIG_AC636N_LED_CHAIN
-    auto frame   = noxx::Array<u8, led_chain::max_leds * 3>();
-    frame[3 * 3] = 16;
-    led_chain::send(frame.data, led_chain::max_leds);
+    // m1 is the 4th, the leds after it dark
+    constexpr auto m1    = 3;
+    auto           frame = noxx::Array<u8, (m1 + 1) * 3>();
+    frame[m1 * 3]        = 16;
+    led_chain::send(frame.data, m1 + 1);
     time::delay(1'000'000);
     led_chain::off();
 #endif
@@ -198,19 +195,18 @@ auto check_led_idle() -> void {
     print<"idle: {} sleeps, {} us asleep, {} us total\n">(s.sleeps, u32(s.slept_us), u32(time::now() - start));
     irq::uninstall(irq::index::timer1);
 }
+} // namespace
 
 auto app_main() -> void {
 #if defined(AC636N_HAL_TEST_LED_IDLE)
     check_led_idle();
-    return;
-#endif
-#if defined(AC636N_HAL_TEST_KEYS)
+#elif defined(AC636N_HAL_TEST_KEYS)
     check_keys();
-    return;
-#endif
+#else
     check_clock();
     check_overflow();
     check_irq();
     check_wdt();
     check_gpio();
+#endif
 }

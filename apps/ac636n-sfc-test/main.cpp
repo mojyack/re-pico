@@ -26,10 +26,11 @@ auto sum(const u8* const data, const usize size) -> u32 {
     return s;
 }
 
-auto saved = noxx::Array<u8, flash::sector_size>();
-auto buf   = noxx::Array<u8, flash::sector_size>();
+auto buf = noxx::Array<u8, flash::sector_size>();
 
 #ifdef SFC_TEST_SECTOR
+auto saved = noxx::Array<u8, flash::sector_size>();
+
 auto all(const u8* const data, const usize size, const u8 value) -> bool {
     for(auto i = usize(0); i < size; i += 1) {
         if(data[i] != value) {

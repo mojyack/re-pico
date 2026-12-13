@@ -7,21 +7,12 @@
 // - AC636N_BOOT_TEST_RESET: chip reset into the flashed firmware
 #include <app.hpp>
 #include <noxx/array.hpp>
-#include <noxx/format.hpp>
-#include <noxx/platform.hpp>
 
 #include "../../src/soc/ac636n/boot.hpp"
 #include "../../src/soc/ac636n/hal/p33.hpp"
+#include "../../src/soc/ac636n/print.hpp"
 
 namespace {
-template <noxx::comptime::String str, class... Args>
-auto print(const Args&... args) -> void {
-    auto s = noxx::format<str>(args...);
-    if(s && s->append('\0')) {
-        noxx::console_out(s->data());
-    }
-}
-
 constexpr auto power_key = GPIO_LINE(A, 5);
 constexpr auto boot_key  = GPIO_LINE(A, 6);
 } // namespace

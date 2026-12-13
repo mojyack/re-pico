@@ -1,5 +1,6 @@
 // coop check for a new soc (see app.mk), the trace goes to noxx::console_out
 #include <app.hpp>
+#include <cond-event.hpp>
 #include <coop/ext-event.hpp>
 #include <coop/promise.hpp>
 #include <coop/runner.hpp>
@@ -13,36 +14,31 @@ auto put(const char c) -> void {
     noxx::console_out(str.data);
 }
 
-struct Flag : coop::ExtEvent {
-    bool set = false;
-
-    auto available() const -> bool override {
-        return set;
-    }
-};
+auto a_done  = false;
+auto a_event = CondEvent<[] { return a_done; }>();
 
 auto child(const int n) -> coop::Async<int> {
     co_await coop::sleep_us(5);
     co_return n * 2;
 }
 
-auto task_a(Flag& flag) -> coop::Async<bool> {
+auto task_a() -> coop::Async<bool> {
     for(auto i = 0; i < 3; i += 1) {
         put('a' + i);
         co_await coop::sleep_us(10);
     }
     const auto v = co_await child(21);
     put(v == 42 ? 'K' : 'X');
-    flag.set = true;
+    a_done = true;
     co_return true;
 }
 
-auto task_b(Flag& flag) -> coop::Async<bool> {
+auto task_b() -> coop::Async<bool> {
     for(auto i = 0; i < 3; i += 1) {
         put('0' + i);
         co_await coop::sleep_us(10);
     }
-    co_await coop::wait_for_event(flag);
+    co_await coop::wait_for_event(a_event);
     put('E');
     co_return true;
 }
@@ -62,14 +58,11 @@ auto check_mem() -> bool {
 } // namespace
 
 auto app_main() -> void {
-    auto flag = Flag();
-    {
-        auto runner = coop::Runner();
-        runner.push_task(task_a(flag));
-        runner.push_task(task_b(flag));
-        if(!runner.run()) {
-            noxx::console_out(" runner failed");
-        }
+    auto runner = coop::Runner();
+    runner.push_task(task_a());
+    runner.push_task(task_b());
+    if(!runner.run()) {
+        noxx::console_out(" runner failed");
     }
     noxx::console_out("\n");
     noxx::console_out(check_mem() ? "mem ok\n" : "mem failed\n");

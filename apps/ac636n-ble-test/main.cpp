@@ -168,19 +168,18 @@ auto run() -> void {
                     p.channels[2], p.channels[1], p.channels[0]);
             } else if(st == ble::State::idle) {
                 print<"{} disconnected: {}\n">(now_ms(), u32(ble::lost()));
-
                 print_stats();
                 print_channels();
                 start_adv();
             }
-            prev = ble::state();
+            prev = st;
         }
         ble::host::poll();
-        if(st == ble::State::connected && !terminated && now - start > u64(terminate_ms) * 1000) {
-            terminated = true;
-            ble::host::terminate(0x13); // remote user terminated
-        }
         if(st == ble::State::connected) {
+            if(!terminated && now - start > u64(terminate_ms) * 1000) {
+                terminated = true;
+                ble::host::terminate(0x13); // remote user terminated
+            }
             if(!param_requested && now - connected_at > 5'000'000) {
                 // 7.5-15 ms, the latency, timeout 2 s
                 param_requested = true;

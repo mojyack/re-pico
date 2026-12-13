@@ -1,23 +1,14 @@
 // ac636n pmu checks in the ram run: efuse pages, p33 registers, adc channels
 #include <app.hpp>
 #include <hal/time.hpp>
-#include <noxx/format.hpp>
-#include <noxx/platform.hpp>
 
 #include "../../src/soc/ac636n/hal/adc.hpp"
 #include "../../src/soc/ac636n/hal/gpio.hpp"
 #include "../../src/soc/ac636n/hal/p33.hpp"
 #include "../../src/soc/ac636n/hal/power.hpp"
+#include "../../src/soc/ac636n/print.hpp"
 
 namespace {
-template <noxx::comptime::String str, class... Args>
-auto print(const Args&... args) -> void {
-    auto s = noxx::format<str>(args...);
-    if(s && s->append('\0')) {
-        noxx::console_out(s->data());
-    }
-}
-
 auto dump_p33(const u16 from, const u16 to) -> void {
     for(auto row = from; row < to; row += 16) {
         print<"p33 {02x}:">(row);
@@ -64,7 +55,7 @@ auto app_main() -> void {
     const auto t3 = time::now();
     print<"slide: {} ({} us for 1)\n">(s, u32(t3 - t2));
     power::init();
+    const auto w = power::wake_reason();
     print<"ldo5v {} lvcmp {} charger on {} full {} wake src {02x} pnd {02x} sub {02x}\n">(
-        power::ldo5v(), power::lvcmp(), power::charger_on(), power::charger_full_flag(), power::wake_reason().src,
-        power::wake_reason().pnd, power::wake_reason().sub);
+        power::ldo5v(), power::lvcmp(), power::charger_on(), power::charger_full_flag(), w.src, w.pnd, w.sub);
 }

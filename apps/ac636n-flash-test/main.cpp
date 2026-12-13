@@ -22,11 +22,11 @@ auto blink() -> coop::Async<void> {
     auto           on = false;
     while(true) {
         on         = !on;
-        auto frame = noxx::Array<u8, led_chain::max_leds * 3>();
+        auto frame = noxx::Array<u8, (m1 + 1) * 3>(); // the leds after m1 dark
         if(on) {
             frame[m1 * 3] = 16; // g
         }
-        led_chain::send(frame.data, CONFIG_AC636N_LED_CHAIN_COUNT);
+        led_chain::send(frame.data, m1 + 1);
         co_await coop::sleep_us(time::now() < 10'000'000 ? 125'000 : 500'000);
     }
 }
