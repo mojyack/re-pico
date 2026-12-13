@@ -302,8 +302,6 @@ constexpr auto report_desc = noxx::to_array<u8>({
     0x02, //   feature: data, variable, absolute
     0xc0, // end collection
 });
-
-auto keyboard_leds = u8(0);
 } // namespace
 
 namespace usb::hid {
@@ -321,10 +319,7 @@ auto get_report(const u8 type, const u8 id, const noxx::Span<u8> buf) -> usize {
     return 0;
 }
 
-auto set_report(const u8 type, const u8 id, const noxx::Span<const u8> data) -> void {
-    // output 1: keyboard leds (report id first)
-    if(type == 2 && id == 1 && data.size() >= 2) {
-        keyboard_leds = data[1];
-    }
+// output 1 (the keyboard leds): not shown
+auto set_report(u8 /*type*/, u8 /*id*/, noxx::Span<const u8> /*data*/) -> void {
 }
 } // namespace usb::hid

@@ -61,7 +61,6 @@ auto save() -> bool {
 
 auto init() -> void {
     store.init(CONFIG_KB_STATE_SECTOR_A, CONFIG_KB_STATE_SECTOR_B);
-    // the config's staging buffer is free at start-up (store_max_data bytes)
     auto&      buf = config.staging;
     const auto n   = store.load(buf.data, [](const noxx::Span<const u8> data) {
         return data.size() >= data_size && data[Offset::Version] >= version;

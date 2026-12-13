@@ -6,7 +6,9 @@
 #include <freex/hid.hpp>
 #include <freex/lights.hpp>
 #include <freex/proto.hpp>
+#include <noxx/array.hpp>
 
+#include "../../src/soc/ac636n/hal/gpio.hpp"
 #include "ble-store.hpp"
 
 #ifndef CONFIG_KB_SLIDE
@@ -22,11 +24,64 @@ constexpr auto scan_ms      = u32(10);
 // only catches the slide switch, usb power going and the timeouts (hanlinyue-freex DESIGN.md §11).
 constexpr auto idle_scan_ms       = u32(CONFIG_KB_SLIDE ? 500 : 1000);
 constexpr auto scan_idle_after_ms = u32(100);
+// the battery level (LightsShot::Battery) stays this long after usb power came / the key of the rest was released
+constexpr auto level_show_ms = u32(1200);
 // host slots: usb, then the ble slots (P6); each keeps its own profile
 constexpr auto ble_slots = ble_store::slots;
 static_assert(!CONFIG_KB_SLIDE || ble_slots == 3, "the slide switch picks one of 3 ble slots");
 constexpr auto host_usb   = u8(0);
 constexpr auto host_count = 1 + ble_slots;
+
+// the key lines in KeyBit order: the power button, k1..k3 (active low)
+constexpr auto key_lines = noxx::to_array<gpio::Line>({
+    CONFIG_KB_PIN_POWER,
+    CONFIG_KB_PIN_K1,
+    CONFIG_KB_PIN_K2,
+#if CONFIG_KB_KEYS > 2
+    CONFIG_KB_PIN_K3,
+#endif
+});
+
+// the size of each hid report by its id (freex::HidReport, 0: none)
+constexpr auto hid_report_sizes = noxx::to_array<u8>({0, freex::hid_keyboard_size, freex::hid_consumer_size, freex::hid_mouse_size,
+                                                      freex::hid_absolute_size, freex::hid_touch_size});
+static_assert(hid_report_sizes.size() == freex::HidReport::Count);
+
+// the protocol's responses on their way out: whole frames or nothing
+template <usize size>
+struct TxRing {
+    noxx::Array<u8, size> buf;
+    usize                 head = 0; // next write
+    usize                 tail = 0; // next read
+
+    auto used() const -> usize {
+        return (head + size - tail) % size;
+    }
+
+    auto push(const noxx::Span<const u8> frame) -> bool {
+        if(frame.size() > size - 1 - used()) {
+            return false;
+        }
+        for(auto i = usize(0); i < frame.size(); i += 1) {
+            buf[head] = frame[i];
+            head      = (head + 1) % size;
+        }
+        return true;
+    }
+
+    // the bytes waiting, up to the end of the buffer
+    auto front() const -> noxx::Span<const u8> {
+        return {buf.data + tail, (head >= tail ? head : size) - tail};
+    }
+
+    auto pop(const usize n) -> void {
+        tail = (tail + n) % size;
+    }
+
+    auto clear() -> void {
+        tail = head;
+    }
+};
 
 inline auto hid    = freex::Hid();
 inline auto engine = freex::Engine();
@@ -45,9 +100,6 @@ inline auto ble_slot = u8(0);
 auto now_ms() -> u32;
 
 // main.cpp
-auto usb_power() -> bool;
-auto usb_configured() -> bool;
-auto output_ready() -> bool;
 // a host is there for the reports (usb configured or ble encrypted): the longer idle time
 auto host_connected() -> bool;
 // the scan runs at once (from the tasks and interrupts)
@@ -72,14 +124,6 @@ auto stored_profiles() -> noxx::Span<const u8>;
 } // namespace persist
 
 // power.cpp: usb power, the charger, the battery, the slide switch, the idle time, the usb rest, soft-off
-struct Charge {
-    enum : u8 {
-        None,
-        Charging,
-        Full,
-    };
-};
-
 namespace power {
 auto init(u32 now) -> void;
 // every scan: the usb power detection, the slide switch, once a second the rest
@@ -88,7 +132,7 @@ auto tick(u32 now) -> void;
 auto usb_power() -> bool;
 auto battery_mv() -> u16;
 auto battery_pct() -> u8;
-auto charge_state() -> u8; // Charge
+auto charge_state() -> u8; // freex::LightsCharge
 // info: bit 0 usb power, 1 the charger's full flag, 2 the charger on, 3 the usb rest
 auto flags() -> u8;
 auto slide_raw() -> u16;
@@ -104,11 +148,7 @@ auto wake_init(void (*handler)()) -> void;
 auto rest() -> bool;
 auto rest_enter() -> void;
 auto rest_exit(u32 now) -> void;
-// the battery level for a while
-auto level_show(u32 now) -> void;
-// soft-off, refused (false) with usb power
-auto power_off(u32 now) -> bool;
-// the power-off bar, then power_off()
+// the power-off bar, then the soft-off (none if usb power came meanwhile)
 auto power_off_later(u32 now) -> void;
 // soft-off, also with usb power
 [[noreturn]] auto off_now() -> void;
@@ -131,7 +171,6 @@ auto keys_rest() -> void;
 
 // leds.cpp: lights (the patterns) to the led chain, m4 m3 m2 m1 (k3) k2 k1
 namespace leds {
-auto init() -> void;
 auto tick(u32 now) -> void;
 auto powered() -> bool;
 // shot / release in ms (0: now)
@@ -163,6 +202,5 @@ auto hid_send(noxx::Span<const u8> report) -> bool;
 auto proto_send(noxx::Span<const u8> frame) -> void;
 // the Command::Ble status record
 auto status(noxx::SpanWriter& out, bool output_ble, bool forced) -> bool;
-auto slot_address(u8 slot) -> noxx::Array<u8, 6>;
 } // namespace bt
 } // namespace kb

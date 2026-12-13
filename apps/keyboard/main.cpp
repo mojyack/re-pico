@@ -1,6 +1,5 @@
 // the freex keyboard (subprojects/freex) on the free3: usb (cdc: the configuration protocol, hid: the
-// reports), the keys, the leds. built for the flash (apps/keyboard/app.mk); the ram run path (the usb taken
-// over from the rom, the end in the download mode with the log in ram) is kept for a smaller build.
+// reports), the keys, the leds. built for the flash only (apps/keyboard/app.mk).
 #include <app.hpp>
 #include <coop/ext-event.hpp>
 #include <coop/promise.hpp>
@@ -9,6 +8,7 @@
 #include <hal/usb.hpp>
 #include <noxx/array.hpp>
 
+#include "../../src/cond-event.hpp"
 #include "../../src/soc/ac636n/boot.hpp"
 #include "../../src/soc/ac636n/hal/flash.hpp"
 #include "../../src/soc/ac636n/hal/power.hpp"
@@ -19,13 +19,9 @@
 
 namespace kb {
 namespace {
-// cdc transmit ring: the protocol's responses, sent by tx_task
-constexpr auto tx_size = usize(2048);
-
-auto tx_ring    = noxx::Array<u8, tx_size>();
-auto tx_head    = usize(0); // next write
-auto tx_tail    = usize(0); // next read
-auto tx_dropped = u32(0);
+// the protocol's responses for the cdc, sent by tx_task
+auto tx         = TxRing<2048>();
+auto tx_dropped = u32(0); // responses that did not fit (info: fxctl's "rx dropped")
 
 // hid reports (id + report) queued for the interrupt endpoint, sent by hid_task
 constexpr auto hid_queue_size = usize(16);
@@ -40,21 +36,8 @@ auto hid_queue = noxx::Array<QueuedReport, hid_queue_size>();
 auto hid_head  = usize(0);
 auto hid_tail  = usize(0);
 
-// wakes a task waiting for it when the test is true
-template <class Test>
-struct Event : coop::ExtEvent {
-    Test test;
-
-    constexpr Event(Test test)
-        : test(test) {}
-
-    auto available() const -> bool override {
-        return test();
-    }
-};
-
-auto tx_event  = Event([] { return tx_head != tx_tail; });
-auto hid_event = Event([] { return hid_head != hid_tail; });
+auto tx_event  = CondEvent<[] { return tx.used() != 0; }>();
+auto hid_event = CondEvent<[] { return hid_head != hid_tail; }>();
 
 // the hid output (hanlinyue-freex main.c): usb while it is configured, else ble. a change lasts
 // output_settle_ms first (at once when usb power goes); everything is released on the old output first
@@ -66,6 +49,15 @@ auto force_ble  = false; // Command::Ble output 1 (test): ble even with usb conf
 auto want_last  = false;
 auto want_since = u32(0);
 auto from_ble   = false; // the protocol request being handled came over ble
+
+auto usb_configured() -> bool {
+    return usb::current_config() != 0;
+}
+
+// the output's host takes reports
+auto output_ready() -> bool {
+    return output_ble ? bt::ready() : usb_configured();
+}
 
 auto output_update(const u32 now) -> void {
     if(now < output_boot_ms) {
@@ -100,20 +92,22 @@ auto host_update(const u32 now) -> void {
 
 // the scan rate (keyboard.hpp): scan_woken is set by a key edge (interrupt) or protocol data
 volatile auto scan_woken   = false;
-auto          scan_event   = Event([] { return scan_woken; });
+auto          scan_event   = CondEvent<[] { return scan_woken; }>();
 auto          scan_slow    = false;
 auto          scan_idle_ms = idle_scan_ms; // Command::Power (test)
 auto          scan_busy_at = u32(0);       // the last scan that needed the fast rate
 auto          scan_mode_at = u32(0);       // the current rate since
 auto          scan_fast_ms = u32(0);       // time in the fast rate (statistics)
 
+// fast: also the start of the time it stays fast (scan_idle_after_ms)
 auto scan_rate(const bool slow, const u32 now) -> void {
+    if(!slow) {
+        scan_busy_at = now;
+    }
     if(slow == scan_slow) {
         return;
     }
-    if(!slow) {
-        scan_busy_at = now;
-    } else {
+    if(slow) {
         scan_fast_ms += now - scan_mode_at;
     }
     scan_mode_at = now;
@@ -122,12 +116,6 @@ auto scan_rate(const bool slow, const u32 now) -> void {
 
 auto scan_fast_total(const u32 now) -> u32 {
     return scan_fast_ms + (scan_slow ? 0 : now - scan_mode_at);
-}
-
-// from interrupts too
-auto scan_wake() -> void {
-    scan_woken = true;
-    scan_event.notify();
 }
 
 // an action of the protocol, run after its response is out
@@ -146,57 +134,35 @@ auto flash_allowed(const u32 addr, const usize size) -> bool {
     return false;
 }
 
-[[noreturn]] auto enter_download_mode() -> void {
-    const auto now   = now_ms();
-    const auto sleep = time::sleep_stats();
-    print<"download mode at {} ms: fast scan {} ms, wake irqs {}, sleeps {} ({} ms)\n">(now, scan_fast_total(now), ::power::wake_irq_count(),
-                                                                                        sleep.sleeps, u32(sleep.slept_us / 1000));
-    persist::flush();
-    leds::off();
-    usb::deinit();
-    if(startup::from_flash) {
-        boot::reset_to_download_mode();
-    }
-    boot::enter_download_mode();
-}
-
-[[noreturn]] auto reboot() -> void {
-    persist::flush();
-    leds::off();
-    usb::deinit();
-    boot::reset();
-}
-
+// the actions action_allowed() lets through: a reboot, the download mode, the soft-off
 auto run_pending_action(const u32 now) -> void {
     if(pending_action == freex::PlatformAction::None || i32(now - pending_at) < 0) {
         return;
     }
-    switch(pending_action) {
-    case freex::PlatformAction::Reboot:
-        reboot();
-    case freex::PlatformAction::EnterDownloadMode:
-        enter_download_mode();
-    case freex::PlatformAction::PowerOff:
+    if(pending_action == freex::PlatformAction::PowerOff) {
         power::off_now();
-    default:
-        pending_action = freex::PlatformAction::None;
-        break;
     }
+    persist::flush();
+    leds::off();
+    usb::deinit();
+    if(pending_action == freex::PlatformAction::EnterDownloadMode) {
+        boot::reset_to_download_mode();
+    }
+    boot::reset();
 }
 
 auto tx_task() -> coop::Async<void> {
     while(true) {
-        if(tx_head == tx_tail) {
+        if(tx.used() == 0) {
             co_await coop::wait_for_event(tx_event);
             continue;
         }
         if(!usb_configured()) {
-            tx_tail = tx_head;
+            tx.clear();
             continue;
         }
-        const auto end = tx_head > tx_tail ? tx_head : tx_size;
-        const auto n   = usb::write({tx_ring.data + tx_tail, end - tx_tail});
-        tx_tail        = (tx_tail + n) % tx_size;
+        const auto n = usb::write(tx.front());
+        tx.pop(n);
         if(n == 0) {
             co_await coop::wait_for_event(usb::write_event, 100'000);
         }
@@ -213,7 +179,7 @@ auto rx_task() -> coop::Async<void> {
                 break;
             }
             proto.feed({buf.data, n}, now_ms());
-            scan_wake(); // led requests, actions: the scan runs them
+            scan_wake_up(); // led requests, actions: the scan runs them
         }
     }
 }
@@ -279,7 +245,6 @@ auto scan_task() -> coop::Async<void> {
         const auto busy = keys_busy() || engine.busy() || (hid.pending != 0 && output_ready()) || hid_head != hid_tail ||
                           leds::powered() || power::busy() || pending_action != freex::PlatformAction::None;
         if(busy) {
-            scan_busy_at = now;
             scan_rate(false, now);
         } else if(now - scan_busy_at >= scan_idle_after_ms) {
             scan_rate(true, now);
@@ -306,13 +271,16 @@ auto run() -> void {
     const auto s = flash::state();
     print<"flash: id {06x}, sfc con {08x}\n">(flash::read_id(), s.sfc_con);
     config.init(CONFIG_KB_CONFIG_SECTOR_A, CONFIG_KB_CONFIG_SECTOR_B);
-    leds::init();
-    persist::init(); // after leds::init(): b and k into the lights
+    lights.note_activity(now_ms());
+    // the config's staging buffer is free at start-up: the scratch of the other stores' loads
+    static_assert(freex::blob_max_size >= freex::store_max_data);
+    persist::init();
+    ble_store::init(config.staging.data);
     power::init(now_ms());
     engine.init(hid, config.keymap);
     engine.set_profile(host_profiles[host]);
     keys_init();
-    power::wake_init(scan_wake);
+    power::wake_init(scan_wake_up);
     lights.show_profile(engine.profile, now_ms());
     print<"config: {}, {} bytes\n">(config.source == freex::ConfigSource::Stored ? "stored" : "default", config.size);
     auto runner = coop::Runner();
@@ -330,35 +298,24 @@ auto now_ms() -> u32 {
     return u32(time::now() / 1000);
 }
 
-auto usb_power() -> bool {
-    return power::usb_power();
-}
-
-auto usb_configured() -> bool {
-    return usb::current_config() != 0;
-}
-
-auto output_ready() -> bool {
-    return output_ble ? bt::ready() : usb_configured();
-}
-
 auto host_connected() -> bool {
     return usb_configured() || bt::ready();
 }
 
 auto scan_wake_up() -> void {
-    scan_wake();
+    scan_woken = true;
+    scan_event.notify();
 }
 
 auto proto_from_ble(freex::Proto& p, const noxx::Span<const u8> data) -> void {
     from_ble = true;
     p.feed(data, now_ms());
     from_ble = false;
-    scan_wake();
+    scan_wake_up();
 }
 
 auto host_profile_note() -> void {
-    if(host < host_count && host_profiles[host] != engine.base_profile) {
+    if(host_profiles[host] != engine.base_profile) {
         host_profiles[host] = engine.base_profile;
         persist::changed(now_ms());
     }
@@ -373,14 +330,9 @@ auto send(const noxx::Span<const u8> frame) -> void {
         bt::proto_send(frame);
         return;
     }
-    const auto used = (tx_head + tx_size - tx_tail) % tx_size;
-    if(frame.size() > tx_size - 1 - used) {
+    if(!tx.push(frame)) {
         tx_dropped += 1;
         return;
-    }
-    for(auto i = usize(0); i < frame.size(); i += 1) {
-        tx_ring[tx_head] = frame[i];
-        tx_head          = (tx_head + 1) % tx_size;
     }
     tx_event.notify();
 }
@@ -425,9 +377,13 @@ auto action_allowed(const PlatformAction action) -> bool {
 
 auto action(const PlatformAction action, u8 /*arg*/) -> void {
     // let the response leave the device first; the download mode is shown a little before (purple)
+    const auto now = now_ms();
     pending_action = action;
-    pending_at     = now_ms() + (action == PlatformAction::EnterDownloadMode ? 400 : 100);
+    pending_at     = now + (action == PlatformAction::EnterDownloadMode ? 400 : 100);
     if(action == PlatformAction::EnterDownloadMode) {
+        const auto sleep = time::sleep_stats();
+        print<"download mode at {} ms: fast scan {} ms, wake irqs {}, sleeps {} ({} ms)\n">(now, scan_fast_total(now), ::power::wake_irq_count(),
+                                                                                            sleep.sleeps, u32(sleep.slept_us / 1000));
         leds::download();
     }
 }
@@ -450,8 +406,7 @@ auto hid_send(const u8 report_id, const noxx::Span<const u8> report) -> bool {
 }
 
 auto hid_report(const u8 report_id, const noxx::Span<const u8> report) -> u8 {
-    constexpr auto sizes = noxx::Array<u8, HidReport::Count>{{0, hid_keyboard_size, hid_consumer_size, hid_mouse_size, hid_absolute_size, hid_touch_size}};
-    if(report_id == 0 || report_id >= HidReport::Count || report.size() != sizes[report_id]) {
+    if(report_id == 0 || report_id >= HidReport::Count || report.size() != hid_report_sizes[report_id]) {
         return Status::BadParameter;
     }
     if(!output_ready()) {
@@ -530,7 +485,7 @@ auto power(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
             return Status::BadParameter;
         }
         scan_idle_ms = ms != 0 ? ms : idle_scan_ms;
-        scan_wake(); // the wait in progress ends, the new period from the next one
+        scan_wake_up(); // the wait in progress ends, the new period from the next one
     } else if(size != 1) {
         return Status::BadParameter;
     } else if(data[0] == PowerOp::Rest) {
@@ -596,9 +551,5 @@ auto flash_write(const u32 addr, const noxx::Span<const u8> data) -> bool {
 } // namespace freex::platform
 
 auto app_main() -> void {
-    if(!startup::from_flash) {
-        print<"take over the usb from the rom\n">();
-        startup::take_over(kb::run);
-    }
     kb::run();
 }

@@ -11,11 +11,13 @@
 #include <coop/ext-event.hpp>
 #include <coop/promise.hpp>
 #include <coop/timer.hpp>
+#include <freex/crc.hpp>
 #include <hal/rng.hpp>
 #include <hal/usb.hpp>
 #include <noxx/array.hpp>
 
 #include "../../src/ble/host.hpp"
+#include "../../src/cond-event.hpp"
 #include "../../src/soc/ac636n/hal/ble.hpp"
 #include "../../src/soc/ac636n/hal/flash.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
@@ -112,24 +114,22 @@ constexpr auto vendor_uuid(const u8 n) -> noxx::Array<u8, 16> {
     return {{0x40, 0x2d, 0x7b, 0x3c, 0x0a, 0x1f, 0x5e, 0x9d, 0x1a, 0x4c, 0x2e, 0x6b, n, 0x00, 0xee, 0xf7}};
 }
 
-constexpr auto decl128(const u8 props, const u16 handle, const u8 n) -> noxx::Array<u8, 19> {
-    auto       d = noxx::Array<u8, 19>();
-    const auto u = vendor_uuid(n);
-    d[0]         = props;
-    d[1]         = u8(handle);
-    d[2]         = u8(handle >> 8);
+constexpr auto decl128(const u8 props, const u16 handle, const noxx::Array<u8, 16>& uuid) -> noxx::Array<u8, 19> {
+    auto d = noxx::Array<u8, 19>();
+    d[0]   = props;
+    d[1]   = u8(handle);
+    d[2]   = u8(handle >> 8);
     for(auto i = 0; i < 16; i += 1) {
-        d[3 + i] = u[i];
+        d[3 + i] = uuid[i];
     }
     return d;
 }
 
-constexpr auto fx_service_uuid = vendor_uuid(1);
-constexpr auto fx_rx_uuid      = vendor_uuid(2);
-constexpr auto fx_tx_uuid      = vendor_uuid(3);
-constexpr auto manufacturer    = noxx::to_array(CONFIG_USB_MANUFACTURER);
-constexpr auto model           = noxx::to_array(CONFIG_USB_PRODUCT);
-constexpr auto firmware        = noxx::to_array("re-pico");
+constexpr auto fx_rx_uuid   = vendor_uuid(2);
+constexpr auto fx_tx_uuid   = vendor_uuid(3);
+constexpr auto manufacturer = noxx::to_array(CONFIG_USB_MANUFACTURER);
+constexpr auto model        = noxx::to_array(CONFIG_USB_PRODUCT);
+constexpr auto firmware     = noxx::to_array("re-pico");
 
 // read-only values (the table takes u8*)
 struct Values {
@@ -168,9 +168,9 @@ struct Values {
     noxx::Array<u8, 2>                 output_ref  = {{1, 2}};
     noxx::Array<u8, 5>                 feature_d   = decl(Prop::Read | Prop::Write, h::Feature5, 0x2a4d);
     noxx::Array<u8, 2>                 feature_ref = {{5, 3}};
-    noxx::Array<u8, 16>                fx          = fx_service_uuid;
-    noxx::Array<u8, 19>                fx_rx_d     = decl128(Prop::Write | Prop::WriteCmd, h::FxRx, 2);
-    noxx::Array<u8, 19>                fx_tx_d     = decl128(Prop::Notify, h::FxTx, 3);
+    noxx::Array<u8, 16>                fx          = vendor_uuid(1); // the freex service
+    noxx::Array<u8, 19>                fx_rx_d     = decl128(Prop::Write | Prop::WriteCmd, h::FxRx, fx_rx_uuid);
+    noxx::Array<u8, 19>                fx_tx_d     = decl128(Prop::Notify, h::FxTx, fx_tx_uuid);
     noxx::Array<u8, 8>                 zeros       = {};
 };
 auto values = Values();
@@ -185,9 +185,6 @@ auto control     = noxx::Array<u8, 1>();
 auto output      = noxx::Array<u8, 1>();
 auto feature     = noxx::Array<u8, 1>{{1}}; // contact count maximum
 auto fx_tx_ccc   = noxx::Array<u8, 2>();
-
-constexpr auto report_sizes = noxx::to_array<u8>({0, freex::hid_keyboard_size, freex::hid_consumer_size,
-                                                  freex::hid_mouse_size, freex::hid_absolute_size, freex::hid_touch_size});
 
 constexpr auto secure = u8(Attr::Secure);
 constexpr auto ccc    = u8(Attr::Write | Attr::Secure);
@@ -231,7 +228,7 @@ auto make_attrs() -> noxx::Array<Attr, h::Count - 1> {
     for(auto id = u8(1); id <= 5; id += 1) {
         const auto d = u16(h::Input1Decl + 4 * (id - 1));
         set(d, {0x2803, v.input_d[id - 1].data, 5, 0});
-        set(d + 1, {0x2a4d, v.zeros.data, report_sizes[id], secure});
+        set(d + 1, {0x2a4d, v.zeros.data, hid_report_sizes[id], secure});
         set(d + 2, {0x2902, input_ccc[id - 1].data, 2, ccc});
         set(d + 3, {0x2908, v.input_ref[id - 1].data, 2, secure});
     }
@@ -259,8 +256,7 @@ auto enabled          = false; // advertising / a connection wanted
 auto slot             = u8(0);
 auto pairing          = false;
 auto base_addr        = noxx::Array<u8, 6>(); // lib_make_ble_address() of the bt address
-auto addr             = noxx::Array<u8, 6>(); // the current slot's (lsb first)
-auto adv_fast         = true;
+auto adv_fast         = false;
 auto adv_since        = u32(0);
 auto seen             = ble::State::idle; // the link's state the task has handled
 auto conn_at          = u32(0);
@@ -268,16 +264,11 @@ auto params_requested = false;
 auto shot             = u8(freex::LightsShot::None);
 auto battery_at       = u32(0);
 auto battery_sent     = u8(0xff);
-auto tx_dropped       = u32(0);
-auto rx_dropped       = u32(0);
 auto peer_type        = u8(0);
 auto peer_addr        = noxx::Array<u8, 6>();
 
 // the protocol's responses for the vendor service, sent by the task as notifications
-constexpr auto tx_size = usize(1024);
-auto           tx_ring = noxx::Array<u8, tx_size>();
-auto           tx_head = usize(0);
-auto           tx_tail = usize(0);
+auto tx = TxRing<1024>();
 
 auto proto_ble = freex::Proto();
 
@@ -285,24 +276,14 @@ auto ccc_on(const noxx::Array<u8, 2>& c) -> bool {
     return c[0] & 1;
 }
 
-// the sdk's cal_crc16_private / CRC16: crc-16/ccitt (0x1021), msb first
-auto crc16(const u8* const data, const usize len, u16 crc) -> u16 {
-    for(auto i = usize(0); i < len; i += 1) {
-        crc = u16(crc ^ data[i] << 8);
-        for(auto b = 0; b < 8; b += 1) {
-            crc = crc & 0x8000 ? u16(crc << 1 ^ 0x1021) : u16(crc << 1);
-        }
-    }
-    return crc;
-}
-
-// btif item 0 (the bt address): u32 header (bits 20+: length, bits 0-7: crc16 of the data's low byte), data
+// btif item 0 (the bt address): u32 header (bits 20+: length, bits 0-7: crc16 of the data's low byte), data.
+// crc16: the sdk's cal_crc16_private / CRC16 (crc-16/ccitt, msb first) from 0
 auto make_base_address() -> void {
     auto item = noxx::Array<u8, 10>();
     flash::read(CONFIG_KB_BTIF, item.data, item.size());
     const auto head = u32(item[0] | item[1] << 8 | item[2] << 16 | item[3] << 24);
     auto       edr  = noxx::Array<u8, 6>();
-    if(head != 0xffff'ffff && head >> 20 == 6 && (crc16(item.data + 4, 6, 0) & 0xff) == (head & 0xff)) {
+    if(head != 0xffff'ffff && head >> 20 == 6 && (freex::crc16(0, {item.data + 4, 6}) & 0xff) == (head & 0xff)) {
         __builtin_memcpy(edr.data, item.data + 4, 6);
     } else {
         // none: from the flash's unique id
@@ -314,20 +295,24 @@ auto make_base_address() -> void {
         print<"bt: no btif address\n">();
     }
     // lib_make_ble_address
-    const auto crc = crc16(edr.data, 6, 0);
+    const auto crc = freex::crc16(0, edr);
     base_addr[0]   = u8(crc);
     base_addr[1]   = u8(crc >> 8);
-    const auto le  = noxx::to_array<u8>({u8(crc), u8(crc >> 8)});
-    base_addr[2]   = u8(crc16(le.data, 2, crc) + edr[2]);
+    base_addr[2]   = u8(freex::crc16(crc, {base_addr.data, 2}) + edr[2]);
     base_addr[3]   = edr[3];
     base_addr[4]   = edr[4];
     base_addr[5]   = edr[5];
 }
 
+// the address of a slot (lsb first)
+auto address(const u8 s) -> noxx::Array<u8, 6> {
+    auto a = base_addr;
+    a[5] ^= u8((s + 1) << 4);
+    return a;
+}
+
 auto slot_apply() -> void {
-    addr = base_addr;
-    addr[5] ^= u8((slot + 1) << 4);
-    ble::set_address(addr.data, false);
+    ble::set_address(address(slot).data, false);
     auto n = usize(0);
     for(auto c : model.data) {
         if(c == '\0' || n + 2 >= name.size()) {
@@ -361,7 +346,7 @@ auto adv_start(const u32 now) -> void {
     append(0x03, values.hid.data, 2);
     append(0x19, values.appear.data, 2);
     append(0x09, name.data, attrs[h::Name - 1].len);
-    if(adv_since == 0 || now - adv_since > adv_fast_ms) {
+    if(now - adv_since > adv_fast_ms) {
         adv_fast = false;
     }
     ble::adv_start(adv_fast ? adv_fast_slots : adv_slow_slots, adv.data, n, nullptr, 0);
@@ -369,7 +354,7 @@ auto adv_start(const u32 now) -> void {
 
 auto adv_fast_again(const u32 now) -> void {
     adv_fast  = true;
-    adv_since = now != 0 ? now : 1;
+    adv_since = now;
 }
 
 // the link to what is wanted: advertising with the slot's address, or nothing
@@ -377,23 +362,30 @@ auto apply(const u32 now) -> void {
     if(!running) {
         return;
     }
-    switch(ble::state()) {
-    case ble::State::idle:
-        if(enabled) {
-            adv_start(now);
-        }
-        break;
-    case ble::State::advertising:
-        ble::stop();
-        if(enabled) {
-            adv_start(now);
-        }
-        break;
-    case ble::State::connected:
+    const auto st = ble::state();
+    if(st == ble::State::connected) {
         if(!enabled) {
             ble::host::terminate(0x13); // remote user terminated; then idle
         }
-        break;
+        return;
+    }
+    if(st == ble::State::advertising) {
+        ble::stop();
+    }
+    if(enabled) {
+        adv_start(now);
+    }
+}
+
+// advertising again from the fast rate (with the slot's address); a connection ends first, the
+// advertising follows once it is down
+auto restart() -> void {
+    const auto now = now_ms();
+    adv_fast_again(now);
+    if(ble::state() == ble::State::connected) {
+        ble::host::terminate(0x13);
+    } else {
+        apply(now);
     }
 }
 
@@ -443,34 +435,30 @@ auto on_data(const u16 handle, const u8* const data, const usize len) -> void {
     proto_from_ble(proto_ble, {data, len});
 }
 
-auto on_write(u16 /*handle*/) -> void {
-}
-
 // ---- the task ----
 
-auto tx_used() -> usize {
-    return (tx_head + tx_size - tx_tail) % tx_size;
+// the responses go out while the host has the notifications on
+auto tx_on() -> bool {
+    return ready() && ccc_on(fx_tx_ccc);
+}
+
+// the next notification of the responses: up to the ring's end, at most mtu - 3 bytes
+auto tx_chunk() -> noxx::Span<const u8> {
+    const auto f = tx.front();
+    return {f.data, noxx::min(f.size(), ble::host::mtu() - 3)};
 }
 
 auto drain_tx() -> void {
-    while(tx_used() != 0 && ready() && ccc_on(fx_tx_ccc)) {
-        const auto chunk = ble::host::mtu() - 3;
-        const auto used  = tx_used();
-        const auto n     = used < chunk ? used : chunk;
-        if(!ble::host::notify_space(n)) {
-            return;
-        }
-        auto buf = noxx::Array<u8, ble::host::max_mtu>::uninit();
-        for(auto i = usize(0); i < n; i += 1) {
-            buf[i] = tx_ring[(tx_tail + i) % tx_size];
-        }
-        if(!ble::host::notify(h::FxTx, buf.data, n)) {
-            return;
-        }
-        tx_tail = (tx_tail + n) % tx_size;
+    if(!tx_on()) {
+        tx.clear();
+        return;
     }
-    if(!ready()) {
-        tx_tail = tx_head;
+    while(tx.used() != 0) {
+        const auto c = tx_chunk();
+        if(!ble::host::notify_space(c.size()) || !ble::host::notify(h::FxTx, c.data, c.size())) {
+            return;
+        }
+        tx.pop(c.size());
     }
 }
 
@@ -515,33 +503,17 @@ auto timers(const u32 now) -> void {
     }
 }
 
-template <class Test>
-struct Event : coop::ExtEvent {
-    Test test;
-
-    constexpr Event(Test test)
-        : test(test) {}
-
-    auto available() const -> bool override {
-        return test();
-    }
-};
-
-auto event = Event([] {
+auto event = CondEvent<[] {
     return running && (ble::rx_pending() || ble::state() != seen ||
-                       (tx_used() != 0 && ble::host::notify_space(tx_used())));
-});
+                       (tx.used() != 0 && ble::host::notify_space(tx_chunk().size())));
+}>();
 } // namespace
 
 auto init_radio() -> void {
     if(running) {
         return;
     }
-    const auto t0 = time::now();
-    {
-        static auto buf = noxx::Array<u8, freex::store_max_data>();
-        ble_store::init(buf.data);
-    }
+    const auto t0   = time::now();
     const auto boot = startup::boot_info();
     ble_store::rf_init(boot.uboot ? int(boot.trim >> 4 & 0x3f) : -1);
     rng::init();
@@ -551,16 +523,16 @@ auto init_radio() -> void {
     slot_apply();
     ble::host::init({
         .attrs         = attrs,
-        .on_write      = on_write,
         .get_ltk       = get_ltk,
         .on_bond       = on_bond,
         .on_data       = on_data,
         .allow_pairing = allow_pairing,
         .on_encrypted  = on_encrypted,
     });
-    running = true;
-    print<"bt: up in {} ms, address {02x}:{02x}:{02x}:{02x}:{02x}:{02x}\n">(u32((time::now() - t0) / 1000), addr[5], addr[4],
-                                                                            addr[3], addr[2], addr[1], addr[0]);
+    running      = true;
+    const auto a = address(slot);
+    print<"bt: up in {} ms, address {02x}:{02x}:{02x}:{02x}:{02x}:{02x}\n">(u32((time::now() - t0) / 1000), a[5], a[4], a[3], a[2],
+                                                                            a[1], a[0]);
 }
 
 auto task() -> coop::Async<void> {
@@ -610,28 +582,14 @@ auto set_slot(const u8 s) -> void {
         return;
     }
     slot_apply();
-    const auto now = now_ms();
-    adv_fast_again(now);
-    if(ble::state() == ble::State::connected) {
-        ble::host::terminate(0x13); // advertising with the new address once it is down
-    } else {
-        apply(now);
-    }
+    restart();
 }
 
 auto pair() -> void {
     pairing = true;
-    if(!running) {
-        init_radio();
-    }
+    init_radio();
     ble_store::forget_bond(slot);
-    const auto now = now_ms();
-    adv_fast_again(now);
-    if(ble::state() == ble::State::connected) {
-        ble::host::terminate(0x13);
-    } else {
-        apply(now);
-    }
+    restart();
 }
 
 auto ready() -> bool {
@@ -639,8 +597,7 @@ auto ready() -> bool {
 }
 
 auto pairing_wait() -> bool {
-    return running && enabled && ble::state() == ble::State::advertising &&
-           (pairing || ble_store::bond(slot) == nullptr);
+    return running && enabled && ble::state() == ble::State::advertising && allow_pairing();
 }
 
 auto take_shot() -> u8 {
@@ -650,10 +607,7 @@ auto take_shot() -> u8 {
 }
 
 auto hid_send(const noxx::Span<const u8> report) -> bool {
-    const auto id = report.size() != 0 ? report[0] : 0;
-    if(id == 0 || id > 5 || report.size() != 1u + report_sizes[id]) {
-        return true; // not for ble: dropped
-    }
+    const auto id = report[0];
     if(!ready()) {
         return false;
     }
@@ -667,13 +621,8 @@ auto hid_send(const noxx::Span<const u8> report) -> bool {
 }
 
 auto proto_send(const noxx::Span<const u8> frame) -> void {
-    if(!ready() || frame.size() > tx_size - 1 - tx_used()) {
-        tx_dropped += 1;
-        return;
-    }
-    for(auto i = usize(0); i < frame.size(); i += 1) {
-        tx_ring[tx_head] = frame[i];
-        tx_head          = (tx_head + 1) % tx_size;
+    if(tx_on()) {
+        tx.push(frame); // dropped if it does not fit
     }
 }
 
@@ -683,13 +632,15 @@ auto status(noxx::SpanWriter& out, const bool output_ble, const bool forced) -> 
                                                      : st != ble::State::connected          ? 2
                                                      : !ble::host::encrypted()              ? 3
                                                                                             : 4);
-    const auto flags = u8((ble_store::bond(slot) != nullptr ? 1 : 0) | (pairing ? 2 : 0) | (output_ble ? 4 : 0) | (forced ? 8 : 0));
+    const auto b     = ble_store::bond(slot);
+    const auto flags = u8((b != nullptr ? 1 : 0) | (pairing ? 2 : 0) | (output_ble ? 4 : 0) | (forced ? 8 : 0));
     const auto conn  = st == ble::State::connected;
     const auto p     = ble::conn_params();
-    auto       a     = slot_address(slot);
-    const auto b     = ble_store::bond(slot);
-    auto       pt    = u8(0);
-    auto       pa    = noxx::Array<u8, 6>();
+    if(!running) {
+        make_base_address(); // else from init_radio()
+    }
+    auto pt = u8(0);
+    auto pa = noxx::Array<u8, 6>();
     if(conn) {
         pt = peer_type;
         pa = peer_addr;
@@ -701,7 +652,7 @@ auto status(noxx::SpanWriter& out, const bool output_ble, const bool forced) -> 
            out.append_obj<u8>(slot) &&
            out.append_obj<u8>(ble_store::slots) &&
            out.append_obj<u8>(flags) &&
-           out.append_span(a) &&
+           out.append_span(address(slot)) &&
            out.append_obj<u8>(pt) &&
            out.append_span(pa) &&
            out.append_obj<u16>(u16(conn ? ble::host::mtu() : 0)) &&
@@ -710,15 +661,6 @@ auto status(noxx::SpanWriter& out, const bool output_ble, const bool forced) -> 
            out.append_obj<u16>(conn ? p.interval : 0) &&
            out.append_obj<u16>(conn ? p.latency : 0) &&
            out.append_obj<u16>(conn ? p.timeout : 0);
-}
-
-auto slot_address(const u8 s) -> noxx::Array<u8, 6> {
-    if(!running) {
-        make_base_address();
-    }
-    auto a = base_addr;
-    a[5] ^= u8((s + 1) << 4);
-    return a;
 }
 
 auto current_slot() -> u8 {

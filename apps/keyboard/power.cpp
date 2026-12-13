@@ -36,7 +36,6 @@ constexpr auto charging_offset_mv = u32(100);
 constexpr auto ldo5v_in_ms        = u32(100);
 constexpr auto ldo5v_out_ms       = u32(240);
 constexpr auto ldo5v_keep_ms      = u32(100);
-constexpr auto rest_level_ms      = u32(1200);
 constexpr auto slide_ms           = u32(50);
 constexpr auto slide_stable_ms    = u32(200);
 
@@ -49,14 +48,6 @@ enum class Usb : u8 {
     Keep, // LDO5V between the plug-out level and VBAT
 };
 
-constexpr auto wake_lines = noxx::to_array<gpio::Line>({
-    CONFIG_KB_PIN_POWER,
-    CONFIG_KB_PIN_K1,
-    CONFIG_KB_PIN_K2,
-#if CONFIG_KB_KEYS > 2
-    CONFIG_KB_PIN_K3,
-#endif
-});
 // the led chain's power switch stays driven off
 constexpr auto keep_lines = noxx::to_array<gpio::Line>({
     CONFIG_AC636N_LED_CHAIN_POWER,
@@ -65,7 +56,7 @@ constexpr auto keep_lines = noxx::to_array<gpio::Line>({
 auto usb_state       = Usb::Out;
 auto usb_cand        = Usb::Out;
 auto usb_since       = u32(0);
-auto charge          = u8(Charge::None);
+auto charge          = u8(freex::LightsCharge::None);
 auto full_count      = u8(0);
 auto trickle         = false;
 auto vbat_mv         = u32(0);
@@ -137,18 +128,19 @@ auto charger_start() -> void {
 auto usb_in(const u32 now) -> void {
     print<"power: usb in at {} ms (vbat {} mv)\n">(now, vbat_mv);
     charger_start();
-    charge          = Charge::Charging;
+    charge          = freex::LightsCharge::Charging;
     low_recharge_ms = 0;
     // plugged in (or a boot with usb power): the level once, the keyboard stays on
     idle_ms = 0;
-    level_show(now);
+    leds::shot(freex::LightsShot::Battery, now);
+    leds::shot_release_in(level_show_ms, now);
     usb::init();
 }
 
 auto usb_lost(const Usb to, const u32 now) -> void {
     print<"power: usb {} at {} ms\n">(to == Usb::Out ? "out" : "keep", now);
     hw::charger_stop();
-    charge = Charge::None;
+    charge = freex::LightsCharge::None;
     if(to == Usb::Out) {
         usb::deinit();
         engine.release_all();
@@ -193,7 +185,7 @@ auto charger_tick(const u32 dt) -> void {
             if(full_count >= full_checks) {
                 print<"power: full at {} mv\n">(vbat_mv);
                 hw::charger_stop();
-                charge = Charge::Full;
+                charge = freex::LightsCharge::Full;
             }
         } else {
             full_count = 0;
@@ -202,7 +194,7 @@ auto charger_tick(const u32 dt) -> void {
         return;
     }
     // a top-up after "full"
-    if(charge != Charge::Full || vbat_mv >= recharge_mv) {
+    if(charge != freex::LightsCharge::Full || vbat_mv >= recharge_mv) {
         low_recharge_ms = 0;
         return;
     }
@@ -237,7 +229,7 @@ auto power_tick(const u32 now) -> void {
     low_ms = vbat_mv < battery_off_mv ? low_ms + dt : 0;
     if(idle_ms >= limit) {
         print<"power: idle off\n">();
-        power_off(now);
+        off_now();
     } else if(low_ms >= battery_off_ms && !empty_shown) {
         print<"power: battery empty ({} mv)\n">(vbat_mv);
         empty_shown = true;
@@ -250,7 +242,7 @@ auto power_tick(const u32 now) -> void {
 auto init(const u32 now) -> void {
     hw::init();
     const auto boot = startup::boot_info();
-    // uboot's trims (the flashed firmware); the ram run: untrimmed
+    // uboot's trims; without its boot info: untrimmed
     const auto trim = boot.uboot ? boot.trim : u16(0x00f);
     adc::set_vbg_trim(u8(trim >> 4 & 0x3f));
     hw::charger_init(charger, u8(trim & 0xf));
@@ -275,9 +267,10 @@ auto tick(const u32 now) -> void {
     power_tick(now);
     if(off_at != 0 && i32(now - off_at) >= 0) {
         off_at = 0;
-        if(!power_off(now) && empty_shown) {
-            empty_shown = false; // usb power came meanwhile
+        if(!usb_power()) {
+            off_now();
         }
+        empty_shown = false; // usb power came meanwhile
     }
 }
 
@@ -294,7 +287,7 @@ auto battery_pct() -> u8 {
     // is above the open-circuit one: rough correction, and not 100 % before "full"
     constexpr auto mv       = noxx::to_array<u16>({3300, 3500, 3600, 3700, 3750, 3800, 3900, 4000, 4100, 4150});
     constexpr auto pc       = noxx::to_array<u8>({0, 5, 10, 25, 35, 45, 60, 75, 90, 100});
-    const auto     charging = charge == Charge::Charging;
+    const auto     charging = charge == freex::LightsCharge::Charging;
     auto           v        = vbat_mv;
     if(charging) {
         v = v > charging_offset_mv ? v - charging_offset_mv : 0;
@@ -302,7 +295,7 @@ auto battery_pct() -> u8 {
     if(v <= mv[0]) {
         return 0;
     }
-    for(auto i = 1u; i < sizeof(mv) / sizeof(mv[0]); i += 1) {
+    for(auto i = usize(1); i < mv.size(); i += 1) {
         if(v < mv[i]) {
             return u8(pc[i - 1] + (pc[i] - pc[i - 1]) * (v - mv[i - 1]) / (mv[i] - mv[i - 1]));
         }
@@ -347,7 +340,7 @@ auto busy() -> bool {
 }
 
 auto wake_init(void (*handler)()) -> void {
-    hw::wake_irq_enable(wake_lines.data, wake_lines.size(), handler);
+    hw::wake_irq_enable(key_lines.data, key_lines.size(), handler);
 }
 
 auto rest() -> bool {
@@ -372,18 +365,6 @@ auto rest_exit(const u32 now) -> void {
     lights.show_profile(engine.profile, now);
 }
 
-auto level_show(const u32 now) -> void {
-    leds::shot(freex::LightsShot::Battery, now);
-    leds::shot_release_in(rest_level_ms, now);
-}
-
-auto power_off(const u32 /*now*/) -> bool {
-    if(usb_power()) {
-        return false;
-    }
-    off_now();
-}
-
 auto power_off_later(const u32 now) -> void {
     leds::shot(freex::LightsShot::PowerOff, now);
     off_at = now + freex::lights_power_off_ms;
@@ -395,6 +376,6 @@ auto off_now() -> void {
     persist::flush();
     usb::deinit();
     leds::off();
-    hw::soft_off(wake_lines.data, wake_lines.size(), keep_lines.data, keep_lines.size());
+    hw::soft_off(key_lines.data, key_lines.size(), keep_lines.data, keep_lines.size());
 }
 } // namespace kb::power

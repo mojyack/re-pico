@@ -9,9 +9,6 @@
 // - power + k2: the battery level
 // in the usb rest a key press shows the battery level, a press while it shows wakes the keyboard; neither
 // press nor its release goes on
-#include <noxx/array.hpp>
-
-#include "../../src/soc/ac636n/hal/gpio.hpp"
 #include "keyboard.hpp"
 
 namespace kb {
@@ -20,16 +17,6 @@ constexpr auto power_off_hold_ms = u32(3000);
 constexpr auto bright_idle_ms    = u32(3000); // the brightness mode ends after this long without a key
 constexpr auto bright_repeat_ms  = u32(400);  // auto-repeat: first after this, then every bright_rate_ms
 constexpr auto bright_rate_ms    = u32(150);
-
-constexpr auto pins = noxx::to_array<gpio::Line>({
-    CONFIG_KB_PIN_POWER,
-    CONFIG_KB_PIN_K1,
-    CONFIG_KB_PIN_K2,
-#if CONFIG_KB_KEYS > 2
-    CONFIG_KB_PIN_K3,
-#endif
-});
-constexpr auto pin_count = sizeof(pins) / sizeof(pins[0]);
 
 auto key_bit(const u8 key) -> u8 {
     return u8(KeyBit::K1 << key);
@@ -171,7 +158,7 @@ auto rest_filter(const u8 changed, const u32 now) -> u8 {
     rest_keys &= state;
     if(rest_level && rest_keys == 0) {
         rest_level = false;
-        leds::shot_release_in(1200, now);
+        leds::shot_release_in(level_show_ms, now);
     }
     return u8(changed & ~ignore);
 }
@@ -196,7 +183,7 @@ auto bright_tick(const u32 now) -> void {
 } // namespace
 
 auto keys_init() -> void {
-    for(const auto& pin : pins.data) {
+    for(const auto& pin : key_lines.data) {
         gpio::configure(pin, gpio::Pull::Up);
         gpio::configure(pin, gpio::Mode::Input);
     }
@@ -204,8 +191,8 @@ auto keys_init() -> void {
 
 auto keys_scan(const u32 now) -> void {
     auto raw = u8(0);
-    for(auto i = usize(0); i < pin_count; i += 1) {
-        if(!gpio::get(pins[i])) {
+    for(auto i = usize(0); i < key_lines.size(); i += 1) {
+        if(!gpio::get(key_lines[i])) {
             raw |= u8(1 << i);
         }
     }

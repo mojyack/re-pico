@@ -63,5 +63,5 @@ to a 4 KiB stack of its own and runs `fn`; `startup::service()` (the coop idle l
   A reset (or the watchdog after a hang) boots the flash instead.
 - `apps/ac636n-usb-test` does this (it also gives up after 20 s without being configured).
 - the ram image has 112 KiB (0x14000-0x30000) for code, data, bss and the heap (at least 2 KiB, link-ram.ld).
-  The keyboard does not fit any more (`AC636N_FLASH_ONLY` in apps/keyboard/app.mk: `make` builds app.bin,
-  `send` refuses).
+  The keyboard is built for the flash only (`AC636N_FLASH_ONLY` in apps/keyboard/app.mk: `make` builds app.bin,
+  `send` refuses; it outgrew the ram image and has no ram run path).

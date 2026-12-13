@@ -1,6 +1,7 @@
 // the lights (freex/lights.hpp) on the led chain: m4 m3 m2 m1 (k3) k2 k1, g r b on the wire.
 // the whole chain in every frame; the power goes off once everything has been dark for a while.
 #include <noxx/array.hpp>
+#include <noxx/string.hpp>
 
 #include "../../src/soc/ac636n/hal/clock.hpp"
 #include "../../src/soc/ac636n/hal/led-chain.hpp"
@@ -26,31 +27,19 @@ constexpr auto key_led(const usize n) -> usize {
     return count - 1 - n; // k(n + 1): the chain ends at k1
 }
 
-auto frame       = Frame(); // wanted
-auto sent        = Frame();
-auto raw         = Frame(); // test frame of the protocol
-auto raw_mode    = false;
-auto power       = false;
-auto valid       = false; // sent is on the leds
-auto lit_ms      = u32(0);
-auto power_ms    = u32(0);
-auto sent_ms     = u32(0);
-auto release_at  = u32(0); // shot_release_in(): release the shot then (0: none)
-auto battery_at  = u32(0); // the battery level taken then
-auto battery_set = false;
+auto frame      = Frame(); // wanted
+auto sent       = Frame();
+auto raw        = Frame(); // test frame of the protocol
+auto raw_mode   = false;
+auto power      = false;
+auto lit_ms     = u32(0);
+auto power_ms   = u32(0);
+auto sent_ms    = u32(0);
+auto release_at = u32(0); // shot_release_in(): release the shot then (0: none)
 
 auto dark(const Frame& f) -> bool {
     for(const auto& c : f.data) {
         if(c.lit()) {
-            return false;
-        }
-    }
-    return true;
-}
-
-auto same(const Frame& a, const Frame& b) -> bool {
-    for(auto i = usize(0); i < count; i += 1) {
-        if(a[i].r != b[i].r || a[i].g != b[i].g || a[i].b != b[i].b) {
             return false;
         }
     }
@@ -73,7 +62,6 @@ auto output(const u32 now) -> void {
         lit_ms = now;
         if(!power) {
             power    = true;
-            valid    = false;
             power_ms = now;
         }
     } else if(!power) {
@@ -83,12 +71,11 @@ auto output(const u32 now) -> void {
         power = false;
         return;
     }
-    if(valid && same(f, sent) && now - sent_ms < refresh_ms && now - power_ms >= power_resend_ms) {
+    if(noxx::memcmp(f.data, sent.data, sizeof(Frame)) == 0 && now - sent_ms < refresh_ms && now - power_ms >= power_resend_ms) {
         return;
     }
     send(f);
     sent    = f;
-    valid   = true;
     sent_ms = now;
 }
 
@@ -101,20 +88,11 @@ auto mode_frame(const u32 now) -> void {
 }
 } // namespace
 
-auto init() -> void {
-    lights = freex::Lights(); // b and k: persist::init() afterwards
-    lights.note_activity(now_ms());
-}
-
 auto tick(const u32 now) -> void {
-    if(!battery_set || now - battery_at >= 1000) {
-        battery_set        = true;
-        battery_at         = now;
-        lights.battery_pct = power::battery_pct();
-    }
-    lights.charge    = power::charge_state(); // the same values as freex::LightsCharge
-    lights.rest      = power::rest();
-    lights.momentary = engine.momentary_key >= 0;
+    lights.battery_pct = power::battery_pct();
+    lights.charge      = power::charge_state();
+    lights.rest        = power::rest();
+    lights.momentary   = engine.momentary_key >= 0;
     if(release_at != 0 && i32(now - release_at) >= 0) {
         release_at = 0;
         lights.release_shot(now);
@@ -136,10 +114,8 @@ auto powered() -> bool {
 }
 
 auto shot(const u8 shot, const u32 now) -> void {
-    release_at = 0;
-    if(shot == freex::LightsShot::Battery) {
-        lights.battery_pct = power::battery_pct();
-    }
+    release_at         = 0;
+    lights.battery_pct = power::battery_pct(); // the level shot takes it now (tick() may come after)
     lights.start_shot(shot, now);
 }
 
