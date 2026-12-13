@@ -1,7 +1,6 @@
 // shared by host.cpp and smp.cpp
 #pragma once
-#include <noxx/format.hpp>
-#include <noxx/platform.hpp>
+#include <print.hpp>
 
 #include "host.hpp"
 
@@ -14,9 +13,7 @@ auto smp_send(noxx::Span<const u8> data) -> bool;
 template <noxx::comptime::String str, class... Args>
 auto log(const Args&... args) -> void {
     if constexpr(CONFIG_BLE_LOG) {
-        if(const auto s = noxx::format<str>(args...)) {
-            noxx::console_out(s->data()); // noxx::String keeps a terminating 0
-        }
+        print<str>(args...);
     }
 }
 } // namespace ble::host::detail

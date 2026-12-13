@@ -2,12 +2,12 @@
 // reads (compare with a dump of the device), optionally an erase / program / read back of one sector
 #include <app.hpp>
 #include <noxx/array.hpp>
+#include <print.hpp>
 
 #include "../../src/soc/ac636n/hal/flash.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
 #include "../../src/soc/ac636n/hw/iomap.hpp"
 #include "../../src/soc/ac636n/hw/port-flash.hpp"
-#include "../../src/soc/ac636n/print.hpp"
 
 namespace {
 auto print_hex(const char* const label, const u32 addr, const u8* const data, const usize size) -> void {

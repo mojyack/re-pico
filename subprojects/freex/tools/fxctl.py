@@ -162,7 +162,8 @@ def show_info(data):
     print(f'at boot    usb={bool(flags & 2)} k1={bool(flags & 4)} download request={bool(flags & 16)}')
     print(f'usb        configured={bool(flags & 8)}')
     print(f'reset src  {reset_src:#04x}')
-    print(f'frames     ok {ok}, bad {bad}, rx dropped {dropped}')
+    # dropped: the stock firmware counts cdc rx bytes, re-pico the responses that did not fit its tx ring
+    print(f'frames     ok {ok}, bad {bad}, dropped {dropped}')
     if ver >= 2:
         held = [n for i, n in enumerate(KEYS) if keys & (1 << i)]
         print(f'battery    {vbat} mV, {CHARGE.get(charge, charge)} '

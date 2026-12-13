@@ -21,8 +21,6 @@ const auto lines = noxx::Array<gpio::Line, u8(halow::Pin::Mosi) + 1>{{
     [u8(halow::Pin::Busy)]  = CONFIG_HALOW_PIN_BUSY,
     [u8(halow::Pin::Irq)]   = CONFIG_HALOW_PIN_IRQ,
     [u8(halow::Pin::Cs)]    = CONFIG_HALOW_PIN_CS,
-    [u8(halow::Pin::Sck)]   = CONFIG_HALOW_PIN_SCK,
-    [u8(halow::Pin::Miso)]  = CONFIG_HALOW_PIN_MISO,
     [u8(halow::Pin::Mosi)]  = CONFIG_HALOW_PIN_MOSI,
 }};
 } // namespace
@@ -61,6 +59,7 @@ auto prepare_pins_for_halow() -> bool {
     // spi pins
     const auto spi_lines = noxx::to_array<gpio::Line>({CONFIG_HALOW_PIN_SCK, CONFIG_HALOW_PIN_MISO, CONFIG_HALOW_PIN_MOSI});
     for(const auto& line : spi_lines.data) {
+        gpio::enable(line);
         gpio::configure_alt(line, CONFIG_HALOW_SPI_AF);
         gpio::configure(line, gpio::Speed::VeryHigh);
     }

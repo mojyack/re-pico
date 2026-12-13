@@ -11,6 +11,7 @@
 #include <app.hpp>
 #include <hal/led.hpp>
 #include <noxx/array.hpp>
+#include <print.hpp>
 #if CONFIG_USB
 #include <hal/usb.hpp>
 #endif
@@ -24,7 +25,6 @@
 #include "hw/debug.hpp"
 #include "hw/q32dsp.hpp"
 #include "irq.hpp"
-#include "print.hpp"
 #include "result.hpp"
 #include "startup.hpp"
 
@@ -117,7 +117,7 @@ auto service(const u64 now) -> void {
     }
     // healthy: usb configured, or alive for a while
 #if CONFIG_USB
-    const auto usb_ok = usb::current_config() != 0;
+    const auto usb_ok = usb::configured();
 #else
     const auto usb_ok = false;
 #endif

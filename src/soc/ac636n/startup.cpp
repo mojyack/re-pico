@@ -2,12 +2,12 @@
 #include <hal/led.hpp>
 #include <noxx/array.hpp>
 #include <noxx/malloc.hpp>
+#include <print.hpp>
 
 #include "boot.hpp"
 #include "hal/time.hpp"
 #include "hal/wdt.hpp"
 #include "irq.hpp"
-#include "print.hpp"
 #include "result.hpp"
 #include "startup.hpp"
 

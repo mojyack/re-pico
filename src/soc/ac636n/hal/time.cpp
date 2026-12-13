@@ -99,10 +99,4 @@ auto wake() -> void {
 auto sleep_stats() -> SleepStats {
     return stats;
 }
-
-auto delay(const u64 us) -> void {
-    const auto until = now() + us;
-    while(now() < until) {
-    }
-}
 } // namespace time

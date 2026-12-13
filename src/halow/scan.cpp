@@ -9,12 +9,12 @@
 #include <noxx/buf-writer.hpp>
 #include <noxx/macros/field.hpp>
 #include <noxx/macros/join.hpp>
+#include <print.hpp>
 
 #include "command.hpp"
 #include "dot11.hpp"
 #include "firmware.hpp"
 #include "scan.hpp"
-#include "util.hpp"
 #include "yaps.hpp"
 
 #include <noxx/assert.hpp>
@@ -42,7 +42,7 @@ constexpr auto scan_timeout_us = u64(30'000'000);
 constexpr auto scan_wake_us    = u64(100'000); // rx wait slice, bounds the scan-done event check latency
 constexpr auto hw_scan_req_max = usize(320);   // fits the largest regdom chan list
 
-constexpr auto broadcast_mac = dot11::MacAddr{0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+constexpr auto broadcast_mac = net::MacAddr{0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
 // only 1/2MHz channels are probed (ref hw_scan_construct_channel_list_tlv)
 auto channel_scannable(const S1gChannel& channel) -> bool {
@@ -77,7 +77,7 @@ auto pack_channel(const S1gChannel& channel, const u32 pwr_idx) -> u32 {
 
 // probe request frame: pv0 mgmt header + ssid ie + s1g capabilities ie
 // (ref umac/frames/probe_request.c)
-auto build_probe_request(noxx::SpanWriter& w, const dot11::MacAddr& mac, const noxx::StringView ssid) -> bool {
+auto build_probe_request(noxx::SpanWriter& w, const net::MacAddr& mac, const noxx::StringView ssid) -> bool {
     constexpr auto error_value = false;
 
     // mgmt header, da/bssid broadcast
@@ -99,7 +99,7 @@ auto build_probe_request(noxx::SpanWriter& w, const dot11::MacAddr& mac, const n
 }
 
 // hw scan request payload: flags, dwell, then chan list / power list / probe request tlvs
-auto build_hw_scan_req(noxx::SpanWriter& w, const Regdom& regdom, const dot11::MacAddr& mac, const noxx::StringView ssid) -> bool {
+auto build_hw_scan_req(noxx::SpanWriter& w, const Regdom& regdom, const net::MacAddr& mac, const noxx::StringView ssid) -> bool {
     constexpr auto error_value = false;
 
     ensure(w.append_obj(HwScanReq{
@@ -223,7 +223,7 @@ auto find_regdom() -> const Regdom* {
     return nullptr;
 }
 
-auto scan(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx::Span<ScanResult> results) -> coop::Async<noxx::Optional<usize>> {
+auto scan(const net::MacAddr& mac, const noxx::StringView ssid, const noxx::Span<ScanResult> results) -> coop::Async<noxx::Optional<usize>> {
     constexpr auto error_value = noxx::nullopt;
 
     const auto regdom = find_regdom();
@@ -237,7 +237,7 @@ auto scan(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx::Sp
     auto vif = vif_invalid;
     co_ensure(co_await send_command(CommandId::AddInterface, noxx::as_span(if_req), {}, vif_invalid, &vif));
     co_ensure(vif != vif_invalid, "no vif in add interface response");
-    log<"halow: scan vif {} regdom {}\n">(vif, noxx::StringView(regdom->country, 2));
+    print<"halow: scan vif {} regdom {}\n">(vif, noxx::StringView(regdom->country, 2));
 
     while(pop_event()) { // drop stale events
     }
@@ -260,12 +260,12 @@ auto scan(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx::Sp
             while(auto event = pop_event()) {
                 if(event->id == EventId::HwScanDone) {
                     done = true;
-                    log<"halow: scan done after {}ms, aborted={}\n">(u32((time::now() - begun) / 1000), event->arg);
+                    print<"halow: scan done after {}ms, aborted={}\n">(u32((time::now() - begun) / 1000), event->arg);
                 }
             }
         }
         if(!done) {
-            log<"halow: scan timeout, aborting\n">();
+            print<"halow: scan timeout, aborting\n">();
             const auto abort_req = HwScanReq{.flags = HwScanFlag::Abort};
             co_await send_command(CommandId::HwScan, noxx::as_span(abort_req), {}, vif);
         }

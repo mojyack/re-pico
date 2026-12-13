@@ -1,10 +1,8 @@
 #pragma once
-#include <noxx/array.hpp>
+#include <net/mac-addr.hpp>
 
 // 802.11 frame constants (ref dot11/dot11.h, dot11/dot11_frames.h)
 namespace halow::dot11 {
-using MacAddr = noxx::Array<u8, 6>;
-
 constexpr auto fcs_len = usize(4);
 
 // CCMP-128: 8-byte header (pn + key id) after the mac header, 8-byte mic
@@ -83,12 +81,12 @@ struct Status {
 
 // pv0 mgmt header (struct dot11_hdr)
 struct Header {
-    u16     frame_control;
-    u16     duration;
-    MacAddr addr1;
-    MacAddr addr2;
-    MacAddr addr3;
-    u16     sequence_control;
+    u16          frame_control;
+    u16          duration;
+    net::MacAddr addr1;
+    net::MacAddr addr2;
+    net::MacAddr addr3;
+    u16          sequence_control;
 } __attribute__((packed));
 
 static_assert(sizeof(Header) == 24);

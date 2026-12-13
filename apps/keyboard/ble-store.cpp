@@ -4,10 +4,10 @@
 // longer data of a later version is accepted, its first bytes are read.
 #include <freex/store.hpp>
 #include <noxx/string.hpp>
+#include <print.hpp>
 
 #include "../../src/soc/ac636n/hal/adc.hpp"
 #include "../../src/soc/ac636n/hal/flash.hpp"
-#include "../../src/soc/ac636n/print.hpp"
 #include "ble-store.hpp"
 
 namespace kb::ble_store {

@@ -4,16 +4,14 @@
 
     ac636n-elf2app.py firmware-flash.elf app.bin
 
-The start-up (src/soc/ac636n/startup-flash.cpp) copies .data and .data_code from the flash right after
-.text (asserted by the link script). This checks that _start is where uboot jumps and that no other section
-would need loading.
+The link script asserts the layout (_start first, .data and .data_code right after .text, where the
+start-up copies them from); this checks that no other section would need loading.
 """
 import sys
 
 from elf32 import SHF_ALLOC, SHT_NOBITS, Elf
 
 LOADED = ['.text', '.data', '.data_code']
-ENTRY = 0x1e00120
 
 
 def main():
@@ -23,9 +21,6 @@ def main():
     for name, s in elf.sections.items():
         if s.flags & SHF_ALLOC and name not in LOADED and s.type != SHT_NOBITS and s.size != 0:
             sys.exit(f'error: section {name} ({s.size:#x} bytes at {s.addr:#x}) would need loading')
-    text = elf.sections['.text']
-    assert text.addr == ENTRY, f'.text at {text.addr:#x}, expected {ENTRY:#x}'
-    assert elf.symbols['_start'] == ENTRY, '_start is not the first thing in .text'
     parts = [elf.sections[name].data if name in elf.sections else b'' for name in LOADED]
     out = b''.join(parts)
     open(sys.argv[2], 'wb').write(out)

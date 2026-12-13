@@ -1,5 +1,5 @@
 #pragma once
-#include <coop/ext-event-pre.hpp>
+#include <coop/ext-event.hpp> // not -pre: notify() is defined inline there
 
 // an event that is available while cond() is true
 template <auto cond>

@@ -56,12 +56,14 @@ slide switch, 1 slot, 6 leds; the same flash layout as the free3).
 
 ## Source layout
 - `src/soc/<soc>/`: soc support
-  - `startup.cpp`: memory init, clocks, console, enabled drivers, then `app_main()` (`src/app.hpp`). it also has
-    the vector table, whose entries are weak aliases of `default_int_handler`; a driver overrides its entry by
-    defining the `extern "C"` handler, so unlinked drivers need no `#if`.
+  - `startup.cpp`: the firmware's entry, up to `app_main()` (`src/app.hpp`).
+  - `system.cpp` (rp2040, stm32u5): `init_system()` (memory init, clocks, leds, the console on the uart) for the
+    firmware and the bootloader, and the vector table, whose entries are weak aliases of `default_int_handler`;
+    a driver overrides its entry by defining the `extern "C"` handler, so unlinked drivers need no `#if`.
   - `hal/`: implementations of the interfaces in `src/hal/` (gpio, led, uart, time, ...)
   - `cmd.cpp`: soc console commands (`cmd::soc_table`)
-  - `boot.cpp`, `link-boot.ld`: the uart bootloader
+  - `boot.cpp`, `link-boot.ld` (rp2040, stm32u5): the bootloader's memory layout and devices around
+    `src/bootloader.cpp` (receives the ram firmware on the console, `tools/send-firmware.py`)
   - ac636n has no console yet: `noxx::console_out` appends to the result block (`result.hpp`, symbol
     `ram_result`), which `tools/ac636n-ram.py` reads back. the ram image's `ram_entry` (startup.cpp) is called
     by the mask rom's download mode, runs `app_main()` once and returns (docs/ac636n-ram-run.md); the flashed
@@ -71,6 +73,8 @@ slide switch, 1 slot, 6 leds; the same flash layout as the free3).
     the headers are edited by hand from then on; bit fields are added as drivers need them, blocks no driver
     uses are not kept. member names are the
     sdk's, lowercased, to keep them searchable in the sdk sources.
+- `src/abi.cpp` (rp2040, stm32u5): the runtime functions the compiler calls, and noxx's and coop's platform
+  functions (`noxx::console_out` prints on the console).
 - `src/hal/`: soc independent driver interfaces. `led-impl.hpp` implements the leds over the gpio hal.
 - `src/cmd/`: console command tables (`{name, help, handler}`), one per feature.
 - `apps/<app>/`: apps. `app.mk` adds the app objects to `OBJS-1`. `apps/shell` is the console over the uart

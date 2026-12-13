@@ -8,10 +8,4 @@ auto now() -> u64 {
     const auto low = TIMER_REGS.time_low_read;
     return low | u64(TIMER_REGS.time_high_read) << 32;
 }
-
-auto delay(const u64 us) -> void {
-    const auto until = now() + us;
-    while(now() < until) {
-    }
-}
 } // namespace time

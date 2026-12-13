@@ -6,6 +6,7 @@
 #include <app.hpp>
 #include <hal/time.hpp>
 #include <noxx/array.hpp>
+#include <print.hpp>
 
 #include "../../src/soc/ac636n/hal/clock.hpp"
 #include "../../src/soc/ac636n/hal/gpio.hpp"
@@ -16,7 +17,6 @@
 #include "../../src/soc/ac636n/hw/rom.hpp"
 #include "../../src/soc/ac636n/hw/timer.hpp"
 #include "../../src/soc/ac636n/irq.hpp"
-#include "../../src/soc/ac636n/print.hpp"
 
 namespace {
 // low byte of the usb frame number (the host's sof, 1 ms). the high byte is not latched with it.

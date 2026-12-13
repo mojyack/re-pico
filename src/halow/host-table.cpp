@@ -31,8 +31,8 @@ struct ExtTableTlvHeader {
 
 // struct extended_host_table; tlvs follow
 struct ExtTableHeader {
-    u32            extended_host_table_length;
-    dot11::MacAddr dev_mac_addr;
+    u32          extended_host_table_length;
+    net::MacAddr dev_mac_addr;
 } __attribute__((packed));
 
 constexpr auto ext_max_len = u32(1024); // sanity bound

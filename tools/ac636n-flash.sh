@@ -22,11 +22,8 @@ jlut "read 0 0x80000 $OUT/pre2.bin"
 cmp "$OUT/pre1.bin" "$OUT/pre2.bin"
 python3 "$TOOLS/ac636n-mkimage.py" --dump "$OUT/pre1.bin" --app "$APP" -o "$OUT/image"
 python3 "$TOOLS/ac636n-flashplan.py" "$OUT/pre1.bin" "$OUT/image/bank1.bin" "$VM" "$OUT/plan" | tee "$OUT/plan.txt"
-B1=$OUT/image/bank1.bin
-END=$(python3 -c "print(hex(0x1000 + $(stat -c %s "$B1")))")
-KEEP=$(python3 -c "print(hex($VM - 0x2000))")
-LEN=$(python3 -c "print(hex($KEEP - $END))")
-echo "write 0x1000 bank1.bin, erase $END +$LEN, read back"
-jlut "write 0x1000 $B1" "erase $END $LEN" "read 0 0x80000 $OUT/plan/after.bin"
+ERASE=$(cat "$OUT/plan/erase")
+echo "write 0x1000 bank1.bin, erase $ERASE, read back"
+jlut "write 0x1000 $OUT/image/bank1.bin" "erase $ERASE" "read 0 0x80000 $OUT/plan/after.bin"
 cmp "$OUT/plan/after.bin" "$OUT/plan/expected.bin"
 echo "read back == expected"

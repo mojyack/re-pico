@@ -3,6 +3,7 @@
 #include <noxx/array.hpp>
 #include <noxx/math.hpp>
 #include <noxx/platform.hpp>
+#include <ring.hpp>
 
 #include "cdc.hpp"
 #include "desc.hpp"
@@ -220,8 +221,8 @@ auto bytes(const T& obj) -> noxx::Span<const u8> {
 }
 
 // state
-auto configured = u8(0);
-auto event      = Event::None;
+auto config_value = u8(0); // set_configuration's, 0: unconfigured
+auto event        = Event::None;
 
 auto push_event(const Event e) -> void {
     event = e;
@@ -234,57 +235,36 @@ auto ep0_setup = SetupPacket();
 
 #if CONFIG_USB_CDC
 // cdc
-constexpr auto rx_buf_size = usize(512);
-constexpr auto tx_buf_size = usize(512);
+auto          rx         = Ring<512>(); // filled by the interrupt
+volatile auto rx_pending = false;       // a packet waits in the controller (no room in rx)
 
-auto          rx_buf     = noxx::Array<u8, rx_buf_size>();
-volatile auto rx_head    = usize(0); // written by the interrupt
-volatile auto rx_tail    = usize(0);
-volatile auto rx_pending = false; // a packet waits in the controller (no room in rx_buf)
-
-auto          tx_buf       = noxx::Array<u8, tx_buf_size>();
-volatile auto tx_head      = usize(0);
-volatile auto tx_tail      = usize(0);
+auto          tx           = Ring<512>(); // emptied by the interrupt
 volatile auto tx_busy      = false;
 volatile auto tx_last_full = false; // the last packet was full, the transfer needs a short one
 
 // 115200 8N1, only reported back
 auto line_coding = noxx::to_array<u8>({0x00, 0xc2, 0x01, 0x00, 0, 0, 8});
 
-auto rx_free() -> usize {
-    return rx_buf_size - 1 - (rx_head - rx_tail + rx_buf_size) % rx_buf_size;
-}
-
 // interrupt or locked
 auto rx_take() -> void {
-    if(rx_free() < bulk_size) {
+    if(rx.free() < bulk_size) {
         rx_pending = true;
         return;
     }
     rx_pending        = false;
     auto       packet = noxx::Array<u8, bulk_size>::uninit();
     const auto len    = port::ep_read(ep::cdc_out.bEndpointAddress, {packet.data, packet.size()});
-    auto       head   = usize(rx_head);
-    for(auto i = usize(0); i < len; i += 1) {
-        rx_buf[head] = packet[i];
-        head         = (head + 1) % rx_buf_size;
-    }
-    rx_head = head;
+    rx.write({packet.data, len});
     read_event.notify();
 }
 
 // interrupt or locked
 auto tx_kick() -> void {
-    if(tx_busy || configured == 0) {
+    if(tx_busy || config_value == 0) {
         return;
     }
-    auto packet = noxx::Array<u8, bulk_size>::uninit();
-    auto len    = usize(0);
-    while(tx_tail != tx_head && len < bulk_size) {
-        packet[len] = tx_buf[tx_tail];
-        tx_tail     = (tx_tail + 1) % tx_buf_size;
-        len += 1;
-    }
+    auto       packet = noxx::Array<u8, bulk_size>::uninit();
+    const auto len    = tx.read({packet.data, packet.size()});
     if(len == 0 && !tx_last_full) {
         return;
     }
@@ -302,8 +282,8 @@ volatile auto hid_busy = false;
 
 // bus reset, deinit or set_configuration: the endpoints are closed
 auto unconfigure() -> void {
-    if(configured != 0) {
-        configured = 0;
+    if(config_value != 0) {
+        config_value = 0;
         push_event(Event::Deconfigured);
     }
 #if CONFIG_USB_CDC
@@ -387,7 +367,7 @@ auto set_configuration(const u8 value) -> bool {
 #if CONFIG_USB_HID
     port::ep_open(ep::hid_in);
 #endif
-    configured = value;
+    config_value = value;
     push_event(Event::Configured);
 #if CONFIG_USB_CDC
     tx_kick();
@@ -422,7 +402,7 @@ auto standard_request() -> void {
         port::ep0_ack();
         break;
     case Request::GetConfiguration:
-        reply_value(configured);
+        reply_value(config_value);
         break;
     case Request::GetStatus:
         reply_value(0, 2);
@@ -516,19 +496,12 @@ auto setup(const SetupPacket& packet) -> void {
 }
 
 auto ep0_received(const usize length) -> void {
-    // receive() is only called for these
-    switch(ep0_setup.bRequest) {
+    // receive() is only called for set_line_coding and set_report (its data, e.g. the keyboard leds, is not used)
 #if CONFIG_USB_CDC
-    case cdc::Request::SetLineCoding:
+    if(ep0_setup.bRequest == cdc::Request::SetLineCoding) {
         noxx::memcpy(line_coding.data, ep0_buf.data, noxx::min(length, line_coding.size()));
-        break;
-#endif
-#if CONFIG_USB_HID
-    case hid::Request::SetReport:
-        hid::set_report(u8(ep0_setup.wValue >> 8), u8(ep0_setup.wValue & 0xff), {ep0_buf.data, length});
-        break;
-#endif
     }
+#endif
     port::ep0_ack();
 }
 
@@ -582,8 +555,8 @@ auto deinit() -> void {
     unconfigure();
 }
 
-auto current_config() -> u8 {
-    return configured;
+auto configured() -> bool {
+    return config_value != 0;
 }
 
 auto pop_event() -> Event {
@@ -599,14 +572,7 @@ auto event_available() -> bool {
 
 #if CONFIG_USB_CDC
 auto read(noxx::Span<u8> buf) -> usize {
-    auto n    = usize(0);
-    auto tail = usize(rx_tail);
-    while(tail != rx_head && n < buf.size()) {
-        buf[n] = rx_buf[tail];
-        tail   = (tail + 1) % rx_buf_size;
-        n += 1;
-    }
-    rx_tail = tail;
+    const auto n = rx.read(buf);
     port::lock();
     if(rx_pending) {
         rx_take();
@@ -616,28 +582,19 @@ auto read(noxx::Span<u8> buf) -> usize {
 }
 
 auto write(noxx::Span<const u8> buf) -> usize {
-    auto n = usize(0);
     port::lock();
-    while(n < buf.size()) {
-        const auto next = (tx_head + 1) % tx_buf_size;
-        if(next == tx_tail) {
-            break;
-        }
-        tx_buf[tx_head] = buf[n];
-        tx_head         = next;
-        n += 1;
-    }
+    const auto n = tx.write(buf);
     tx_kick();
     port::unlock();
     return n;
 }
 
 auto read_available() -> bool {
-    return rx_head != rx_tail;
+    return !rx.empty();
 }
 
 auto write_available() -> bool {
-    return configured != 0 && (tx_head + 1) % tx_buf_size != tx_tail;
+    return config_value != 0 && tx.free() != 0;
 }
 #endif
 } // namespace usb
@@ -659,7 +616,7 @@ auto send(const noxx::Span<const u8> report) -> bool {
 }
 
 auto send_available() -> bool {
-    return configured != 0 && !hid_busy;
+    return config_value != 0 && !hid_busy;
 }
 } // namespace usb::hid
 #endif

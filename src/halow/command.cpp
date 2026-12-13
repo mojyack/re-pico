@@ -8,11 +8,11 @@
 #include <noxx/defer.hpp>
 #include <noxx/endian.hpp>
 #include <noxx/format.hpp>
+#include <print.hpp>
 
 #include "command.hpp"
 #include "dot11.hpp"
 #include "halow.hpp"
-#include "util.hpp"
 #include "yaps.hpp"
 
 #include <noxx/assert.hpp>
@@ -57,9 +57,9 @@ auto handle_command_frame(const noxx::Span<const u8> frame) -> void {
         return;
     }
     if(header.flags & CommandFlag::Event) {
-        log<"halow: event 0x{04x} len {}\n">(header.message_id, header.len);
+        print<"halow: event 0x{04x} len {}\n">(header.message_id, header.len);
         if(event_count == event_ring_size) {
-            log<"halow: event ring full, dropping event\n">();
+            print<"halow: event ring full, dropping event\n">();
             return;
         }
         event_ring[(event_head + event_count) % event_ring_size] = {
@@ -72,12 +72,12 @@ auto handle_command_frame(const noxx::Span<const u8> frame) -> void {
     const auto p = pending_response;
     if(p == nullptr || !(header.flags & CommandFlag::Resp) || header.message_id != p->id ||
        (header.host_id & host_id_seq_mask) != p->host_id) {
-        log<"halow: stray response 0x{04x}:0x{04x}\n">(header.message_id, header.host_id);
+        print<"halow: stray response 0x{04x}:0x{04x}\n">(header.message_id, header.host_id);
         return;
     }
     const auto& resp = *(const CommandResponse*)&header;
     if(header.len < sizeof(resp.status)) {
-        log<"halow: malformed response 0x{04x}\n">(header.message_id);
+        print<"halow: malformed response 0x{04x}\n">(header.message_id);
         return;
     }
     p->status   = resp.status;
@@ -100,7 +100,7 @@ auto dispatch_rx(net::AutoPacket packet) -> void {
         // tx status reports carry no payload for anyone to consume
         if(payload.size() >= sizeof(SkbHeader::TxStatus)) {
             const auto& status = *(const SkbHeader::TxStatus*)payload.data;
-            log<"halow: tx status pkt {} {}\n">(status.pkt_id, (status.flags & TxFlag::NoAck) ? "no-ack" : "acked");
+            print<"halow: tx status pkt {} {}\n">(status.pkt_id, (status.flags & TxFlag::NoAck) ? "no-ack" : "acked");
         }
         return;
     }
@@ -155,7 +155,7 @@ auto send_command(const u16 id, const noxx::Span<const u8> req, const noxx::Span
     co_await coop::wait_for_event(response_event, response_timeout_us);
     co_ensure(pending.done, "command response timeout");
     if(pending.status != 0) {
-        log<"halow: command 0x{04x} failed with status {}\n">(id, i32(pending.status));
+        print<"halow: command 0x{04x} failed with status {}\n">(id, i32(pending.status));
         co_return noxx::nullopt;
     }
     if(resp_vif != nullptr) {
@@ -189,7 +189,7 @@ auto rx_task() -> coop::Async<bool> {
         // re-assert the (level-held) irq line and wake us again
         const auto sts_o = read_u32(Reg::Int1Sts);
         if(!sts_o || !write_u32(Reg::Int1Clr, *sts_o)) {
-            log<"halow: chip irq status access failed\n">();
+            print<"halow: chip irq status access failed\n">();
             co_await coop::sleep_ms(rx_error_backoff_ms);
             continue;
         }

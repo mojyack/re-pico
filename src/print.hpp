@@ -1,4 +1,4 @@
-// formatted output to noxx::console_out (the result block's log on ac636n)
+// formatted output to noxx::console_out (the console on rp2040 / stm32u5, the result block's log on ac636n)
 #pragma once
 #include <noxx/format.hpp>
 #include <noxx/platform.hpp>

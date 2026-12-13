@@ -7,13 +7,13 @@
 #include <coop/timer.hpp>
 #include <hal/usb.hpp>
 #include <noxx/array.hpp>
+#include <print.hpp>
 
 #include "../../src/cond-event.hpp"
 #include "../../src/soc/ac636n/boot.hpp"
 #include "../../src/soc/ac636n/hal/flash.hpp"
 #include "../../src/soc/ac636n/hal/power.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
-#include "../../src/soc/ac636n/print.hpp"
 #include "../../src/soc/ac636n/startup.hpp"
 #include "keyboard.hpp"
 
@@ -21,7 +21,7 @@ namespace kb {
 namespace {
 // the protocol's responses for the cdc, sent by tx_task
 auto tx         = TxRing<2048>();
-auto tx_dropped = u32(0); // responses that did not fit (info: fxctl's "rx dropped")
+auto tx_dropped = u32(0); // responses that did not fit (info's dropped counter)
 
 // hid reports (id + report) queued for the interrupt endpoint, sent by hid_task
 constexpr auto hid_queue_size = usize(16);
@@ -50,20 +50,16 @@ auto want_last  = false;
 auto want_since = u32(0);
 auto from_ble   = false; // the protocol request being handled came over ble
 
-auto usb_configured() -> bool {
-    return usb::current_config() != 0;
-}
-
 // the output's host takes reports
 auto output_ready() -> bool {
-    return output_ble ? bt::ready() : usb_configured();
+    return output_ble ? bt::ready() : usb::configured();
 }
 
 auto output_update(const u32 now) -> void {
     if(now < output_boot_ms) {
         return;
     }
-    const auto want = force_ble || !usb_configured();
+    const auto want = force_ble || !usb::configured();
     if(want != want_last) {
         want_last  = want;
         want_since = now;
@@ -122,18 +118,6 @@ auto scan_fast_total(const u32 now) -> u32 {
 auto pending_action = freex::PlatformAction::None;
 auto pending_at     = u32(0);
 
-// the sectors of the stores
-auto flash_allowed(const u32 addr, const usize size) -> bool {
-    constexpr auto sectors = noxx::to_array<u32>({CONFIG_KB_CONFIG_SECTOR_A, CONFIG_KB_CONFIG_SECTOR_B, CONFIG_KB_STATE_SECTOR_A, CONFIG_KB_STATE_SECTOR_B,
-                                                  CONFIG_KB_BLE_SECTOR_A, CONFIG_KB_BLE_SECTOR_B});
-    for(const auto s : sectors.data) {
-        if(addr >= s && size <= freex::store_sector && addr - s <= freex::store_sector - size) {
-            return true;
-        }
-    }
-    return false;
-}
-
 // the actions action_allowed() lets through: a reboot, the download mode, the soft-off
 auto run_pending_action(const u32 now) -> void {
     if(pending_action == freex::PlatformAction::None || i32(now - pending_at) < 0) {
@@ -157,7 +141,7 @@ auto tx_task() -> coop::Async<void> {
             co_await coop::wait_for_event(tx_event);
             continue;
         }
-        if(!usb_configured()) {
+        if(!usb::configured()) {
             tx.clear();
             continue;
         }
@@ -191,7 +175,7 @@ auto hid_task() -> coop::Async<void> {
             continue;
         }
         const auto& r = hid_queue[hid_tail];
-        if(r.ble ? !bt::ready() : !usb_configured()) {
+        if(r.ble ? !bt::ready() : !usb::configured()) {
             hid_tail = (hid_tail + 1) % hid_queue_size; // that host is gone
             continue;
         }
@@ -299,7 +283,7 @@ auto now_ms() -> u32 {
 }
 
 auto host_connected() -> bool {
-    return usb_configured() || bt::ready();
+    return usb::configured() || bt::ready();
 }
 
 auto scan_wake_up() -> void {
@@ -341,7 +325,7 @@ auto info(noxx::SpanWriter& out) -> bool {
     const auto     boot  = startup::boot_info();
     const auto     sleep = time::sleep_stats();
     const auto     flags = u8((boot.keep_valid ? 1 : 0) | (boot.usb ? 2 : 0) | (boot.key ? 4 : 0) |
-                              (usb_configured() ? 8 : 0) | (boot.requested ? 16 : 0));
+                              (usb::configured() ? 8 : 0) | (boot.requested ? 16 : 0));
     constexpr auto build = noxx::to_array("freex on re-pico");
     return out.append_obj<u8>(info_version) &&
            out.append_obj<u8>(CONFIG_KB_MODEL_ID) &&
@@ -530,23 +514,6 @@ auto config(const u8 command, noxx::SpanReader& payload, noxx::SpanWriter& out) 
 auto config_changing() -> void {
     // back to the profile the keys were in before any momentary one; everything released
     engine.set_profile(engine.base_profile);
-}
-
-// the stores (config, state, ble): only their sectors
-auto flash_read(const u32 addr, const noxx::Span<u8> buf) -> bool {
-    if(!kb::flash_allowed(addr, buf.size())) {
-        return false;
-    }
-    flash::read(addr, buf.data, buf.size());
-    return true;
-}
-
-auto flash_erase(const u32 addr) -> bool {
-    return kb::flash_allowed(addr, freex::store_sector) && addr % freex::store_sector == 0 && flash::erase_sector(addr);
-}
-
-auto flash_write(const u32 addr, const noxx::Span<const u8> data) -> bool {
-    return kb::flash_allowed(addr, data.size()) && flash::program(addr, data.data, data.size());
 }
 } // namespace freex::platform
 

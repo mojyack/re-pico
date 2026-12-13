@@ -4,6 +4,7 @@
 
 #include <coop/promise.hpp>
 #include <coop/timer.hpp>
+#include <freex/crc.hpp>
 #include <hal/spi.hpp>
 #include <noxx/array.hpp>
 #include <noxx/defer.hpp>
@@ -199,7 +200,7 @@ auto cmd53_read_data(u8* data, const u32 count, const u32 size) -> bool {
         }
         auto rx_crc = u16(spi::xfer(0xff)) << 8;
         rx_crc |= spi::xfer(0xff);
-        ensure(crc16(data, size) == rx_crc);
+        ensure(freex::crc16(0, {data, size}) == rx_crc); // xmodem
         data += size;
     }
     return true;
@@ -215,7 +216,7 @@ auto cmd53_write_data(const u8* data, const u32 count, const u32 size) -> bool {
     cs_assert();
     defer { cs_deassert(); };
     for(auto n = u32(0); n < count; n += 1) {
-        const auto crc = crc16(data, size);
+        const auto crc = freex::crc16(0, {data, size});
         ensure(wait_ready());
         spi::xfer(0xff);
         spi::xfer(start_tkn);
@@ -312,9 +313,6 @@ auto init() -> coop::Async<bool> {
     const auto& cs    = get_gpio_line(Pin::Cs);
     const auto& busy  = get_gpio_line(Pin::Busy);
     const auto& irq   = get_gpio_line(Pin::Irq);
-    const auto& sck   = get_gpio_line(Pin::Sck);
-    const auto& miso  = get_gpio_line(Pin::Miso);
-    const auto& mosi  = get_gpio_line(Pin::Mosi);
 
     // reset asserted (low), wake low, cs deasserted (high)
     gpio::set(reset, false);
@@ -328,11 +326,6 @@ auto init() -> coop::Async<bool> {
     gpio::configure(busy, gpio::Pull::Down);
     gpio::configure(busy, gpio::Mode::Input);
     gpio::configure(irq, gpio::Mode::Input);
-
-    // enable spi af
-    gpio::configure(sck, gpio::Mode::Alternate);
-    gpio::configure(miso, gpio::Mode::Alternate);
-    gpio::configure(mosi, gpio::Mode::Alternate);
 
     // hard reset, held low for 5ms
     co_await coop::sleep_ms(5);

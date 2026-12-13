@@ -23,7 +23,6 @@ SHARED_OBJS := $(OUT)/soc/stm32u5/system.o \
 		  $(OUT)/noxx/string-view.o \
 		  $(OUT)/abi.o \
 		  $(OUT)/console.o \
-		  $(OUT)/inflate.o \
 		  $(OUT)/serial.o
 
 # firmware objects, shared by flash and ram link variants
@@ -47,7 +46,7 @@ $(OUT)/firmware-ram.elf: $(OUT)/soc/stm32u5/link-ram.ld $(OBJS-1)
 	$(LD) $(LDFLAGS) -T $^ -o $@
 
 # bootloader
-$(OUT)/boot.elf: $(OUT)/soc/stm32u5/link-boot.ld $(OUT)/soc/stm32u5/boot.o $(SHARED_OBJS)
+$(OUT)/boot.elf: $(OUT)/soc/stm32u5/link-boot.ld $(OUT)/soc/stm32u5/boot.o $(BOOT_OBJS) $(SHARED_OBJS)
 	$(LD) $(LDFLAGS) -T $^ -o $@
 endif
 

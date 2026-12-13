@@ -3,5 +3,10 @@
 
 namespace time {
 auto now() -> u64;
-auto delay(u64 us) -> void;
+
+inline auto delay(const u64 us) -> void {
+    const auto until = now() + us;
+    while(now() < until) {
+    }
+}
 } // namespace time

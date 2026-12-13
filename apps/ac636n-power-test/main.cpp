@@ -1,12 +1,12 @@
 // ac636n pmu checks in the ram run: efuse pages, p33 registers, adc channels
 #include <app.hpp>
 #include <hal/time.hpp>
+#include <print.hpp>
 
 #include "../../src/soc/ac636n/hal/adc.hpp"
 #include "../../src/soc/ac636n/hal/gpio.hpp"
 #include "../../src/soc/ac636n/hal/p33.hpp"
 #include "../../src/soc/ac636n/hal/power.hpp"
-#include "../../src/soc/ac636n/print.hpp"
 
 namespace {
 auto dump_p33(const u16 from, const u16 to) -> void {

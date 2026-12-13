@@ -1,8 +1,8 @@
 #include <coop/ext-event.hpp>
 #include <hal/uart.hpp>
 #include <intrinsics.hpp>
-#include <noxx/array.hpp>
 #include <noxx/macros/join.hpp>
+#include <ring.hpp>
 
 #include "../hw/nvic.hpp"
 #include "../hw/rcc.hpp"
@@ -14,13 +14,7 @@
 namespace uart {
 namespace {
 constexpr auto lpuart1_irq = u32(hw::nvic::IRQ::LpUart1);
-constexpr auto rx_buf_size = usize(256); // must be a power of two
-
-// single-producer (ISR) / single-consumer (read()) ring buffer.
-// empty when head == tail, full when (head + 1) % size == tail.
-auto          rx_buf  = noxx::Array<volatile u8, rx_buf_size>();
-volatile auto rx_head = usize(0); // advanced by the ISR
-volatile auto rx_tail = usize(0); // advanced by the reader
+auto           rx          = Ring<256>(); // filled by the interrupt
 } // namespace
 
 auto init() -> void {
@@ -33,7 +27,7 @@ auto init() -> void {
     gpio::configure_alt(CONFIG_UART_RX, CONFIG_UART_AF);
     // lpuart kernel clock = PCLK3 = 160MHz, baud = 256 * clock / brr
     LPUART1_REGS.baud_rate = (u64(256) * time::cpu_hz + CONFIG_UART_BAUD / 2) / CONFIG_UART_BAUD;
-    LPUART1_REGS.control1  = COMBINE(hw::usart::Control1, ::EnableUART(1), ::EnableTX(1), ::EnableRX(1), ::RXNotEmptyInt(1)); // fill rx_buf from the ISR
+    LPUART1_REGS.control1  = COMBINE(hw::usart::Control1, ::EnableUART(1), ::EnableTX(1), ::EnableRX(1), ::RXNotEmptyInt(1)); // fill rx from the ISR
     // route the LPUART1 global interrupt to lpuart1_irq_handler
     NVIC_REGS.set_enable[lpuart1_irq / 32] = 1 << (lpuart1_irq % 32);
 }
@@ -50,12 +44,8 @@ extern "C" auto lpuart1_irq_handler() -> void {
     using namespace uart;
     if(LPUART1_REGS.status & hw::usart::Status::RXNotEmpty) {
         while(LPUART1_REGS.status & hw::usart::Status::RXNotEmpty) {
-            const auto c    = u8(LPUART1_REGS.receive_data);
-            const auto next = (rx_head + 1) % rx_buf_size;
-            if(next != rx_tail) { // dropped when full
-                rx_buf[rx_head] = c;
-                rx_head         = next;
-            }
+            const auto c = u8(LPUART1_REGS.receive_data);
+            rx.write({&c, 1}); // dropped when full
         }
         read_event.notify();
     }
@@ -71,13 +61,7 @@ extern "C" auto lpuart1_irq_handler() -> void {
 
 namespace uart {
 auto read(const noxx::Span<u8> buf) -> usize {
-    auto n = usize(0);
-    while(rx_head != rx_tail && n < buf.size()) {
-        buf[n]  = rx_buf[rx_tail];
-        rx_tail = (rx_tail + 1) % rx_buf_size;
-        n += 1;
-    }
-    return n;
+    return rx.read(buf);
 }
 
 auto write(const noxx::Span<const u8> buf) -> usize {
@@ -90,7 +74,7 @@ auto write(const noxx::Span<const u8> buf) -> usize {
 }
 
 auto read_available() -> bool {
-    return rx_head != rx_tail;
+    return !rx.empty();
 }
 
 auto write_available() -> bool {

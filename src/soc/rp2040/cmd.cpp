@@ -3,11 +3,9 @@
 #include <coop/promise.hpp>
 #include <noxx/array.hpp>
 #include <noxx/charconv.hpp>
-#if CONFIG_USB
-#include <hal/usb.hpp>
-#endif
 
 #include "hal/gpio.hpp"
+#include "hal/usb.hpp"
 #include "hw/rom.hpp"
 
 #include <noxx/assert.hpp>

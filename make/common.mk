@@ -62,6 +62,8 @@ $(OUT)/apps/%.o: apps/%.cpp
 OBJS-$(CONFIG_HALOW) += \
 		  $(OUT)/halow/halow.o \
 		  $(OUT)/halow/firmware.o \
+		  $(OUT)/inflate.o \
+		  $(OUT)/freex/crc.o \
 		  $(OUT)/halow/host-table.o \
 		  $(OUT)/halow/command.o \
 		  $(OUT)/halow/yaps.o \
@@ -96,6 +98,9 @@ endif
 
 # uart bootloader (src/soc/<soc>/boot.cpp): send the ram firmware with make SERIAL=/dev/... send
 ifeq ($(CONFIG_BOOTLOADER),1)
+# its soc independent objects
+BOOT_OBJS := $(OUT)/bootloader.o $(OUT)/inflate.o $(OUT)/freex/crc.o
+
 .PHONY: send
 send: $(OUT)/firmware-ram.bin
 	@test -n "$(SERIAL)" || { echo "set SERIAL=<port of the bootloader>"; exit 1; }

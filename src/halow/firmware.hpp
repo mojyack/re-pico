@@ -10,8 +10,6 @@ struct FirmwareInfo {
     u32 version;
 };
 
-constexpr auto host_magic = u32(0xDEADBEEF);
-
 constexpr auto version_major(const u32 v) -> u32 {
     return (v >> 22) & 0x3ff;
 }

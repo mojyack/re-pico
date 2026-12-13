@@ -21,6 +21,6 @@ enum class Pull : u8 {
 auto enable(const Line& line) -> void;
 auto set(const Line& line, bool value) -> void;
 auto get(const Line& line) -> bool;
-auto configure(const Line& line, Mode mode) -> void;
-auto configure(const Line& line, Pull pull) -> void;
+auto configure(const Line& line, Mode mode) -> void; // rp2040: input or output only
+auto configure(const Line& line, Pull pull) -> void; // not on rp2040 (no caller there)
 } // namespace gpio

@@ -5,10 +5,10 @@
 #include <hal/time.hpp>
 #include <noxx/array.hpp>
 #include <noxx/format.hpp>
+#include <print.hpp>
 
 #include "crc.hpp"
 #include "halow.hpp"
-#include "util.hpp"
 #include "yaps.hpp"
 
 #include <noxx/assert.hpp>
@@ -188,7 +188,7 @@ auto yaps_rx() -> noxx::Optional<net::AutoPacket> {
 
 auto push_rx_backlog(net::Packet* const packet) -> void {
     if(rx_backlog_len >= rx_backlog_max) {
-        log<"halow: rx backlog full, dropping frame\n">();
+        print<"halow: rx backlog full, dropping frame\n">();
         net::packet_free(packet);
         return;
     }

@@ -1,13 +1,12 @@
-#include <abi.hpp>
 #include <console-io.hpp>
 #include <hal/led.hpp>
 #include <hal/system.hpp>
 #include <hal/time.hpp>
-#include <hal/usb.hpp>
 #include <noxx/array.hpp>
 #include <noxx/macros/join.hpp>
 
 #include "hal/uart.hpp"
+#include "hal/usb.hpp"
 #include "hw/clocks.hpp"
 #include "hw/m0plus.hpp"
 #include "hw/pll.hpp"
@@ -120,48 +119,6 @@ auto __aeabi_memset4(void* dest, usize size, int value) -> void {
     hw::rom::memset4((u8*)dest, value, size);
 }
 }
-
-// noxx support
-namespace noxx {
-auto console_out(const char* ptr) -> bool {
-    con.print_blocking(ptr);
-    return true;
-}
-
-auto memcpy(void* dest, const void* src, usize size) -> void {
-    __aeabi_memcpy(dest, src, size);
-}
-
-auto memset(void* dest, const u8 c, usize size) -> void {
-    __aeabi_memset(dest, size, c);
-}
-
-auto memcmp(const void* a, const void* b, usize size) -> int {
-    for(auto i = usize(0); i < size; i += 1) {
-        const auto x = ((const u8*)a)[i];
-        const auto y = ((const u8*)b)[i];
-        if(x != y) {
-            return x < y ? -1 : 1;
-        }
-    }
-    return 0;
-}
-
-auto strlen(const char* const str) -> usize {
-    return ::strlen(str);
-}
-} // namespace noxx
-
-// coop support
-namespace coop {
-auto now_us() -> u64 {
-    return time::now();
-}
-
-// no sleep yet: the runner polls the timers and the waited events in a busy loop
-auto idle(const u64 /*deadline*/) -> void {
-}
-} // namespace coop
 
 extern "C" {
 [[noreturn]] auto default_int_handler() -> void {

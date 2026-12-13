@@ -6,7 +6,7 @@
 #include "desc.hpp"
 
 namespace usb::port {
-// implemented by the soc driver (it also implements usb::disconnect() of hal/usb.hpp).
+// implemented by the soc driver.
 // the core calls these from the driver's interrupt (through the core:: callbacks below) or with lock() held.
 auto init() -> void; // controller on, attached
 auto deinit() -> void;

@@ -7,8 +7,6 @@
 #include <noxx/int.hpp>
 
 namespace led_chain {
-constexpr auto max_leds = 8;
-
 // power on and send the frame (count * 3 bytes; leds past count dark), blocks while the dma runs (< 0.5 ms)
 auto send(const u8* grb, usize count) -> void;
 // dark, power off

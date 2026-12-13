@@ -1,6 +1,5 @@
 // usb device controller, under the core of src/usb/device.cpp
 #include <hal/time.hpp>
-#include <hal/usb.hpp>
 #include <intrinsics.hpp>
 #include <noxx/array.hpp>
 #include <noxx/macros/join.hpp>
@@ -14,6 +13,7 @@
 #include "../hw/usbctrl-dpram.hpp"
 #include "../hw/usbctrl.hpp"
 #include "../system.hpp"
+#include "usb.hpp"
 
 namespace usb::port {
 namespace {
@@ -177,7 +177,6 @@ auto ep_read(const u8 address, const noxx::Span<u8> buf) -> usize {
 }
 } // namespace usb::port
 
-// the pull-up off, then 100 ms for the host to notice the detach
 auto usb::disconnect() -> void {
     USBCTRL_REGS_CLEAR.sie_ctrl = hw::usbctrl::SieCtrl::PullupEn;
     time::delay(100'000);

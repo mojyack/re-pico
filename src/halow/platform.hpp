@@ -8,8 +8,6 @@ enum class Pin : u8 {
     Busy,
     Irq,
     Cs,
-    Sck,
-    Miso,
     Mosi,
 };
 

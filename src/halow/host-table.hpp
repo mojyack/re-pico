@@ -33,9 +33,9 @@ struct YapsTable {
 static_assert(sizeof(YapsTable) == 36);
 
 struct HostTable {
-    u32            firmware_flags;
-    dot11::MacAddr mac;
-    YapsTable      yaps;
+    u32          firmware_flags;
+    net::MacAddr mac;
+    YapsTable    yaps;
 };
 
 // read and parse the extended host table published by the booted firmware

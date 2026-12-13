@@ -15,12 +15,12 @@
 #include <noxx/endian.hpp>
 #include <noxx/macros/field.hpp>
 #include <noxx/macros/join.hpp>
+#include <print.hpp>
 
 #include "command.hpp"
 #include "connect.hpp"
 #include "netif.hpp"
 #include "scan.hpp"
-#include "util.hpp"
 #include "yaps.hpp"
 
 #include <noxx/assert.hpp>
@@ -86,7 +86,7 @@ constexpr auto link_wake_us          = u64(500'000);    // rx wait slice, bounds
 auto last_activity = u64(0);             // last rx/tx time, drives the keepalive timer
 auto link_handle   = coop::TaskHandle(); // link_task's handle, cancelled by disconnect
 
-auto make_mgmt_header(const u16 frame_control, const dot11::MacAddr& addr1, const dot11::MacAddr& addr2, const dot11::MacAddr& addr3) -> dot11::Header {
+auto make_mgmt_header(const u16 frame_control, const net::MacAddr& addr1, const net::MacAddr& addr2, const net::MacAddr& addr3) -> dot11::Header {
     seq = (seq + 1) & 0xfff;
     return {
         .frame_control    = frame_control,
@@ -136,7 +136,7 @@ auto wait_mgmt(const u16 frame_control, const u64 timeout_us) -> coop::Async<nox
         }
         co_unwrap(header, noxx::SpanReader(skb_payload(*rx)).read<dot11::Header>());
         if((header.frame_control & dot11::Fc::VerTypeSubMask) != frame_control) {
-            log<"halow: connect skipping frame fc 0x{04x}\n">(header.frame_control);
+            print<"halow: connect skipping frame fc 0x{04x}\n">(header.frame_control);
             continue;
         }
         if(header.addr2 == link.bssid) {
@@ -189,7 +189,7 @@ auto configure_channel(const connect::ie::S1gOp& s1g_op) -> coop::Async<bool> {
     }
     co_ensure(pri_idx >= 0 && pri_idx < op_bw, "invalid primary channel index");
 
-    log<"halow: channel {}khz bw {}MHz primary {}MHz idx {}\n">(op_chan->freq_khz, op_bw, pri_bw, u32(pri_idx));
+    print<"halow: channel {}khz bw {}MHz primary {}MHz idx {}\n">(op_chan->freq_khz, op_bw, pri_bw, u32(pri_idx));
 
     const auto req = SetChannelReq{
         .op_chan_freq_hz   = op_chan->freq_khz * 1000,
@@ -256,7 +256,7 @@ auto authenticate() -> coop::Async<bool> {
         co_ensure(co_await tx_mgmt(noxx::as_span(req)));
         auto rx_o = co_await wait_mgmt(dot11::Fc::Auth, response_wait_us);
         if(!rx_o) {
-            log<"halow: auth response timeout, retrying\n">();
+            print<"halow: auth response timeout, retrying\n">();
             continue;
         }
 
@@ -325,7 +325,7 @@ auto sae_authenticate(const noxx::StringView ssid, const noxx::StringView passwo
 
         auto rx = co_await wait_sae_auth(1);
         if(!rx) {
-            log<"halow: sae commit timeout, retrying\n">();
+            print<"halow: sae commit timeout, retrying\n">();
             continue;
         }
         if(rx->status == dot11::Status::AntiCloggingTokenRequired) {
@@ -335,7 +335,7 @@ auto sae_authenticate(const noxx::StringView ssid, const noxx::StringView passwo
             co_ensure(p.size() > 5 && p[2] == 255 && p[4] == 93 && p[3] == p.size() - 4, "bad anti-clogging token");
             commit_len = session.write_commit(commit, p.subspan(5));
             co_ensure(commit_len != 0, "sae token rewrite_commit failed");
-            log<"halow: sae anti-clogging token, resending commit\n">();
+            print<"halow: sae anti-clogging token, resending commit\n">();
             continue;
         }
         co_ensure(rx->status == dot11::Status::SaeHashToElement || rx->status == dot11::Status::Success, "sae commit refused");
@@ -354,7 +354,7 @@ auto sae_authenticate(const noxx::StringView ssid, const noxx::StringView passwo
     co_ensure(session.verify_confirm(rx.payload), "sae confirm verify failed");
 
     pmk = session.pmk;
-    log<"halow: sae authenticated\n">();
+    print<"halow: sae authenticated\n">();
     co_return true;
 }
 
@@ -385,7 +385,7 @@ auto eth_from_rx(net::Packet& packet) -> bool {
     auto        r      = noxx::SpanReader(skb_payload(packet));
     const auto  wifi_p = r.read<dot11::Header>();
     if(wifi_p == nullptr) {
-        log<"halow: rx short frame chan 0x{02x} len {}\n">(skbh.channel, skbh.len);
+        print<"halow: rx short frame chan 0x{02x} len {}\n">(skbh.channel, skbh.len);
         return false;
     }
     // the ap delivers both qos and plain data frames; drop everything else
@@ -394,7 +394,7 @@ auto eth_from_rx(net::Packet& packet) -> bool {
     const auto  is_qos  = (fc & dot11::Fc::VerTypeSubMask) == dot11::Fc::QosData;
     const auto  is_data = (fc & dot11::Fc::VerTypeSubMask) == dot11::Fc::TypeData;
     if((!is_qos && !is_data) || (fc & dot11::Fc::ToDs)) {
-        log<"halow: rx non-data frame fc 0x{04x} len {}\n">(fc, skbh.len);
+        print<"halow: rx non-data frame fc 0x{04x} len {}\n">(fc, skbh.len);
         return false;
     }
     if(is_qos) {
@@ -479,11 +479,11 @@ auto four_way_handshake(const connect::sae::PMK& pmk) -> coop::Async<bool> {
     // (ref umac_keys_mmdrv_install_key, supplicant_shim/bip.c). protected mgmt
     // rx validation is not implemented yet, so the igtk is dropped here
     if(supp.group.igtk) {
-        log<"halow: igtk received (id {}), software bip not implemented\n">((*supp.group.igtk).key_id);
+        print<"halow: igtk received (id {}), software bip not implemented\n">((*supp.group.igtk).key_id);
     }
 
     link.encrypted = true;
-    log<"halow: 4-way handshake complete, keys installed\n">();
+    print<"halow: 4-way handshake complete, keys installed\n">();
     co_return true;
 }
 
@@ -552,7 +552,7 @@ auto handle_air_frame(net::AutoPacket rx) -> coop::Async<void> {
     if(const auto wifi = noxx::SpanReader(skb_payload(*rx)).read<dot11::Header>(); wifi != nullptr) {
         const auto kind = wifi->frame_control & dot11::Fc::VerTypeSubMask;
         if((kind == dot11::Fc::Deauth || kind == dot11::Fc::Disassoc) && wifi->addr2 == link.bssid) {
-            log<"halow: ap sent {}, link down\n">(kind == dot11::Fc::Deauth ? "deauth" : "disassoc");
+            print<"halow: ap sent {}, link down\n">(kind == dot11::Fc::Deauth ? "deauth" : "disassoc");
             link.up = false;
             co_return;
         }
@@ -575,13 +575,13 @@ auto link_task() -> coop::Async<bool> {
         // firmware-signalled loss (beacon loss / tsf reset)
         while(auto event = pop_event()) {
             if(event->id == EventId::BeaconLoss || event->id == EventId::ConnectionLoss) {
-                log<"halow: link lost (event 0x{04x})\n">(event->id);
+                print<"halow: link lost (event 0x{04x})\n">(event->id);
                 link.up = false;
             }
         }
         // rx_task gave up on a wedged rx stream
         if(rx_desynced()) {
-            log<"halow: rx stream desynced, link down (reboot required)\n">();
+            print<"halow: rx stream desynced, link down (reboot required)\n">();
             link.up = false;
         }
         if(!link.up) {
@@ -648,12 +648,12 @@ auto join(const ScanResult& ap, const noxx::StringView ssid, const noxx::StringV
     // hand ongoing rx / keepalive / loss detection to a background task,
     // keeping its handle so disconnect can cancel it
     co_ensure((co_await coop::reveal_runner())->push_task(link_task(), &link_handle), "failed to start link task");
-    log<"halow: associated, aid {}\n">(link.aid);
+    print<"halow: associated, aid {}\n">(link.aid);
     co_return true;
 }
 } // namespace
 
-auto connect(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx::StringView password) -> coop::Async<bool> {
+auto connect(const net::MacAddr& mac, const noxx::StringView ssid, const noxx::StringView password) -> coop::Async<bool> {
     constexpr auto error_value = false;
 
     co_ensure(!link.up, "already connected");
@@ -676,7 +676,7 @@ auto connect(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx:
     const auto ap_privacy = bool(ap->capability_info & dot11::CapInfo::Privacy);
     co_ensure(secure || !ap_privacy, "ap requires encryption, pass a password");
     co_ensure(!secure || ap_privacy, "ap is open, do not pass a password");
-    log<"halow: connecting to {} rssi {}\n">(ap->bssid, ap->rssi);
+    print<"halow: connecting to {} rssi {}\n">(ap->bssid, ap->rssi);
 
     link.mac   = mac;
     link.bssid = ap->bssid;
@@ -695,7 +695,7 @@ auto connect(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx:
     if(co_await join(*ap, ssid, password)) {
         co_return true;
     }
-    log<"halow: connect failed, removing interface\n">();
+    print<"halow: connect failed, removing interface\n">();
     co_await send_command(CommandId::RemoveInterface, {}, {}, link.vif);
     link = LinkStatus();
     co_return false;
@@ -740,7 +740,7 @@ auto link_status() -> const LinkStatus& {
     return link;
 }
 
-auto eth_tx(const dot11::MacAddr& dst, const u16 ethertype, const noxx::Span<const u8> payload) -> coop::Async<bool> {
+auto eth_tx(const net::MacAddr& dst, const u16 ethertype, const noxx::Span<const u8> payload) -> coop::Async<bool> {
     constexpr auto error_value = false;
 
     // aid is assigned at association; the 4-way handshake sends eapol frames

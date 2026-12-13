@@ -6,12 +6,12 @@
 #include <coop/runner.hpp>
 #include <coop/timer.hpp>
 #include <noxx/array.hpp>
+#include <print.hpp>
 
 #include "../../src/soc/ac636n/boot.hpp"
 #include "../../src/soc/ac636n/hal/gpio.hpp"
 #include "../../src/soc/ac636n/hal/led-chain.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
-#include "../../src/soc/ac636n/print.hpp"
 
 namespace {
 constexpr auto key1 = GPIO_LINE(B, 3);

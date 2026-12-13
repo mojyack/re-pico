@@ -18,6 +18,7 @@ OBJS-1 += $(OUT)/apps/ac636n-ble-test/main.o \
 		  $(OUT)/crypto/aes-cmac.o \
 		  $(OUT)/soc/ac636n/hal/adc.o \
 		  $(OUT)/apps/keyboard/ble-store.o \
+		  $(OUT)/apps/keyboard/store-flash.o \
 		  $(OUT)/freex/crc.o \
 		  $(OUT)/freex/store.o \
 		  $(OUT)/noxx/malloc.o \

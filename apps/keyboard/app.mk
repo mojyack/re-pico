@@ -14,6 +14,7 @@ OBJS-1 += $(OUT)/apps/keyboard/main.o \
 		  $(OUT)/apps/keyboard/hid-report.o \
 		  $(OUT)/apps/keyboard/bt.o \
 		  $(OUT)/apps/keyboard/ble-store.o \
+		  $(OUT)/apps/keyboard/store-flash.o \
 		  $(OUT)/soc/ac636n/hal/bt-rf.o \
 		  $(OUT)/soc/ac636n/hal/ble.o \
 		  $(OUT)/soc/ac636n/hal/rng.o \

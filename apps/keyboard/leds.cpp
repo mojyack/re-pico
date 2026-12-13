@@ -15,7 +15,7 @@ constexpr auto refresh_ms      = u32(1000); // the frame again while lit (a glit
 constexpr auto power_resend_ms = u32(100);  // after power-up the frame on every tick (the first ones may be lost)
 constexpr auto power_hold_ms   = u32(2000); // dark this long before the power goes off (blinking keeps it on)
 
-static_assert(count >= 4 && count <= led_chain::max_leds);
+static_assert(count >= 4);
 
 using Frame = noxx::Array<freex::Rgb, count>;
 

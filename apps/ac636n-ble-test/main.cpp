@@ -2,18 +2,16 @@
 // connection with the ll control procedures and a small gatt server (gap, battery). the run takes the
 // rom's usb over (no 5 s limit) and ends in the download mode again after run_ms, the log stays in ram.
 #include <app.hpp>
+#include <freex/store.hpp>
 #include <hal/rng.hpp>
 #include <noxx/array.hpp>
-
-#include <freex/store.hpp>
+#include <print.hpp>
 
 #include "../../src/ble/host.hpp"
 #include "../../src/soc/ac636n/hal/ble.hpp"
 #include "../../src/soc/ac636n/hal/bt-rf.hpp"
-#include "../../src/soc/ac636n/hal/flash.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
 #include "../../src/soc/ac636n/hal/wdt.hpp"
-#include "../../src/soc/ac636n/print.hpp"
 #include "../../src/soc/ac636n/startup.hpp"
 #include "../keyboard/ble-store.hpp"
 
@@ -205,35 +203,6 @@ auto run() -> void {
     print<"trace {} entries at {08x}\n">(n, u32(usize(tr)));
 }
 } // namespace
-
-namespace freex::platform {
-// only the ble store's sectors
-auto flash_allowed(const u32 addr, const usize size) -> bool {
-    constexpr auto sectors = noxx::to_array<u32>({CONFIG_KB_BLE_SECTOR_A, CONFIG_KB_BLE_SECTOR_B});
-    for(const auto s : sectors.data) {
-        if(addr >= s && size <= freex::store_sector && addr - s <= freex::store_sector - size) {
-            return true;
-        }
-    }
-    return false;
-}
-
-auto flash_read(const u32 addr, const noxx::Span<u8> buf) -> bool {
-    if(!flash_allowed(addr, buf.size())) {
-        return false;
-    }
-    flash::read(addr, buf.data, buf.size());
-    return true;
-}
-
-auto flash_erase(const u32 addr) -> bool {
-    return flash_allowed(addr, freex::store_sector) && addr % freex::store_sector == 0 && flash::erase_sector(addr);
-}
-
-auto flash_write(const u32 addr, const noxx::Span<const u8> data) -> bool {
-    return flash_allowed(addr, data.size()) && flash::program(addr, data.data, data.size());
-}
-} // namespace freex::platform
 
 auto app_main() -> void {
     if(!startup::from_flash) {

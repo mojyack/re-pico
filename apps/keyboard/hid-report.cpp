@@ -318,8 +318,4 @@ auto get_report(const u8 type, const u8 id, const noxx::Span<u8> buf) -> usize {
     }
     return 0;
 }
-
-// output 1 (the keyboard leds): not shown
-auto set_report(u8 /*type*/, u8 /*id*/, noxx::Span<const u8> /*data*/) -> void {
-}
 } // namespace usb::hid

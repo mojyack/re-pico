@@ -19,7 +19,6 @@ constexpr auto spi_pending = u32(1 << 15);
 constexpr auto gap_bytes  = 96;
 constexpr auto tail_bytes = 8;
 
-static_assert(CONFIG_AC636N_LED_CHAIN_COUNT <= max_leds);
 auto buffer  = noxx::Array<u8, gap_bytes + CONFIG_AC636N_LED_CHAIN_COUNT * 24 + tail_bytes>();
 auto powered = false;
 

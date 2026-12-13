@@ -8,8 +8,6 @@
 // structs cover the payload after the header and status word (see
 // send_command in command.hpp). commands without a payload have no struct.
 namespace halow {
-using dot11::MacAddr;
-
 // command ids (enum morse_cmd_id)
 struct CommandId {
     enum : u16 {
@@ -102,8 +100,8 @@ struct InterfaceType {
 
 // struct morse_cmd_req_add_interface
 struct AddInterfaceReq {
-    MacAddr addr;
-    u32     interface_type; // InterfaceType
+    net::MacAddr addr;
+    u32          interface_type; // InterfaceType
 } __attribute__((packed));
 static_assert(sizeof(AddInterfaceReq) == 10);
 
@@ -142,11 +140,11 @@ struct StaState {
 
 // struct morse_cmd_req_set_sta_state
 struct SetStaStateReq {
-    MacAddr sta_addr;
-    u16     aid;
-    u16     state; // StaState
-    u8      uapsd_queues;
-    u32     flags;
+    net::MacAddr sta_addr;
+    u16          aid;
+    u16          state; // StaState
+    u8           uapsd_queues;
+    u32          flags;
 } __attribute__((packed));
 static_assert(sizeof(SetStaStateReq) == 15);
 

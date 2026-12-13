@@ -6,9 +6,8 @@
 namespace usb {
 auto init() -> void;
 auto deinit() -> void;
-auto disconnect() -> void;
 
-auto current_config() -> u8; // 0: unconfigured
+auto configured() -> bool;
 
 #if CONFIG_USB_SERIAL
 constexpr auto serial_number_max = usize(32);
@@ -55,7 +54,5 @@ inline auto send_event = CondEvent<send_available>();
 auto report_descriptor() -> noxx::Span<const u8>;
 // get_report request (type: 1 input, 2 output, 3 feature), in the usb interrupt. returns the length, 0 to stall
 auto get_report(u8 type, u8 id, noxx::Span<u8> buf) -> usize;
-// set_report request (e.g. the keyboard leds), in the usb interrupt
-auto set_report(u8 type, u8 id, noxx::Span<const u8> data) -> void;
 } // namespace usb::hid
 #endif

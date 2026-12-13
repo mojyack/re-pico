@@ -1,7 +1,11 @@
-// the arm runtime functions the compiler calls (rp2040, stm32u5; ac636n links compiler-rt)
+// the arm runtime (rp2040, stm32u5): the functions the compiler calls (ac636n links compiler-rt) and the
+// platform functions of noxx and coop
+#include <coop/platform.hpp>
+#include <hal/time.hpp>
 #include <noxx/bits.hpp>
+#include <noxx/platform.hpp>
 
-#include "abi.hpp"
+#include "console.hpp"
 
 namespace {
 constexpr auto clz(const uint num) -> int {
@@ -339,3 +343,43 @@ auto atexit(void (*)()) -> int {
     return 0;
 }
 }
+
+namespace noxx {
+auto console_out(const char* ptr) -> bool {
+    con.print_blocking(ptr);
+    return true;
+}
+
+auto memcpy(void* dest, const void* src, usize size) -> void {
+    __aeabi_memcpy(dest, src, size);
+}
+
+auto memset(void* dest, const u8 c, usize size) -> void {
+    __aeabi_memset(dest, size, c);
+}
+
+auto memcmp(const void* a, const void* b, usize size) -> int {
+    for(auto i = usize(0); i < size; i += 1) {
+        const auto x = ((const u8*)a)[i];
+        const auto y = ((const u8*)b)[i];
+        if(x != y) {
+            return x < y ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
+auto strlen(const char* const str) -> usize {
+    return ::strlen(str);
+}
+} // namespace noxx
+
+namespace coop {
+auto now_us() -> u64 {
+    return time::now();
+}
+
+// no sleep yet: the runner polls the timers and the waited events in a busy loop
+auto idle(const u64 /*deadline*/) -> void {
+}
+} // namespace coop

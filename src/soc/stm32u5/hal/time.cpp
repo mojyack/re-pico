@@ -27,12 +27,6 @@ auto now() -> u64 {
     }
 }
 
-auto delay(const u64 us) -> void {
-    const auto until = now() + us;
-    while(now() < until) {
-    }
-}
-
 auto start_systick() -> void {
     SYSTICK_REGS.reload             = reload;
     SYSTICK_REGS.current            = 0;

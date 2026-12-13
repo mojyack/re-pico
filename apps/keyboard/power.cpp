@@ -9,10 +9,10 @@
 // - soft-off: wake-up by any key and by an LDO5V edge; the chip boots from the start
 #include <hal/usb.hpp>
 #include <noxx/array.hpp>
+#include <print.hpp>
 
 #include "../../src/soc/ac636n/hal/adc.hpp"
 #include "../../src/soc/ac636n/hal/power.hpp"
-#include "../../src/soc/ac636n/print.hpp"
 #include "../../src/soc/ac636n/startup.hpp"
 #include "keyboard.hpp"
 

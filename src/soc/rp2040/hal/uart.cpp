@@ -1,8 +1,8 @@
 #include <coop/ext-event.hpp>
 #include <hal/uart.hpp>
 #include <intrinsics.hpp>
-#include <noxx/array.hpp>
 #include <noxx/macros/join.hpp>
+#include <ring.hpp>
 
 #include "../hw/clocks.hpp"
 #include "../hw/io-bank0.hpp"
@@ -16,14 +16,8 @@
 
 namespace uart {
 namespace {
-constexpr auto uart0_irq   = u32(hw::nvic::IRQ::Uart0);
-constexpr auto rx_buf_size = usize(256); // must be a power of two
-
-// single-producer (ISR) / single-consumer (read()) ring buffer.
-// empty when head == tail, full when (head + 1) % size == tail.
-auto          rx_buf  = noxx::Array<volatile u8, rx_buf_size>();
-volatile auto rx_head = usize(0); // advanced by the ISR
-volatile auto rx_tail = usize(0); // advanced by the reader
+constexpr auto uart0_irq = u32(hw::nvic::IRQ::Uart0);
+auto           rx        = Ring<256>(); // filled by the interrupt
 
 // 16x oversampling, 6 fractional bits: the divisor in 1/128 units, rounded at the last bit
 constexpr auto baud_div = 8 * clk_peri_hz / CONFIG_UART_BAUD + 1;
@@ -40,7 +34,7 @@ auto init() -> void {
     UART0_REGS.line_control =
         hw::uart::LineControl::WordLength(8 - 5) |
         hw::uart::LineControl::EnableFIFO(1);
-    UART0_REGS.interrupt_mask_set_clear = COMBINE(hw::uart::InterruptMask, ::RX, ::ReceiveTimeout); // fill rx_buf from the ISR
+    UART0_REGS.interrupt_mask_set_clear = COMBINE(hw::uart::InterruptMask, ::RX, ::ReceiveTimeout); // fill rx from the ISR
     UART0_REGS_SET.control              = hw::uart::Control::EnableUART(1);                         // TX and RX are default enabled
     // route the UART0 interrupt to uart_0_irq_handler
     M0PLUS_REGS.nvic_set_enable = 1 << uart0_irq;
@@ -59,12 +53,8 @@ extern "C" auto uart_0_irq_handler() -> void {
     const auto status = UART0_REGS.masked_interrupt_status;
     if(status & (COMBINE(hw::uart::InterruptMask, ::RX, ::ReceiveTimeout))) {
         while(!(UART0_REGS.flag & hw::uart::Flag::RXFIFOEmpty)) {
-            const auto c    = u8(UART0_REGS.data);
-            const auto next = (rx_head + 1) % rx_buf_size;
-            if(next != rx_tail) { // dropped when full
-                rx_buf[rx_head] = c;
-                rx_head         = next;
-            }
+            const auto c = u8(UART0_REGS.data);
+            rx.write({&c, 1}); // dropped when full
         }
         UART0_REGS.interrupt_clear = hw::uart::InterruptMask::ReceiveTimeout; // rx cleared by draining the fifo
         read_event.notify();
@@ -77,13 +67,7 @@ extern "C" auto uart_0_irq_handler() -> void {
 
 namespace uart {
 auto read(const noxx::Span<u8> buf) -> usize {
-    auto n = usize(0);
-    while(rx_head != rx_tail && n < buf.size()) {
-        buf[n]  = rx_buf[rx_tail];
-        rx_tail = (rx_tail + 1) % rx_buf_size;
-        n += 1;
-    }
-    return n;
+    return rx.read(buf);
 }
 
 auto write(const noxx::Span<const u8> buf) -> usize {
@@ -96,7 +80,7 @@ auto write(const noxx::Span<const u8> buf) -> usize {
 }
 
 auto read_available() -> bool {
-    return rx_head != rx_tail;
+    return !rx.empty();
 }
 
 auto write_available() -> bool {

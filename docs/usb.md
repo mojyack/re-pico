@@ -12,12 +12,13 @@ function (`CONFIG_USB_HID`). The api for the app is `src/hal/usb.hpp`.
     0x82 bulk 64). Line coding is stored and reported only. A transfer that ends with a full packet gets a zero
     length packet (the host's cdc-acm reads larger urbs and would hold the last packet back).
   - hid: interface 2 (cdc enabled) or 0, no boot subclass, ep 0x83 interrupt 64 bytes, 1 ms. The app defines
-    `usb::hid::report_descriptor()`, `get_report()` and `set_report()` (called in the usb interrupt).
+    `usb::hid::report_descriptor()` and `get_report()` (called in the usb interrupt); set_report's data is
+    acknowledged and dropped.
   - endpoints are opened at SET_CONFIGURATION (data toggles reset there), not at bus reset.
   - cdc rx flow control: a received packet stays in the controller (the host is naked) while the ring has less
     than 64 bytes free; `usb::read()` takes it later.
 - `src/usb/port.hpp`: the boundary. The soc driver implements `usb::port::*` (controller on/off, ep0 answers,
-  endpoint open from its descriptor / write / read, interrupt masking) and `usb::disconnect()`, and calls
+  endpoint open from its descriptor / write / read, interrupt masking) and calls
   `usb::core::*` from its interrupt (bus reset, setup packet, ep0 out data, packet sent, packet received). Every
   setup packet gets exactly one ep0 answer (`ep0_reply`, `ep0_receive`, `ep0_ack`, `ep0_stall`).
 - drivers: `src/soc/rp2040/hal/usb.cpp`, `src/soc/ac636n/hal/usb.cpp`.

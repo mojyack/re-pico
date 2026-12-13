@@ -5,8 +5,8 @@
 // record data: u8 version (1), u8 profile per host slot (host_count), u8 b, u8 k, u8 body colour,
 // u8 ble slot (P6). longer data of a later version is accepted, its first bytes are read.
 #include <noxx/array.hpp>
+#include <print.hpp>
 
-#include "../../src/soc/ac636n/print.hpp"
 #include "keyboard.hpp"
 
 namespace kb::persist {

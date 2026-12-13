@@ -9,6 +9,7 @@
 #include <noxx/array.hpp>
 #include <noxx/endian.hpp>
 #include <noxx/platform.hpp>
+#include <print.hpp>
 
 #include <freex/crc.hpp>
 #include <freex/proto.hpp>
@@ -16,7 +17,6 @@
 #include "../../src/soc/ac636n/boot.hpp"
 #include "../../src/soc/ac636n/hal/gpio.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
-#include "../../src/soc/ac636n/print.hpp"
 #include "../../src/soc/ac636n/startup.hpp"
 
 namespace {
@@ -49,7 +49,7 @@ auto frames_bad = u32(0);
 
 auto write_all(const u8* data, usize len) -> coop::Async<bool> {
     while(len > 0) {
-        if(usb::current_config() == 0) {
+        if(!usb::configured()) {
             co_return false;
         }
         const auto n = usb::write({data, len});
@@ -79,7 +79,7 @@ auto handle(const u8 command, const u8 seq, const u8* payload, const usize len) 
     switch(command) {
     case Command::Info: {
         // version 1 (fxctl.py show_info): ver, model, fw, uptime, boots, unhealthy, flags, reset src, vbat,
-        // frames ok, bad, rx dropped, build string
+        // frames ok, bad, dropped, build string
         auto       info = noxx::Array<u8, 32 + 32>();
         const auto keep = boot::keep_get();
         info[0]         = 1;
@@ -87,7 +87,7 @@ auto handle(const u8 command, const u8 seq, const u8* payload, const usize len) 
         noxx::store_le(info.data + 4, u32(time::now() / 1000));
         noxx::store_le(info.data + 8, keep.boots);
         noxx::store_le(info.data + 12, keep.unhealthy);
-        info[16] = u8((boot::keep_valid() ? 1 : 0) | (usb::current_config() != 0 ? 8 : 0));
+        info[16] = u8((boot::keep_valid() ? 1 : 0) | (usb::configured() ? 8 : 0));
         noxx::store_le(info.data + 20, frames_ok);
         noxx::store_le(info.data + 24, frames_bad);
         constexpr auto build = noxx::to_array("re-pico ac636n-usb-test");
@@ -110,7 +110,7 @@ auto handle(const u8 command, const u8 seq, const u8* payload, const usize len) 
             co_await respond(command, seq, Status::BadParameter);
             break;
         }
-        if(usb::current_config() == 0) {
+        if(!usb::configured()) {
             co_await respond(command, seq, Status::Unsupported);
             break;
         }
@@ -191,7 +191,7 @@ auto keys() -> coop::Async<void> {
     while(true) {
         co_await coop::sleep_us(10'000);
         const auto now_down = !gpio::get(key1);
-        if(now_down == down || usb::current_config() == 0) {
+        if(now_down == down || !usb::configured()) {
             continue;
         }
         const auto report = noxx::to_array<u8>({1, 0, 0, u8(now_down ? 0x04 : 0), 0, 0, 0, 0, 0});

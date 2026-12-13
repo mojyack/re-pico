@@ -15,13 +15,13 @@
 #include <hal/rng.hpp>
 #include <hal/usb.hpp>
 #include <noxx/array.hpp>
+#include <print.hpp>
 
 #include "../../src/ble/host.hpp"
 #include "../../src/cond-event.hpp"
 #include "../../src/soc/ac636n/hal/ble.hpp"
 #include "../../src/soc/ac636n/hal/flash.hpp"
 #include "../../src/soc/ac636n/hal/time.hpp"
-#include "../../src/soc/ac636n/print.hpp"
 #include "../../src/soc/ac636n/startup.hpp"
 #include "ble-store.hpp"
 #include "keyboard.hpp"

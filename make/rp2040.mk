@@ -48,10 +48,10 @@ $(OUT)/firmware-ram.elf: $(OUT)/soc/rp2040/link-ram.ld $(OBJS-1)
 $(OUT)/boot.elf: $(OUT)/soc/rp2040/link-boot.ld \
 				 $(OUT)/soc/rp2040/boot2.o \
 				 $(OUT)/soc/rp2040/boot.o \
+				 $(BOOT_OBJS) \
 				 $(SHARED_OBJS) \
 				 $(OUT)/soc/rp2040/hal/usb.o \
-				 $(OUT)/usb/device.o \
-				 $(OUT)/inflate.o
+				 $(OUT)/usb/device.o
 	$(LD) $(LDFLAGS) -T $^ -o $@
 endif
 

@@ -22,6 +22,7 @@ constexpr auto reg_msi_host_int = u32(0x1);
 // host_table field offsets (ref morse_driver/hw.h struct host_table)
 constexpr auto host_tbl_magic      = u32(0);
 constexpr auto host_tbl_fw_version = u32(4);
+constexpr auto host_magic          = u32(0xDEADBEEF); // at host_tbl_magic once booted
 
 // latch the always-on register writes into the chip (ref morse_hw_toggle_aon_latch)
 auto toggle_aon_latch() -> coop::Async<bool> {
