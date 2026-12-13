@@ -16,13 +16,6 @@ auto write_blocking(const WriteFn write, noxx::Span<const u8> buf) -> void {
     }
 }
 
-auto read_all(const ReadFn read, coop::ExtEvent& read_event, noxx::Span<u8> buf) -> coop::Async<void> {
-    while(buf.size() > 0) {
-        co_await coop::wait_for_event(read_event);
-        buf = buf.subspan(read(buf));
-    }
-}
-
 auto write_all(const WriteFn write, coop::ExtEvent& write_event, noxx::Span<const u8> buf) -> coop::Async<void> {
     while(buf.size() > 0) {
         co_await coop::wait_for_event(write_event);

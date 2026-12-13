@@ -13,6 +13,8 @@
 #include <net/packet.hpp>
 #include <noxx/array.hpp>
 #include <noxx/charconv.hpp>
+#include <noxx/endian.hpp>
+#include <noxx/math.hpp>
 
 #include "../console.hpp"
 #include "cmd.hpp"
@@ -21,10 +23,10 @@
 
 namespace cmd {
 namespace {
-auto halow_host_table = noxx::Optional<::halow::HostTable>(); // parsed by `halow init`
+auto halow_host_table = noxx::Optional<halow::HostTable>(); // parsed by `halow init`
 
 // halow firmware store flashed with the bootloader (make flash-boot)
-const auto& halow_fw_store = *(const ::halow::FwStore*)CONFIG_HALOW_FW_STORE_ADDR;
+const auto& halow_fw_store = *(const halow::FwStore*)CONFIG_HALOW_FW_STORE_ADDR;
 
 auto halow_rx_handle = coop::TaskHandle(); // rx pump, started by `halow init`
 
@@ -83,8 +85,7 @@ auto halow_cmd(const Args elms) -> coop::Async<bool> {
         auto resp = noxx::Array<u8, 132>();
         co_unwrap(len, co_await halow::send_command(halow::CommandId::GetVersion, {nullptr, 0}, {resp.data, resp.size()}));
         co_ensure(len >= 4, "short version response");
-        auto str_len = usize(u32(resp[0]) | u32(resp[1]) << 8 | u32(resp[2]) << 16 | u32(resp[3]) << 24);
-        str_len      = str_len < len - 4 ? str_len : len - 4;
+        auto str_len = noxx::min(usize(noxx::load_le<u32>(resp.data)), len - 4);
         while(str_len > 0 && resp[4 + str_len - 1] == '\0') { // fw counts the terminator
             str_len -= 1;
         }
@@ -104,8 +105,7 @@ auto halow_cmd(const Args elms) -> coop::Async<bool> {
         auto status = halow::YapsStatus();
         co_ensure(co_await halow::read_status(status));
         co_ensure(co_await con.printf<"tx queue before: {} pkts, {} pool pages\n">(status.regs[halow::YapsStatus::TcTxPkts], status.regs[halow::YapsStatus::TcTxPoolPages]));
-        const auto sent = co_await halow::yaps_tx(halow::SkbChan::Loopback, *packet);
-        co_ensure(sent);
+        co_ensure(co_await halow::yaps_tx(halow::SkbChan::Loopback, *packet));
         co_await coop::sleep_ms(10);
         co_ensure(co_await halow::read_status(status));
         co_ensure(co_await con.printf<"tx queue after:  {} pkts, {} pool pages\n">(
@@ -125,20 +125,20 @@ auto halow_cmd(const Args elms) -> coop::Async<bool> {
             co_await hexdump(packet->data(), packet->len);
         }
     } else if(elms[1] == "scan") {
-        co_ensure(halow_host_table, "run halow cmd first");
+        co_ensure(halow_host_table, "run halow init first");
         const auto ssid    = elms.size() >= 3 ? elms[2] : noxx::StringView();
         auto       results = noxx::Array<halow::ScanResult, 8>();
-        co_unwrap(count, co_await halow::scan((*halow_host_table).mac, ssid, results));
+        co_unwrap(count, co_await halow::scan(halow_host_table->mac, ssid, results));
         for(auto i = usize(0); i < count; i += 1) {
             const auto& res = results[i];
             co_ensure(co_await con.printf<"{} rssi {} freq {}00khz bcnint {} '{}'\n">(res.bssid, res.rssi, res.freq_100khz, res.beacon_interval, noxx::StringView((const char*)res.ssid, res.ssid_len)));
         }
         co_ensure(co_await con.printf<"{} access points found\n">(count));
     } else if(elms[1] == "connect") {
-        co_ensure(halow_host_table, "run halow cmd first");
+        co_ensure(halow_host_table, "run halow init first");
         co_ensure(elms.size() >= 3, "usage: halow connect <ssid> [password]");
         const auto password = elms.size() >= 4 ? elms[3] : noxx::StringView();
-        co_ensure(co_await halow::connect((*halow_host_table).mac, elms[2], password));
+        co_ensure(co_await halow::connect(halow_host_table->mac, elms[2], password));
         const auto& link = halow::link_status();
         co_ensure(co_await con.printf<"connected to {} aid {} on {}khz\n">(link.bssid, link.aid, link.freq_khz));
     } else if(elms[1] == "disconnect") {
@@ -190,9 +190,8 @@ auto halow_cmd(const Args elms) -> coop::Async<bool> {
 auto mac_cmd(const Args /*elms*/) -> coop::Async<bool> {
     constexpr auto error_value = false;
 
-    co_ensure(halow_host_table, "run halow cmd first");
-    const auto& mac = (*halow_host_table).mac;
-    co_ensure(co_await con.printf<"{}\n">(mac));
+    co_ensure(halow_host_table, "run halow init first");
+    co_ensure(co_await con.printf<"{}\n">(halow_host_table->mac));
     co_return true;
 }
 

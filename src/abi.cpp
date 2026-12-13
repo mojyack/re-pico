@@ -1,73 +1,70 @@
+// the arm runtime functions the compiler calls (rp2040, stm32u5; ac636n links compiler-rt)
 #include <noxx/bits.hpp>
 
 #include "abi.hpp"
 
 namespace {
-constexpr auto clz64(u64 num) -> int {
-    if(num >> 32) {
-        return int(noxx::msb(usize(num >> 32)));
-    }
-    return int(noxx::msb(usize(num))) + 32;
+constexpr auto clz(const uint num) -> int {
+    return int(noxx::msb(num));
 }
 
-constexpr auto udiv(uint numerator, uint denominator) -> uint {
+constexpr auto clz(const u64 num) -> int {
+    return num >> 32 ? clz(uint(num >> 32)) : clz(uint(num)) + 32;
+}
+
+// restoring long division, leaves the remainder in numerator
+template <class T>
+constexpr auto udivmod(T& numerator, const T denominator) -> T {
     if(denominator == 0 || numerator < denominator) {
         return 0;
     }
-    auto quotient = uint(0);
-    for(auto i = int(noxx::msb(denominator)) - int(noxx::msb(numerator)); i >= 0; i -= 1) {
+    auto quotient = T(0);
+    for(auto i = clz(denominator) - clz(numerator); i >= 0; i -= 1) {
         const auto u = denominator << i;
         if(numerator >= u) {
             numerator -= u;
-            quotient |= uint(1) << i;
+            quotient |= T(1) << i;
         }
     }
     return quotient;
 }
-static_assert(udiv(8, 4) == 2);
-static_assert(udiv(9, 3) == 3);
-static_assert(udiv(1, 2) == 0);
-static_assert(udiv(128, 2) == 64);
+
+template <class T>
+constexpr auto check(T numerator, const T denominator, const T quotient, const T remainder) -> bool {
+    return udivmod(numerator, denominator) == quotient && numerator == remainder;
+}
+static_assert(check(8u, 4u, 2u, 0u));
+static_assert(check(9u, 4u, 2u, 1u));
+static_assert(check(1u, 2u, 0u, 1u));
+static_assert(check(128u, 2u, 64u, 0u));
+static_assert(check(u64(1) << 40 | 5, u64(1) << 20, u64(1) << 20, u64(5)));
 } // namespace
 
 extern "C" {
-auto __aeabi_uidiv(uint numerator, uint denominator) -> uint {
-    return udiv(numerator, denominator);
+auto __aeabi_uidiv(uint numerator, const uint denominator) -> uint {
+    return udivmod(numerator, denominator);
 }
 
-auto __aeabi_idiv(int numerator, int denominator) -> int {
-    const auto quotient = udiv(numerator < 0 ? -numerator : numerator, denominator < 0 ? -denominator : denominator);
+auto __aeabi_idiv(const int numerator, const int denominator) -> int {
+    const auto quotient = __aeabi_uidiv(numerator < 0 ? -numerator : numerator, denominator < 0 ? -denominator : denominator);
     return (numerator < 0) != (denominator < 0) ? -int(quotient) : int(quotient);
 }
 
 // returns {quotient, remainder} in {r0, r1}
-auto __aeabi_uidivmod(uint numerator, uint denominator) -> u64 {
-    const auto quotient = udiv(numerator, denominator);
-    return quotient | u64(numerator - quotient * denominator) << 32;
+auto __aeabi_uidivmod(uint numerator, const uint denominator) -> u64 {
+    const auto quotient = udivmod(numerator, denominator);
+    return quotient | u64(numerator) << 32;
 }
 
-auto __aeabi_idivmod(int numerator, int denominator) -> u64 {
+auto __aeabi_idivmod(const int numerator, const int denominator) -> u64 {
     const auto quotient = __aeabi_idiv(numerator, denominator);
     return u32(quotient) | u64(u32(numerator - quotient * denominator)) << 32;
 }
 
-// 64-bit unsigned long division (compiler-rt name): returns the quotient and,
-// when remainder is non-null, stores the remainder. plain restoring long division.
-__attribute__((used)) auto __udivmoddi4(u64 numerator, u64 denominator, u64* remainder) -> u64 {
-    if(denominator == 0 || numerator < denominator) {
-        if(remainder != nullptr) {
-            *remainder = numerator;
-        }
-        return 0;
-    }
-    auto quotient = u64(0);
-    for(auto i = clz64(denominator) - clz64(numerator); i >= 0; i -= 1) {
-        const auto u = denominator << i;
-        if(numerator >= u) {
-            numerator -= u;
-            quotient |= u64(1) << i;
-        }
-    }
+// 64-bit unsigned division (compiler-rt name): returns the quotient and, when remainder is non-null,
+// stores the remainder
+__attribute__((used)) auto __udivmoddi4(u64 numerator, const u64 denominator, u64* const remainder) -> u64 {
+    const auto quotient = udivmod(numerator, denominator);
     if(remainder != nullptr) {
         *remainder = numerator;
     }
@@ -152,20 +149,27 @@ __attribute__((used)) auto __udivmoddi4(u64 numerator, u64 denominator, u64* rem
         "bx   lr\n");
 }
 
-__attribute__((used)) auto __aeabi_memcpy(void* dest, const void* src, usize size) -> void {
-    auto d8 = (u8*)dest;
-    auto s8 = (const u8*)src;
-    if((usize(d8) & 3) == (usize(s8) & 3)) {
-        while(size > 0 && (usize(d8) & 3) != 0) {
-            *d8 = *s8;
-            d8 += 1;
-            s8 += 1;
-            size -= 1;
-        }
-        __aeabi_memcpy4(d8, s8, size);
-        return;
+// memcpy, memcpy4, memset and memset4 are weak: rp2040 replaces them with the rom's
+__attribute__((used)) auto __aeabi_memcpy8(void* dest, const void* src, usize size) -> void {
+    auto d = (u64*)dest;
+    auto s = (const u64*)src;
+    while(size >= 32) {
+        d[0] = s[0];
+        d[1] = s[1];
+        d[2] = s[2];
+        d[3] = s[3];
+        d += 4;
+        s += 4;
+        size -= 32;
     }
-
+    while(size >= 8) {
+        d[0] = s[0];
+        d += 1;
+        s += 1;
+        size -= 8;
+    }
+    auto d8 = (u8*)d;
+    auto s8 = (const u8*)s;
     while(size > 0) {
         *d8 = *s8;
         d8 += 1;
@@ -174,7 +178,7 @@ __attribute__((used)) auto __aeabi_memcpy(void* dest, const void* src, usize siz
     }
 }
 
-__attribute__((used)) auto __aeabi_memcpy4(void* dest, const void* src, usize size) -> void {
+__attribute__((used, weak)) auto __aeabi_memcpy4(void* dest, const void* src, usize size) -> void {
     auto d32 = (u32*)dest;
     auto s32 = (const u32*)src;
     if((usize(d32) & 7) == (usize(s32) & 7)) {
@@ -213,52 +217,26 @@ __attribute__((used)) auto __aeabi_memcpy4(void* dest, const void* src, usize si
     }
 }
 
-__attribute__((used)) auto __aeabi_memcpy8(void* dest, const void* src, usize size) -> void {
-    auto d = (u64*)dest;
-    auto s = (const u64*)src;
-    while(size >= 32) {
-        d[0] = s[0];
-        d[1] = s[1];
-        d[2] = s[2];
-        d[3] = s[3];
-        d += 4;
-        s += 4;
-        size -= 32;
+__attribute__((used, weak)) auto __aeabi_memcpy(void* dest, const void* src, usize size) -> void {
+    auto d8 = (u8*)dest;
+    auto s8 = (const u8*)src;
+    if((usize(d8) & 3) == (usize(s8) & 3)) {
+        while(size > 0 && (usize(d8) & 3) != 0) {
+            *d8 = *s8;
+            d8 += 1;
+            s8 += 1;
+            size -= 1;
+        }
+        __aeabi_memcpy4(d8, s8, size);
+        return;
     }
-    while(size >= 8) {
-        d[0] = s[0];
-        d += 1;
-        s += 1;
-        size -= 8;
-    }
-    auto d8 = (u8*)d;
-    auto s8 = (const u8*)s;
+
     while(size > 0) {
         *d8 = *s8;
         d8 += 1;
         s8 += 1;
         size -= 1;
     }
-}
-
-__attribute__((used)) auto __aeabi_memset(void* dest, usize size, int value) -> void {
-    auto d = (u8*)dest;
-    while(size > 0 && (usize(d) & 3) != 0) {
-        *d = u8(value);
-        d += 1;
-        size -= 1;
-    }
-    __aeabi_memset4(d, size, value);
-}
-
-__attribute__((used)) auto __aeabi_memset4(void* dest, usize size, int value) -> void {
-    auto d = (u32*)dest;
-    if(size >= 4 && (usize(d) & 7) != 0) {
-        *d = u32(u8(value)) * 0x01010101;
-        d += 1;
-        size -= 4;
-    }
-    __aeabi_memset8(d, size, value);
 }
 
 __attribute__((used)) auto __aeabi_memset8(void* dest, usize size, int value) -> void {
@@ -283,6 +261,26 @@ __attribute__((used)) auto __aeabi_memset8(void* dest, usize size, int value) ->
         d8 += 1;
         size -= 1;
     }
+}
+
+__attribute__((used, weak)) auto __aeabi_memset4(void* dest, usize size, int value) -> void {
+    auto d = (u32*)dest;
+    if(size >= 4 && (usize(d) & 7) != 0) {
+        *d = u32(u8(value)) * 0x01010101;
+        d += 1;
+        size -= 4;
+    }
+    __aeabi_memset8(d, size, value);
+}
+
+__attribute__((used, weak)) auto __aeabi_memset(void* dest, usize size, int value) -> void {
+    auto d = (u8*)dest;
+    while(size > 0 && (usize(d) & 3) != 0) {
+        *d = u8(value);
+        d += 1;
+        size -= 1;
+    }
+    __aeabi_memset4(d, size, value);
 }
 
 __attribute__((used)) auto __aeabi_memclr(void* dest, usize size) -> void {

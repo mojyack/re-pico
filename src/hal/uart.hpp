@@ -1,5 +1,5 @@
 #pragma once
-#include <coop/ext-event-pre.hpp>
+#include <cond-event.hpp>
 #include <noxx/span.hpp>
 
 namespace uart {
@@ -11,18 +11,6 @@ auto write(noxx::Span<const u8> buf) -> usize;
 auto read_available() -> bool;
 auto write_available() -> bool;
 
-struct ReadEvent : coop::ExtEvent {
-    auto available() const -> bool override {
-        return read_available();
-    }
-};
-
-struct WriteEvent : coop::ExtEvent {
-    auto available() const -> bool override {
-        return write_available();
-    }
-};
-
-inline auto read_event  = ReadEvent();
-inline auto write_event = WriteEvent();
+inline auto read_event  = CondEvent<read_available>();
+inline auto write_event = CondEvent<write_available>();
 } // namespace uart

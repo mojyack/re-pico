@@ -1,6 +1,6 @@
 // usb device (src/usb/device.cpp over the soc driver): cdc-acm (CONFIG_USB_CDC) and hid (CONFIG_USB_HID)
 #pragma once
-#include <coop/ext-event-pre.hpp>
+#include <cond-event.hpp>
 #include <noxx/span.hpp>
 
 namespace usb {
@@ -26,13 +26,7 @@ enum class Event : u8 {
 auto pop_event() -> Event;
 auto event_available() -> bool;
 
-struct ControlEvent : coop::ExtEvent {
-    auto available() const -> bool override {
-        return event_available();
-    }
-};
-
-inline auto control_event = ControlEvent();
+inline auto control_event = CondEvent<event_available>();
 
 #if CONFIG_USB_CDC
 // cdc-acm, non-blocking read/write; returns 0 when not ready
@@ -43,20 +37,8 @@ auto write(noxx::Span<const u8> buf) -> usize;
 auto read_available() -> bool;
 auto write_available() -> bool;
 
-struct ReadEvent : coop::ExtEvent {
-    auto available() const -> bool override {
-        return read_available();
-    }
-};
-
-struct WriteEvent : coop::ExtEvent {
-    auto available() const -> bool override {
-        return write_available();
-    }
-};
-
-inline auto read_event  = ReadEvent();
-inline auto write_event = WriteEvent();
+inline auto read_event  = CondEvent<read_available>();
+inline auto write_event = CondEvent<write_available>();
 #endif
 } // namespace usb
 
@@ -67,13 +49,7 @@ namespace usb::hid {
 auto send(noxx::Span<const u8> report) -> bool;
 auto send_available() -> bool;
 
-struct SendEvent : coop::ExtEvent {
-    auto available() const -> bool override {
-        return send_available();
-    }
-};
-
-inline auto send_event = SendEvent();
+inline auto send_event = CondEvent<send_available>();
 
 // provided by the app.
 auto report_descriptor() -> noxx::Span<const u8>;

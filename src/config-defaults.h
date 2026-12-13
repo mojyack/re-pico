@@ -56,20 +56,11 @@
 #error "CONFIG_AC636N_LED_CHAIN requires CONFIG_AC636N_LED_CHAIN_POWER and CONFIG_AC636N_LED_CHAIN_COUNT"
 #endif
 
-// console uart
-#ifndef CONFIG_UART
-#define CONFIG_UART 0
+// console uart on stm32u5 and rp2040 (the console and the bootloader use it), none on ac636n yet
+#if !CONFIG_SOC_AC636N && (!defined(CONFIG_UART_TX) || !defined(CONFIG_UART_RX) || !defined(CONFIG_UART_BAUD))
+#error "stm32u5 and rp2040 require CONFIG_UART_TX, CONFIG_UART_RX and CONFIG_UART_BAUD"
 #endif
-#if (CONFIG_SOC_STM32U5 || CONFIG_SOC_RP2040) && !CONFIG_UART
-#error "CONFIG_UART is required on stm32u5 and rp2040 (the console and the bootloader use it)"
-#endif
-#if CONFIG_UART && CONFIG_SOC_AC636N
-#error "CONFIG_UART is not supported on ac636n yet"
-#endif
-#if CONFIG_UART && (!defined(CONFIG_UART_TX) || !defined(CONFIG_UART_RX) || !defined(CONFIG_UART_BAUD))
-#error "CONFIG_UART requires CONFIG_UART_TX, CONFIG_UART_RX and CONFIG_UART_BAUD"
-#endif
-#if CONFIG_UART && CONFIG_SOC_STM32U5 && !defined(CONFIG_UART_AF)
+#if CONFIG_SOC_STM32U5 && !defined(CONFIG_UART_AF)
 #error "CONFIG_UART_AF is required on stm32u5"
 #endif
 

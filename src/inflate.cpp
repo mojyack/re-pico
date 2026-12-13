@@ -1,6 +1,7 @@
 // minimal raw-DEFLATE (RFC 1951) decoder.
 #include <noxx/array.hpp>
 #include <noxx/assert.hpp>
+#include <noxx/endian.hpp>
 #include <noxx/optional.hpp>
 
 #include "inflate.hpp"
@@ -10,16 +11,18 @@ constexpr auto max_bits   = u32(15);  // longest huffman code
 constexpr auto max_lcodes = u32(286); // literal/length symbols
 constexpr auto max_dcodes = u32(30);  // distance symbols
 
-// LSB-first bit reader over the source buffer
-struct BitReader {
+// LSB-first bit reader over the source, the output written so far
+struct State {
     noxx::Span<const u8> src;
     u32                  pos;
     u32                  bitbuf;
     u32                  bitcnt;
+    noxx::Span<u8>       dst;
+    u32                  dst_pos;
 };
 
 // pull `need` bits (0..24)
-auto get_bits(BitReader& r, const u32 need) -> noxx::Optional<u32> {
+auto get_bits(State& r, const u32 need) -> noxx::Optional<u32> {
     constexpr auto error_value = noxx::nullopt;
 
     auto val = r.bitbuf;
@@ -41,8 +44,6 @@ struct Huffman {
 };
 
 auto build(Huffman& h, noxx::Span<const u8> lengths) -> void {
-    constexpr auto error_value = false;
-
     for(auto len = u32(0); len <= max_bits; len += 1) {
         h.count[len] = 0;
     }
@@ -63,7 +64,7 @@ auto build(Huffman& h, noxx::Span<const u8> lengths) -> void {
 }
 
 // decode one symbol by walking the code bit by bit (RFC 1951 canonical order)
-auto decode(BitReader& r, const Huffman& h) -> noxx::Optional<u32> {
+auto decode(State& r, const Huffman& h) -> noxx::Optional<u32> {
     constexpr auto error_value = noxx::nullopt;
 
     auto code  = i32(0);
@@ -90,18 +91,12 @@ constexpr auto len_extra  = noxx::to_array<u8>({0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1,
 constexpr auto dist_base  = noxx::to_array<u16>({1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577});
 constexpr auto dist_extra = noxx::to_array<u8>({0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13});
 
-struct State {
-    BitReader      r;
-    noxx::Span<u8> dst;
-    u32            dst_pos;
-};
-
 // expand one compressed block using the given literal/length + distance codes
 auto inflate_codes(State& s, const Huffman& lit, const Huffman& dist) -> bool {
     constexpr auto error_value = false;
 
     while(true) {
-        unwrap(sym, decode(s.r, lit));
+        unwrap(sym, decode(s, lit));
         if(sym == 256) {
             return true; // end of block
         }
@@ -112,13 +107,13 @@ auto inflate_codes(State& s, const Huffman& lit, const Huffman& dist) -> bool {
             continue;
         }
         sym -= 257;
-        ensure(sym < i32(sizeof(len_base) / sizeof(len_base[0])));
-        unwrap(extra, get_bits(s.r, len_extra[sym]));
+        ensure(sym < len_base.size());
+        unwrap(extra, get_bits(s, len_extra[sym]));
         const auto length = u32(len_base[sym]) + u32(extra);
 
-        unwrap(dsym, decode(s.r, dist));
+        unwrap(dsym, decode(s, dist));
         ensure(dsym < max_dcodes);
-        unwrap(dextra, get_bits(s.r, dist_extra[dsym]));
+        unwrap(dextra, get_bits(s, dist_extra[dsym]));
         const auto distance = u32(dist_base[dsym]) + u32(dextra);
         ensure(distance <= s.dst_pos && s.dst_pos + length <= s.dst.size());
         for(auto i = u32(0); i < length; i += 1) {
@@ -162,9 +157,9 @@ auto inflate_fixed(State& s) -> bool {
 auto inflate_dynamic(State& s) -> bool {
     constexpr auto error_value = false;
 
-    unwrap(hlit, get_bits(s.r, 5));
-    unwrap(hdist, get_bits(s.r, 5));
-    unwrap(hclen, get_bits(s.r, 4));
+    unwrap(hlit, get_bits(s, 5));
+    unwrap(hdist, get_bits(s, 5));
+    unwrap(hclen, get_bits(s, 4));
     const auto nlit  = u32(hlit) + 257;
     const auto ndist = u32(hdist) + 1;
     const auto ncode = u32(hclen) + 4;
@@ -174,11 +169,11 @@ auto inflate_dynamic(State& s) -> bool {
     constexpr auto order      = noxx::to_array<u8>({16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15});
     auto           cl_lengths = noxx::Array<u8, order.size()>();
     for(auto i = u32(0); i < ncode; i += 1) {
-        unwrap(v, get_bits(s.r, 3));
+        unwrap(v, get_bits(s, 3));
         cl_lengths[order[i]] = u8(v);
     }
     auto cl_count  = noxx::Array<u16, max_bits + 1>();
-    auto cl_symbol = noxx::Array<u16, 19>();
+    auto cl_symbol = noxx::Array<u16, order.size()>();
     auto cl        = Huffman{cl_count.data, cl_symbol.data};
     build(cl, cl_lengths);
 
@@ -187,7 +182,7 @@ auto inflate_dynamic(State& s) -> bool {
     const auto total   = nlit + ndist;
     auto       idx     = u32(0);
     while(idx < total) {
-        unwrap(sym, decode(s.r, cl));
+        unwrap(sym, decode(s, cl));
         if(sym < 16) {
             lengths[idx] = u8(sym);
             idx += 1;
@@ -196,22 +191,18 @@ auto inflate_dynamic(State& s) -> bool {
         auto repeat = u32(0);
         auto value  = u8(0);
         if(sym == 16) {
-            if(idx == 0) {
-                return false;
-            }
+            ensure(idx != 0);
             value = lengths[idx - 1];
-            unwrap(n, get_bits(s.r, 2));
+            unwrap(n, get_bits(s, 2));
             repeat = 3 + u32(n);
         } else if(sym == 17) {
-            unwrap(n, get_bits(s.r, 3));
+            unwrap(n, get_bits(s, 3));
             repeat = 3 + u32(n);
         } else { // sym == 18
-            unwrap(n, get_bits(s.r, 7));
+            unwrap(n, get_bits(s, 7));
             repeat = 11 + u32(n);
         }
-        if(idx + repeat > total) {
-            return false;
-        }
+        ensure(idx + repeat <= total);
         for(auto i = u32(0); i < repeat; i += 1) {
             lengths[idx] = value;
             idx += 1;
@@ -232,20 +223,18 @@ auto inflate_dynamic(State& s) -> bool {
 
 // copy an uncompressed (stored) block after aligning to the next byte boundary
 auto inflate_stored(State& s) -> bool {
-    s.r.bitbuf = 0;
-    s.r.bitcnt = 0;
-    if(s.r.pos + 4 > s.r.src.size()) {
-        return false;
-    }
-    const auto len = u32(s.r.src[s.r.pos]) | u32(s.r.src[s.r.pos + 1]) << 8;
-    s.r.pos += 4; // skip LEN + its one's-complement NLEN
-    if(s.r.pos + len > s.r.src.size() || s.dst_pos + len > s.dst.size()) {
-        return false;
-    }
+    constexpr auto error_value = false;
+
+    s.bitbuf = 0;
+    s.bitcnt = 0;
+    ensure(s.pos + 4 <= s.src.size());
+    const auto len = u32(noxx::load_le<u16>(s.src.data + s.pos));
+    s.pos += 4; // skip LEN + its one's-complement NLEN
+    ensure(s.pos + len <= s.src.size() && s.dst_pos + len <= s.dst.size());
     for(auto i = u32(0); i < len; i += 1) {
-        s.dst[s.dst_pos] = s.r.src[s.r.pos];
+        s.dst[s.dst_pos] = s.src[s.pos];
         s.dst_pos += 1;
-        s.r.pos += 1;
+        s.pos += 1;
     }
     return true;
 }
@@ -254,14 +243,10 @@ auto inflate_stored(State& s) -> bool {
 auto inflate(const noxx::Span<const u8> src, const noxx::Span<u8> dst) -> bool {
     constexpr auto error_value = false;
 
-    auto s = State{
-        BitReader{src.data, src.size(), 0, 0, 0},
-        dst,
-        0,
-    };
+    auto s = State{src, 0, 0, 0, dst, 0};
     while(true) {
-        unwrap(last, get_bits(s.r, 1));
-        unwrap(type, get_bits(s.r, 2));
+        unwrap(last, get_bits(s, 1));
+        unwrap(type, get_bits(s, 2));
         switch(type) {
         case 0:
             ensure(inflate_stored(s));

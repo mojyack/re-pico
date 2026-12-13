@@ -37,14 +37,15 @@ and the link uses `$(OBJS-1)`.
 | `CONFIG_APP` | app directory under `apps/`, as a string |
 | `CONFIG_BOOTLOADER` | build the uart bootloader (`flash-boot`) and the ram firmware for it (`send SERIAL=...`), not on ac636n |
 | `CONFIG_LED_FAULT`, `CONFIG_LED_ACTIVITY`, `CONFIG_LED_READY` | optional status leds, may share one line |
-| `CONFIG_UART` | console uart (required on stm32u5 and rp2040, not supported on ac636n yet) |
-| `CONFIG_UART_TX`, `CONFIG_UART_RX`, `CONFIG_UART_BAUD` | its pins and baud rate, `CONFIG_UART_AF` on stm32u5 |
+| `CONFIG_UART_TX`, `CONFIG_UART_RX`, `CONFIG_UART_BAUD` | the console uart's pins and baud rate (required on stm32u5 and rp2040, no uart on ac636n yet), `CONFIG_UART_AF` on stm32u5 |
 | `CONFIG_USB` | usb device (rp2040, ac636n; docs/usb.md), with `CONFIG_USB_VID`, `CONFIG_USB_PID`, `CONFIG_USB_MANUFACTURER`, `CONFIG_USB_PRODUCT` |
 | `CONFIG_USB_CDC` | cdc-acm function (the console on rp2040) |
 | `CONFIG_USB_SERIAL` | serial number string, the soc provides it (ac636n: the flash's unique id) (`usb::serial_number()`, `src/hal/usb.hpp`) |
 | `CONFIG_USB_HID` | hid function, the app provides the report descriptor and the report requests (`src/hal/usb.hpp`) |
 | `CONFIG_NET` | ip stack |
+| `CONFIG_BLE_LOG` | log lines of the ble host (`src/ble`) to the console |
 | `CONFIG_AC636N_FLASH` | the flashed firmware (docs/ac636n-flash.md), with `CONFIG_AC636N_PINR_KEY`, `CONFIG_AC636N_BOOT_KEY`, `CONFIG_AC636N_VM_START` (the first byte `make flash` keeps; 2 sectors below it are kept too) |
+| `CONFIG_AC636N_OSC_CAP` | the crystal's load capacitors (0..15, default 10) |
 | `CONFIG_AC636N_LED_CHAIN` | ws2812-type led chain on SPI1 DO (PC5), with `CONFIG_AC636N_LED_CHAIN_POWER`, `CONFIG_AC636N_LED_CHAIN_COUNT` |
 | `CONFIG_HALOW` | mm8108 driver (stm32u5, requires `CONFIG_NET`), with `CONFIG_HALOW_PIN_*`, `CONFIG_HALOW_SPI_AF` (spi2), the firmware store address and the firmware/bcf files |
 

@@ -24,16 +24,16 @@ struct Console {
     template <noxx::comptime::String str, class... Args>
     auto printf_blocking(const Args&... args) -> bool {
         constexpr auto error_value = false;
-        unwrap(raw, noxx::format<str>(noxx::move(args)...));
-        print_blocking(raw.data());
+        unwrap(raw, noxx::format<str>(args...));
+        print_blocking(raw);
         return true;
     }
 
     template <noxx::comptime::String str, class... Args>
     auto printf(const Args&... args) -> coop::Async<bool> {
         constexpr auto error_value = false;
-        co_unwrap(raw, noxx::format<str>(noxx::move(args)...));
-        co_await print(raw.data());
+        co_unwrap(raw, noxx::format<str>(args...));
+        co_await print(raw);
         co_return true;
     }
 };

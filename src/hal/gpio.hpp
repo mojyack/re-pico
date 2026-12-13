@@ -1,5 +1,5 @@
 #pragma once
-#include <noxx/bits.hpp>
+#include <noxx/int.hpp>
 
 namespace gpio {
 struct Line;

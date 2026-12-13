@@ -7,7 +7,6 @@
 #define CONFIG_LED_READY    GPIO_LINE(E, 7)  // green
 
 // console on lpuart1 (stlink-v3 virtual com port)
-#define CONFIG_UART      1
 #define CONFIG_UART_TX   GPIO_LINE(C, 1)
 #define CONFIG_UART_RX   GPIO_LINE(C, 0)
 #define CONFIG_UART_AF   8
