@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Send a RAM firmware image to the EKH05 UART bootloader (src/soc/*/boot.cpp).
+# Send a RAM firmware image to the UART bootloader (src/soc/<soc>/boot.cpp), as make send does.
 #
 # frame format:
 #   magic    "RPBL"       (4 bytes)
@@ -9,46 +9,32 @@
 #   payload  comp_len bytes     (raw DEFLATE stream, wbits = -15)
 
 import argparse
-import sys
-import time
 import zlib
 
 import serial  # pyserial
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument(
-        "image", help="raw firmware .bin (e.g. build/ekh05/firmware-ram.bin)"
-    )
-    ap.add_argument("-p", "--port", default="/dev/ttyACM0")
-    ap.add_argument("-b", "--baud", type=int, default=921600, help="must match BL_BAUD")
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("image", help="raw firmware .bin (e.g. build/ekh05/firmware-ram.bin)")
+    ap.add_argument("-p", "--port", required=True)
+    ap.add_argument("-b", "--baud", type=int, required=True, help="CONFIG_UART_BAUD")
     args = ap.parse_args()
 
-    with open(args.image, "rb") as f:
-        orig = f.read()
+    orig = open(args.image, "rb").read()
     deflate = zlib.compressobj(9, zlib.DEFLATED, -15)
     comp = deflate.compress(orig) + deflate.flush()
-    crc = zlib.crc32(comp) & 0xFFFFFFFF
-    frame = (
-        b"RPBL"
-        + len(comp).to_bytes(4, "little")
-        + len(orig).to_bytes(4, "little")
-        + crc.to_bytes(4, "little")
-        + comp
-    )
-    print(
-        f"image {len(orig)} bytes -> {len(comp)} compressed ({100 * len(comp) // len(orig)}%), crc {crc:#010x}"
-    )
+    crc = zlib.crc32(comp)
+    frame = b"RPBL" + b"".join(n.to_bytes(4, "little") for n in (len(comp), len(orig), crc)) + comp
+    print(f"image {len(orig)} bytes -> {len(comp)} compressed ({100 * len(comp) // len(orig)}%), crc {crc:#010x}")
 
-    ser = serial.Serial(args.port, args.baud, timeout=0.2, xonxoff=False, rtscts=False)
-
-    # drain, then send into a silent, listening bootloader
-    ser.reset_input_buffer()
-    ser.write(frame)
-    ser.flush()
+    with serial.Serial(args.port, args.baud) as ser:
+        # drain, then send into a silent, listening bootloader
+        ser.reset_input_buffer()
+        ser.write(frame)
+        ser.flush()
     print("done")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

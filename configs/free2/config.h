@@ -34,8 +34,7 @@
 #define CONFIG_KB_PIN_K1    GPIO_LINE(B, 1)
 #define CONFIG_KB_PIN_K2    GPIO_LINE(A, 6)
 #define CONFIG_KB_KEYS      2
-// no slide switch: one ble slot
-#define CONFIG_KB_SLIDE     0
+// no slide switch (CONFIG_KB_SLIDE 0): one ble slot
 #define CONFIG_KB_BLE_SLOTS 1
 // the config store: two 4 KiB sectors
 #define CONFIG_KB_CONFIG_SECTOR_A 0x75000

@@ -74,13 +74,11 @@ def top_entries(f):
 class Stock:
     """the app area of a flash dump, decrypted: directory entries, files, resource directories"""
     def __init__(self, f, key):
-        head = bytearray(f[AREA:AREA + 32]); sfc(head, 0, 32, 0, key)
-        h = Entry(head)
+        # the app area and the resource chain after it are one keystream from AREA
+        plain = bytearray(f); sfc(plain, AREA, len(f) - AREA, AREA, key)
+        h = Entry(plain[AREA:AREA + 32])
         if not h.ok() or h.name != b'app_area_head': sys.exit('no app_area_head at 0x1020 (wrong key?)')
         if h.offset != 0x1e00000 + ENTRY_OFF: sys.exit(f'entry point {h.offset:#x}, expected 0x1e00120')
-        end = AREA + h.size                     # the resource chain follows the app area
-        plain = bytearray(f)
-        sfc(plain, AREA, align(end - AREA, 32), AREA, key)
         self.entries = []
         off = AREA + 0x20
         while True:
@@ -89,20 +87,16 @@ class Stock:
             self.entries.append(e)
             off += 32
             if e.index: break
-        # resources: a chain of entries, each "size" bytes long including its header; same keystream
+        # resources: a chain of entries after the app area, each "size" bytes long including its header
         self.res = []
-        r = end
+        r = AREA + h.size
         while True:
-            lo = AREA + (r - AREA) // 32 * 32
-            pl = bytearray(f); sfc(pl, lo, align(r + 32, 32) - lo, AREA, key)
-            e = Entry(pl[r:r + 32])
+            e = Entry(plain[r:r + 32])
             if not e.ok(): break
-            pl = bytearray(f); sfc(pl, lo, align(r + e.size, 32) - lo, AREA, key)
-            self.res.append(bytes(pl[r:r + e.size]))
+            self.res.append(bytes(plain[r:r + e.size]))
             r += e.size
             if e.index: break
         self.plain = plain
-        self.res_end = r
 
     def file(self, name):
         e = next(e for e in self.entries if e.name == name)
@@ -169,10 +163,7 @@ def main():
     img += b'\xff' * (-len(img) % 0x1000)
     if len(img) > end: sys.exit(f'image ends at {len(img):#x}, limit {end:#x}')
     enc_img = bytearray(img)
-    sfc(enc_img, AREA, AREA + len(plain) - AREA, AREA, a.key)
-    # check: decrypt again
-    chk = bytearray(enc_img); sfc(chk, AREA, len(plain), AREA, a.key)
-    assert chk == img
+    sfc(enc_img, AREA, len(plain), AREA, a.key)
     if a.selftest:
         n = len(enc_img) - 16              # the last 16 bytes: a trailer of the vendor tools (below)
         same = enc_img[:n] == f[:n]

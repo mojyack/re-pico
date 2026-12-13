@@ -1,6 +1,6 @@
 # board configuration: make -f make/<soc>.mk CONFIG=configs/<board>
-ifeq ($(CONFIG),)
 ifneq ($(MAKECMDGOALS),clean)
+ifeq ($(CONFIG),)
 $(error set CONFIG=configs/<board>)
 endif
 endif
@@ -20,7 +20,6 @@ $(OUT)/crypto/p256-field.o: CXXFLAGS += -O2
 LDFLAGS += -nostdlib --gc-sections
 
 # CONFIG_* macros as make variables (string quotes stripped), regenerated and reloaded by make
-ifneq ($(CONFIG),)
 $(OUT)/config.mk: $(CONFIG)/config.h src/config-defaults.h make/common.mk
 	mkdir -p $(OUT)
 	$(CC) -E -dM -nostdinc $(CONFIG_FLAGS) -x c /dev/null | \
@@ -31,7 +30,6 @@ $(OUT)/config.mk: $(CONFIG)/config.h src/config-defaults.h make/common.mk
 
 ifneq ($(MAKECMDGOALS),clean)
 include $(OUT)/config.mk
-endif
 endif
 
 # $(call require-config,CONFIG_X): fail unless CONFIG_X is 1 (checked once config.mk is loaded)
@@ -71,7 +69,6 @@ OBJS-$(CONFIG_HALOW) += \
 		  $(OUT)/halow/connect.o \
 		  $(OUT)/halow/netif.o \
 		  $(OUT)/halow-regdb.o \
-		  $(OUT)/net/packet.o \
 		  $(OUT)/connect/sae.o \
 		  $(OUT)/connect/eapol.o \
 		  $(OUT)/crypto/sha256.o \
@@ -83,6 +80,7 @@ OBJS-$(CONFIG_HALOW) += \
 		  $(OUT)/crypto/p256.o \
 		  $(OUT)/crypto/p256-field.o
 OBJS-$(CONFIG_NET) += \
+		  $(OUT)/net/packet.o \
 		  $(OUT)/net/ip.o \
 		  $(OUT)/net/arp.o \
 		  $(OUT)/net/icmp.o \
@@ -121,10 +119,8 @@ $(addprefix $(OUT)/halow-regdb, .hpp .cpp): tools/generate-halow-regdb.py $(REGD
 	mkdir -p $(OUT)
 	python3 tools/generate-halow-regdb.py $(REGDB_SRC) $(addprefix $(OUT)/halow-regdb, .hpp .cpp)
 
-$(OUT)/halow/scan.o: src/halow/scan.cpp $(OUT)/halow-regdb.hpp
-
-$(OUT)/halow/connect.o: src/halow/connect.cpp $(OUT)/halow-regdb.hpp
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+# the objects that include it, for the first build (-MMD records it after that)
+$(OUT)/halow/scan.o $(OUT)/halow/connect.o $(OUT)/cmd/halow.o: $(OUT)/halow-regdb.hpp
 
 # -MMD generated header dependencies
 -include $(shell find $(OUT) -type f -name '*.d' 2>/dev/null)

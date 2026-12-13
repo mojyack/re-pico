@@ -1,8 +1,7 @@
-# host tests of the soc independent parts of src/ (meson setup build tests && meson test -C build)
+# host tests of the soc independent parts of src/ (meson setup build/tests tests && meson test -C build/tests)
 project(
     're-pico-tests',
     'cpp',
-    version: '1.0.0',
     default_options: ['warning_level=3', 'werror=true', 'cpp_std=c++23'],
 )
 

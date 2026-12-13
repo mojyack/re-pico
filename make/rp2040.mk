@@ -13,22 +13,25 @@ $(call require-config,CONFIG_SOC_RP2040)
 
 CFLAGS += -mcpu=cortex-m0
 
-# firmware objects, shared by flash and ram link variants (boot2 is flash-only)
-OBJS-1 += $(OUT)/soc/rp2040/startup.o \
-		  $(OUT)/soc/rp2040/system.o \
+# objects of both the firmware and the bootloader
+SHARED_OBJS := $(OUT)/soc/rp2040/system.o \
 		  $(OUT)/soc/rp2040/hal/gpio.o \
 		  $(OUT)/soc/rp2040/hal/led.o \
 		  $(OUT)/soc/rp2040/hal/time.o \
-		  $(OUT)/soc/rp2040/hal/uart.o
-OBJS-$(CONFIG_USB) += $(OUT)/soc/rp2040/hal/usb.o $(OUT)/usb/device.o
-OBJS-1 += $(OUT)/soc/rp2040/hw/rom.o \
-		  $(OUT)/noxx/malloc.o \
+		  $(OUT)/soc/rp2040/hal/uart.o \
+		  $(OUT)/soc/rp2040/hw/rom.o \
 		  $(OUT)/noxx/string.o \
 		  $(OUT)/noxx/string-view.o \
 		  $(OUT)/abi.o \
 		  $(OUT)/console.o \
-		  $(OUT)/serial.o \
+		  $(OUT)/serial.o
+
+# firmware objects, shared by flash and ram link variants (boot2 is flash-only)
+OBJS-1 += $(OUT)/soc/rp2040/startup.o \
+		  $(SHARED_OBJS) \
+		  $(OUT)/noxx/malloc.o \
 		  $(OUT)/split.o
+OBJS-$(CONFIG_USB) += $(OUT)/soc/rp2040/hal/usb.o $(OUT)/usb/device.o
 
 # firmware images
 
@@ -41,24 +44,14 @@ ifeq ($(CONFIG_BOOTLOADER),1)
 $(OUT)/firmware-ram.elf: $(OUT)/soc/rp2040/link-ram.ld $(OBJS-1)
 	$(LD) $(LDFLAGS) -T $^ -o $@
 
-# bootloader
+# bootloader (on the usb cdc too, boot.cpp requires CONFIG_USB_CDC)
 $(OUT)/boot.elf: $(OUT)/soc/rp2040/link-boot.ld \
 				 $(OUT)/soc/rp2040/boot2.o \
 				 $(OUT)/soc/rp2040/boot.o \
-				 $(OUT)/soc/rp2040/system.o \
-				 $(OUT)/soc/rp2040/hal/gpio.o \
-				 $(OUT)/soc/rp2040/hal/led.o \
-				 $(OUT)/soc/rp2040/hal/time.o \
-				 $(OUT)/soc/rp2040/hal/uart.o \
+				 $(SHARED_OBJS) \
 				 $(OUT)/soc/rp2040/hal/usb.o \
 				 $(OUT)/usb/device.o \
-				 $(OUT)/soc/rp2040/hw/rom.o \
-				 $(OUT)/noxx/string.o \
-				 $(OUT)/noxx/string-view.o \
-				 $(OUT)/abi.o \
-				 $(OUT)/console.o \
-				 $(OUT)/inflate.o \
-				 $(OUT)/serial.o
+				 $(OUT)/inflate.o
 	$(LD) $(LDFLAGS) -T $^ -o $@
 endif
 
@@ -67,7 +60,7 @@ $(OUT)/%-crc.bin: $(OUT)/%.bin
 	tools/crc/crc $< $@
 
 $(OUT)/%.uf2: $(OUT)/%-crc.bin
-	python tools/uf2/utils/uf2conv.py -b 0x10000000 -f 0xe48bff56 -c $< -o $@
+	python3 tools/uf2/utils/uf2conv.py -b 0x10000000 -f 0xe48bff56 -c $< -o $@
 
 # custom commands
 .PHONY: flash

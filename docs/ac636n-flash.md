@@ -98,7 +98,7 @@ Booted from the flash (uboot's setting): SFC CON 0x802802b5 (mode 2, dual output
 ## Tools (from hanlinyue-freex)
 - `tools/ac636n-lldlink.py`: ld.lld with the calls between the flash, ram and rom that reach through the 32 MiB
   wrap accepted (the 4-byte call reaches ±4 MiB)
-- `tools/ac636n-elf2app.py`: `.text` + `.data` + `.data_code`, checks the load addresses
+- `tools/ac636n-elf2app.py`: `.text` + `.data` + `.data_code`, checks the entry point and that no other section needs loading
 - `tools/ac636n-mkimage.py`, `tools/ac636n-flashplan.py`
 
 ## Measured on the Free3 (session 005, apps/ac636n-flash-test)

@@ -18,6 +18,8 @@ Needs kagaimiq/jl-uboot-tool (env JLUT, default /tmp/re-pico/jlut) and its pytho
 """
 import argparse, fcntl, os, struct, sys
 
+from elf32 import Elf
+
 JLUT = os.environ.get('JLUT', '/tmp/re-pico/jlut')
 sys.path.insert(0, JLUT)
 from jltech.uboot import JL_UBOOT  # noqa: E402
@@ -33,30 +35,6 @@ RESULT_MAGIC = 0x52524352
 RESULT_HEADER = 16
 LOG_SIZE = 2048
 STATES = {0: 'not started', 1: 'started (app_main did not return)', 2: 'returned'}
-
-
-class Elf:
-    def __init__(self, path):
-        d = open(path, 'rb').read()
-        if d[:4] != b'\x7fELF' or d[4] != 1 or d[5] != 1:
-            raise SystemExit(f'{path}: not a 32-bit little endian elf')
-        self.entry, phoff, shoff = struct.unpack_from('<III', d, 24)
-        phentsize, phnum, shentsize, shnum = struct.unpack_from('<HHHH', d, 42)
-        self.segments = []  # (addr, data)
-        for i in range(phnum):
-            ptype, off, vaddr, paddr, filesz, memsz = struct.unpack_from('<6I', d, phoff + i * phentsize)
-            if ptype == 1 and filesz > 0:  # PT_LOAD
-                self.segments.append((paddr, d[off:off + filesz]))
-        self.symbols = {}
-        secs = [struct.unpack_from('<10I', d, shoff + i * shentsize) for i in range(shnum)]
-        for s in secs:
-            if s[1] != 2:  # SHT_SYMTAB
-                continue
-            stroff = secs[s[6]][4]
-            for k in range(s[5] // 16):
-                name, value = struct.unpack_from('<II', d, s[4] + k * 16)
-                end = d.index(b'\0', stroff + name)
-                self.symbols[d[stroff + name:end].decode()] = value
 
 
 class Rom:

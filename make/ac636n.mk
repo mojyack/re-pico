@@ -20,8 +20,7 @@ $(call require-config,CONFIG_SOC_AC636N)
 # - no inlining at link time: the inliner ignores sections (ram code inlined into flash code)
 # - no switch lookup tables: they go to .rodata (flash), read by ram code
 # - functions in ram sections must also be noinline in the sources (the compile-time inliner has the same issue)
-NO_SWITCH_TABLES := -mllvm -switch-to-lookup=false
-CFLAGS += -mcpu=r3 $(NO_SWITCH_TABLES)
+CFLAGS += -mcpu=r3 -mllvm -switch-to-lookup=false
 LDFLAGS += --plugin-opt=mcpu=r3 \
 		   -mllvm=-switch-to-lookup=false \
 		   -mllvm=-cgscc-inline-replay=/dev/null \
@@ -67,17 +66,18 @@ image: $(OUT)/app.bin
 # run the ram image: make DEVICE=/dev/sdX send (the rom's usb msd "UBOOT1.00", needs root)
 JLUT ?= /tmp/re-pico/jlut
 PYTHON ?= /tmp/re-pico/venv/bin/python3
+RAM_PY = doas env PYTHONDONTWRITEBYTECODE=1 JLUT=$(JLUT) $(PYTHON) tools/ac636n-ram.py --device $(DEVICE)
 .PHONY: send
 send: $(if $(AC636N_FLASH_ONLY),,$(OUT)/firmware-ram.elf)
 	@test -z "$(AC636N_FLASH_ONLY)" || { echo "$(CONFIG_APP) runs from the flash only (make flash)"; exit 1; }
 	@test -n "$(DEVICE)" || { echo "set DEVICE=<block device of the mask rom download mode>"; exit 1; }
-	doas env PYTHONDONTWRITEBYTECODE=1 JLUT=$(JLUT) $(PYTHON) tools/ac636n-ram.py --device $(DEVICE) run $(OUT)/firmware-ram.elf
+	$(RAM_PY) run $(OUT)/firmware-ram.elf
 
 # the log of the flashed firmware's last boot, from the download mode: make DEVICE=/dev/sdX log
 .PHONY: log
 log: $(OUT)/firmware-flash.elf
 	@test -n "$(DEVICE)" || { echo "set DEVICE=<block device of the mask rom download mode>"; exit 1; }
-	doas env PYTHONDONTWRITEBYTECODE=1 JLUT=$(JLUT) $(PYTHON) tools/ac636n-ram.py --device $(DEVICE) log $<
+	$(RAM_PY) log $<
 
 # write the flashed firmware (docs/ac636n-flash.md): make DEVICE=/dev/sdX FLASH_DIR=<backups and plan> flash
 .PHONY: flash

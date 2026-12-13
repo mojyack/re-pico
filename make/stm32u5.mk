@@ -13,26 +13,27 @@ $(call require-config,CONFIG_SOC_STM32U5)
 
 CFLAGS += -mcpu=cortex-m33 -mfloat-abi=soft -I$(OUT) -Wno-c99-designator
 
-# firmware objects, shared by flash and ram link variants
-OBJS-1 += $(OUT)/soc/stm32u5/startup.o \
-		  $(OUT)/soc/stm32u5/system.o \
+# objects of both the firmware and the bootloader
+SHARED_OBJS := $(OUT)/soc/stm32u5/system.o \
 		  $(OUT)/soc/stm32u5/hal/gpio.o \
 		  $(OUT)/soc/stm32u5/hal/led.o \
 		  $(OUT)/soc/stm32u5/hal/time.o \
 		  $(OUT)/soc/stm32u5/hal/uart.o \
-		  $(OUT)/soc/stm32u5/hal/spi.o \
-		  $(OUT)/soc/stm32u5/hal/rng.o \
-		  $(OUT)/noxx/malloc.o \
 		  $(OUT)/noxx/string.o \
 		  $(OUT)/noxx/string-view.o \
 		  $(OUT)/abi.o \
 		  $(OUT)/console.o \
 		  $(OUT)/inflate.o \
-		  $(OUT)/serial.o \
+		  $(OUT)/serial.o
+
+# firmware objects, shared by flash and ram link variants
+OBJS-1 += $(OUT)/soc/stm32u5/startup.o \
+		  $(SHARED_OBJS) \
+		  $(OUT)/soc/stm32u5/hal/spi.o \
+		  $(OUT)/soc/stm32u5/hal/rng.o \
+		  $(OUT)/noxx/malloc.o \
 		  $(OUT)/split.o
 OBJS-$(CONFIG_HALOW) += $(OUT)/soc/stm32u5/halow.o
-
-all: $(OUT)/firmware.bin
 
 # firmware images
 
@@ -46,19 +47,7 @@ $(OUT)/firmware-ram.elf: $(OUT)/soc/stm32u5/link-ram.ld $(OBJS-1)
 	$(LD) $(LDFLAGS) -T $^ -o $@
 
 # bootloader
-$(OUT)/boot.elf: $(OUT)/soc/stm32u5/link-boot.ld \
-				 $(OUT)/soc/stm32u5/boot.o \
-				 $(OUT)/soc/stm32u5/system.o \
-				 $(OUT)/soc/stm32u5/hal/gpio.o \
-				 $(OUT)/soc/stm32u5/hal/led.o \
-				 $(OUT)/soc/stm32u5/hal/time.o \
-				 $(OUT)/soc/stm32u5/hal/uart.o \
-				 $(OUT)/noxx/string-view.o \
-				 $(OUT)/noxx/string.o \
-				 $(OUT)/abi.o \
-				 $(OUT)/console.o \
-				 $(OUT)/inflate.o \
-				 $(OUT)/serial.o
+$(OUT)/boot.elf: $(OUT)/soc/stm32u5/link-boot.ld $(OUT)/soc/stm32u5/boot.o $(SHARED_OBJS)
 	$(LD) $(LDFLAGS) -T $^ -o $@
 endif
 
