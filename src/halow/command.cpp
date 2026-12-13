@@ -1,11 +1,12 @@
+#include <cond-event.hpp>
 #include <coop/ext-event.hpp>
 #include <coop/promise.hpp>
 #include <coop/timer.hpp>
-#include <hal/time.hpp>
 #include <net/packet-buf.hpp>
 #include <noxx/algorithm.hpp>
 #include <noxx/array.hpp>
 #include <noxx/defer.hpp>
+#include <noxx/endian.hpp>
 #include <noxx/format.hpp>
 
 #include "command.hpp"
@@ -25,7 +26,6 @@ constexpr auto response_timeout_us = u64(600'000);
 constexpr auto rx_error_limit      = u32(8); // consecutive rx stream errors treated as a desync
 constexpr auto rx_error_backoff_ms = u64(5); // breather between rx errors, the irq line stays asserted
 
-auto busy     = false;
 auto seq      = u16(0);
 auto desynced = false; // rx stream wedged, chip reboot required
 
@@ -41,108 +41,80 @@ struct PendingResponse {
 };
 
 auto pending_response = (PendingResponse*)nullptr;
+auto response_event   = CondEvent<[] { return pending_response != nullptr && pending_response->done; }>();
 
-struct ResponseEvent : coop::ExtEvent {
-    auto available() const -> bool override {
-        return pending_response != nullptr && pending_response->done;
-    }
-};
-auto response_event = ResponseEvent();
-
-// small ring of recent events (id | payload0 << 16), drained by pop_event
+// small ring of recent events, drained by pop_event
 constexpr auto event_ring_size = u32(4);
-auto           event_ring      = noxx::Array<u32, event_ring_size>();
+auto           event_ring      = noxx::Array<Event, event_ring_size>();
 auto           event_head      = u32(0);
 auto           event_count     = u32(0);
 
-// the command header of a frame, or null if it is not a command frame;
-// the header's own len field is validated against the skb frame
-auto command_payload(const net::Packet& packet) -> const CommandHeader* {
-    const auto skbh = parse_skb_header(packet);
-    if(skbh == nullptr || skbh->channel != SkbChan::Command || skbh->len < sizeof(CommandHeader)) {
-        return nullptr;
-    }
-    const auto header = (const CommandHeader*)packet_frame(packet, *skbh);
-    if(sizeof(CommandHeader) + header->len > skbh->len) {
-        return nullptr;
-    }
-    return header;
-}
-
-// s1g beacons stream in continuously once a channel is set and nobody
-// consumes them; drop them at the demux point so they cannot crowd the
-// bounded rx backlog and the packet pool out of useful frames
-auto is_s1g_beacon(const net::Packet& packet) -> bool {
-    const auto skbh = parse_skb_header(packet);
-    if(skbh == nullptr || skbh->channel == SkbChan::TxStatus || skbh->len < sizeof(u16)) {
-        return false;
-    }
-    const auto body = packet_frame(packet, *skbh);
-    const auto fc   = u16(body[0]) | u16(body[1]) << 8;
-    return (fc & dot11::Fc::VerTypeSubMask) == dot11::Fc::S1gBeacon;
-}
-
-// log a tx status report frame, they carry no payload for anyone to consume
-// (ref struct morse_skb_tx_status)
-auto log_tx_status(const net::Packet& packet, const SkbHeader& hdr) -> void {
-    if(hdr.len < sizeof(SkbHeader::TxStatus)) {
+// a command-channel frame: events land in the ring, the awaited response fills
+// the pending slot, anything else is logged and dropped
+auto handle_command_frame(const noxx::Span<const u8> frame) -> void {
+    const auto& header = *(const CommandHeader*)frame.data;
+    if(frame.size() < sizeof(CommandHeader) || sizeof(CommandHeader) + header.len > frame.size()) {
         return;
     }
-    const auto status = (const SkbHeader::TxStatus*)packet_frame(packet, hdr);
-    log<"halow: tx status pkt {} {}\n">(status->pkt_id, (status->flags & TxFlag::NoAck) ? "no-ack" : "acked");
-}
-
-// consume a command-channel frame that is not the awaited response
-auto log_stray_command(const CommandHeader& header) -> void {
     if(header.flags & CommandFlag::Event) {
         log<"halow: event 0x{04x} len {}\n">(header.message_id, header.len);
-        if(event_count < event_ring_size) {
-            const auto payload0 = header.len >= 1 ? *(const u8*)(&header + 1) : u8(0);
-
-            event_ring[(event_head + event_count) % event_ring_size] = u32(header.message_id) | u32(payload0) << 16;
-            event_count += 1;
-        } else {
+        if(event_count == event_ring_size) {
             log<"halow: event ring full, dropping event\n">();
+            return;
         }
-    } else {
-        log<"halow: stray response 0x{04x}:0x{04x}\n">(header.message_id, header.host_id);
-    }
-}
-
-// route a command-channel frame: the awaited response fills the pending slot,
-// events land in the ring, anything else is logged and dropped
-auto handle_command_frame(const CommandHeader& header) -> void {
-    if(pending_response == nullptr || !(header.flags & CommandFlag::Resp) ||
-       header.message_id != pending_response->id ||
-       (header.host_id & host_id_seq_mask) != pending_response->host_id) {
-        log_stray_command(header);
+        event_ring[(event_head + event_count) % event_ring_size] = {
+            .id  = header.message_id,
+            .arg = header.len >= 1 ? frame[sizeof(CommandHeader)] : u8(0),
+        };
+        event_count += 1;
         return;
     }
-    auto&      p    = *pending_response;
-    const auto resp = (const CommandResponse*)&header;
-    if(header.len < sizeof(resp->status)) {
+    const auto p = pending_response;
+    if(p == nullptr || !(header.flags & CommandFlag::Resp) || header.message_id != p->id ||
+       (header.host_id & host_id_seq_mask) != p->host_id) {
+        log<"halow: stray response 0x{04x}:0x{04x}\n">(header.message_id, header.host_id);
+        return;
+    }
+    const auto& resp = *(const CommandResponse*)&header;
+    if(header.len < sizeof(resp.status)) {
         log<"halow: malformed response 0x{04x}\n">(header.message_id);
         return;
     }
-    p.status   = resp->status;
-    p.vif      = header.vif_id;
-    p.copy_len = noxx::min(header.len - sizeof(resp->status), p.resp.size());
-    noxx::memcpy(p.resp.data, resp->data, p.copy_len);
-    p.done = true;
+    p->status   = resp.status;
+    p->vif      = header.vif_id;
+    p->copy_len = noxx::min(header.len - sizeof(resp.status), p->resp.size());
+    noxx::memcpy(p->resp.data, resp.data, p->copy_len);
+    p->done = true;
     response_event.notify();
 }
 
 // one from-chip frame out of the yaps stream, demultiplexed
 auto dispatch_rx(net::AutoPacket packet) -> void {
-    if(const auto cmd = command_payload(*packet); cmd != nullptr) {
-        handle_command_frame(*cmd);
+    auto&      hdr     = *(SkbHeader*)packet->data();
+    const auto payload = skb_payload(*packet);
+    switch(hdr.channel) {
+    case SkbChan::Command:
+        handle_command_frame(payload);
+        return;
+    case SkbChan::TxStatus:
+        // tx status reports carry no payload for anyone to consume
+        if(payload.size() >= sizeof(SkbHeader::TxStatus)) {
+            const auto& status = *(const SkbHeader::TxStatus*)payload.data;
+            log<"halow: tx status pkt {} {}\n">(status.pkt_id, (status.flags & TxFlag::NoAck) ? "no-ack" : "acked");
+        }
         return;
     }
-    if(const auto skbh = parse_skb_header(*packet); skbh != nullptr && skbh->channel == SkbChan::TxStatus) {
-        log_tx_status(*packet, *skbh);
-        return;
+    // an air frame, its consumers see the 802.11 frame without the fcs
+    if(hdr.rx_status.flags & RxFlag::FcsIncluded) {
+        if(hdr.len < dot11::fcs_len) {
+            return;
+        }
+        hdr.len -= dot11::fcs_len;
     }
-    if(is_s1g_beacon(*packet)) {
+    // s1g beacons stream in continuously once a channel is set and nobody
+    // consumes them; drop them here so they cannot crowd the bounded rx
+    // backlog and the packet pool out of useful frames
+    if(hdr.len < sizeof(u16) || (noxx::load_le<u16>(payload.data) & dot11::Fc::VerTypeSubMask) == dot11::Fc::S1gBeacon) {
         return;
     }
     push_rx_backlog(packet.release());
@@ -152,12 +124,19 @@ auto dispatch_rx(net::AutoPacket packet) -> void {
 auto send_command(const u16 id, const noxx::Span<const u8> req, const noxx::Span<u8> resp, const u16 vif, u16* const resp_vif) -> coop::Async<noxx::Optional<usize>> {
     constexpr auto error_value = noxx::nullopt;
 
-    co_ensure(!busy, "command already in flight");
-    busy = true;
-    defer { busy = false; };
-
+    co_ensure(pending_response == nullptr, "command already in flight");
     seq                = seq % 0xfff + 1;
     const auto host_id = u16(seq << 4);
+
+    // armed before the send; yaps_tx suspends, the response may already be
+    // dispatched while it waits for queue space
+    auto pending = PendingResponse{
+        .id      = id,
+        .host_id = host_id,
+        .resp    = resp,
+    };
+    pending_response = &pending;
+    defer { pending_response = nullptr; };
 
     const auto packet = net::AutoPacket(net::packet_alloc(tx_headroom));
     co_ensure(packet.get() != nullptr);
@@ -171,17 +150,6 @@ auto send_command(const u16 id, const noxx::Span<const u8> req, const noxx::Span
         .vif_id     = vif,
     }));
     co_ensure(w.append_span(req));
-
-    // arm the response slot before the send; yaps_tx suspends, the response
-    // may already be dispatched while it waits for queue space
-    auto pending = PendingResponse{
-        .id      = id,
-        .host_id = host_id,
-        .resp    = resp,
-    };
-    pending_response = &pending;
-    defer { pending_response = nullptr; };
-
     co_ensure(co_await yaps_tx(SkbChan::Command, *packet));
 
     co_await coop::wait_for_event(response_event, response_timeout_us);
@@ -196,14 +164,14 @@ auto send_command(const u16 id, const noxx::Span<const u8> req, const noxx::Span
     co_return usize(pending.copy_len);
 }
 
-auto pop_event() -> noxx::Optional<u32> {
+auto pop_event() -> noxx::Optional<Event> {
     if(event_count == 0) {
         return noxx::nullopt;
     }
-    auto id    = event_ring[event_head];
+    auto event = event_ring[event_head];
     event_head = (event_head + 1) % event_ring_size;
     event_count -= 1;
-    return id;
+    return event;
 }
 
 auto rx_desynced() -> bool {

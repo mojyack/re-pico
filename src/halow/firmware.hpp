@@ -7,7 +7,6 @@
 namespace halow {
 struct FirmwareInfo {
     u32 host_table_ptr;
-    u32 magic;
     u32 version;
 };
 
@@ -23,6 +22,7 @@ constexpr auto version_patch(const u32 v) -> u32 {
     return v & 0x3ff;
 }
 
+// upload the store's segments, boot the firmware and wait for its host table
 auto load_firmware(const FwStore& store) -> coop::Async<noxx::Optional<FirmwareInfo>>;
 
 // the store passed to the last load_firmware, nullptr before the first load

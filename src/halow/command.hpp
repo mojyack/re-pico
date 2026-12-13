@@ -15,17 +15,13 @@ constexpr auto vif_invalid = u16(0xffff);
 // resp_vif receives the vif_id field of the response header if non-null
 auto send_command(u16 id, noxx::Span<const u8> req, noxx::Span<u8> resp, u16 vif = vif_invalid, u16* resp_vif = nullptr) -> coop::Async<noxx::Optional<usize>>;
 
-// pop the oldest firmware event seen on the command channel:
-// event id in the low half, first payload byte in the high half
-auto pop_event() -> noxx::Optional<u32>;
+struct Event {
+    u16 id;  // EventId
+    u8  arg; // first payload byte
+};
 
-inline auto event_id(const u32 event) -> u16 {
-    return u16(event);
-}
-
-inline auto event_arg(const u32 event) -> u8 {
-    return u8(event >> 16);
-}
+// pop the oldest firmware event seen on the command channel
+auto pop_event() -> noxx::Optional<Event>;
 
 // from-chip pump, started once after init_yaps: sleeps on the chip irq line,
 // acks the interrupt and demultiplexes the yaps stream — command responses to

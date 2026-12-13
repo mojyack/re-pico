@@ -1,7 +1,6 @@
 #pragma once
 #include <noxx/format.hpp>
 #include <noxx/int.hpp>
-#include <noxx/span.hpp>
 
 namespace halow {
 template <noxx::comptime::String str, class... Args>
@@ -10,14 +9,5 @@ auto log(const Args&... args) -> void {
     if(raw) {
         noxx::console_out((*raw).data());
     }
-}
-
-inline auto mac_equal(const u8* const a, const u8* const b) -> bool {
-    for(auto i = usize(0); i < 6; i += 1) {
-        if(a[i] != b[i]) {
-            return false;
-        }
-    }
-    return true;
 }
 } // namespace halow

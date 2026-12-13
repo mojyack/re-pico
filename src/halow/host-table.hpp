@@ -5,22 +5,6 @@
 #include "dot11.hpp"
 
 namespace halow {
-// firmware_flags bits (ref morse_driver/hw.h enum host_table_firmware_flags)
-struct FwFlag {
-    enum : u32 {
-        SupportS1g                = 1 << 0,
-        BusyActiveLow             = 1 << 1,
-        ReportsTxBeaconCompletion = 1 << 2,
-        SupportHwScan             = 1 << 3,
-        SupportChipHaltIrq        = 1 << 4,
-        ManageSnsBaseline         = 1 << 5,
-        ManageSnsIndivAddrQosData = 1 << 6,
-        ManageSnsQosNull          = 1 << 7,
-        TogglesBusyPinOnWakePin   = 1 << 8,
-        SupportHwReattach         = 1 << 9,
-    };
-};
-
 // yaps stream interface published by the firmware in the extended host table
 // (ref morse_driver/mm8108/yaps-hw.h struct morse_yaps_hw_table)
 struct YapsTable {
@@ -49,7 +33,7 @@ struct YapsTable {
 static_assert(sizeof(YapsTable) == 36);
 
 struct HostTable {
-    u32            firmware_flags; // FwFlag
+    u32            firmware_flags;
     dot11::MacAddr mac;
     YapsTable      yaps;
 };

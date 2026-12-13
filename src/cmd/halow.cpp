@@ -57,20 +57,14 @@ auto halow_cmd(const Args elms) -> coop::Async<bool> {
         co_unwrap(id, halow::read_u32(halow::Reg::ChipID));
         co_ensure(co_await con.printf<"halow chip id 0x{08x}\n">(id));
         co_unwrap(fw, co_await halow::load_firmware(halow_fw_store));
-        co_ensure(co_await con.printf<"halow host table 0x{08x} magic 0x{08x} fw {}.{}.{}\n">(
-            fw.host_table_ptr, fw.magic,
+        co_ensure(co_await con.printf<"halow firmware booted, host table 0x{08x} fw {}.{}.{}\n">(
+            fw.host_table_ptr,
             halow::version_major(fw.version),
             halow::version_minor(fw.version),
             halow::version_patch(fw.version)));
-        if(fw.magic != halow::host_magic) {
-            co_await con.print("halow magic mismatch, firmware did not boot\n");
-        } else {
-            co_await con.print("halow firmware booted\n");
-        }
 
         // start command channel
-        co_unwrap(ptr, halow::host_table_ptr());
-        co_unwrap(table, halow::parse_host_table(ptr));
+        co_unwrap(table, halow::parse_host_table(fw.host_table_ptr));
         co_ensure(halow::init_yaps(table.yaps));
         halow_host_table.emplace(table);
         // from-chip pump: sleeps on the irq line and demuxes the yaps stream
@@ -118,10 +112,8 @@ auto halow_cmd(const Args elms) -> coop::Async<bool> {
         if(!packet) {
             co_await con.print("no frame pending\n");
         } else {
-            const auto hdr = halow::parse_skb_header(*packet);
-            if(hdr != nullptr) {
-                co_ensure(co_await con.printf<"frame chan 0x{02x} len {} offset {} rssi {} freq {}00khz\n">(hdr->channel, hdr->len, hdr->offset, i16(hdr->rx_status.rssi), hdr->rx_status.freq_100khz));
-            }
+            const auto& hdr = halow::skb_header(*packet);
+            co_ensure(co_await con.printf<"frame chan 0x{02x} len {} offset {} rssi {} freq {}00khz\n">(hdr.channel, hdr.len, hdr.offset, i16(hdr.rx_status.rssi), hdr.rx_status.freq_100khz));
             co_await hexdump(packet->data(), packet->len);
         }
     } else if(elms[1] == "scan") {
@@ -150,7 +142,7 @@ auto halow_cmd(const Args elms) -> coop::Async<bool> {
     } else if(elms[1] == "link") {
         const auto& link = halow::link_status();
         if(!link.up) {
-            co_await con.print(halow::link_desynced() ? "link down (rx desynced, reboot required)\n" : "link down\n");
+            co_await con.print(halow::rx_desynced() ? "link down (rx desynced, reboot required)\n" : "link down\n");
         } else {
             co_ensure(co_await con.printf<"link up: bssid {} aid {} {}khz\n">(link.bssid, link.aid, link.freq_khz));
         }

@@ -21,27 +21,18 @@ struct HostTableHeader {
 // extended host table (ref morse_driver/ext_host_table.h)
 
 // enum morse_fw_extended_host_table_tag
-struct ExtTableTag {
-    enum : u16 {
-        S1gCapabilities     = 0,
-        PagerBypassTxStatus = 1,
-        InsertSkbChecksum   = 2,
-        YapsTable           = 3,
-        PagerPktMemory      = 4,
-        PagerBypassCmdResp  = 5,
-    };
-};
+constexpr auto ext_tag_yaps_table = u16(3);
 
 // struct extended_host_table_tlv_hdr; the length includes this header
 struct ExtTableTlvHeader {
-    u16 tag; // ExtTableTag
+    u16 tag;
     u16 length;
 } __attribute__((packed));
 
 // struct extended_host_table; tlvs follow
 struct ExtTableHeader {
-    u32 extended_host_table_length;
-    u8  dev_mac_addr[6];
+    u32            extended_host_table_length;
+    dot11::MacAddr dev_mac_addr;
 } __attribute__((packed));
 
 constexpr auto ext_max_len = u32(1024); // sanity bound
@@ -50,10 +41,8 @@ constexpr auto ext_max_len = u32(1024); // sanity bound
 auto parse_host_table(const u32 host_table_ptr) -> noxx::Optional<HostTable> {
     constexpr auto error_value = noxx::nullopt;
 
-    auto table  = HostTable();
     auto header = HostTableHeader();
     ensure(read_multi(host_table_ptr, (u8*)&header, sizeof(header)));
-    table.firmware_flags = header.firmware_flags;
 
     const auto ext_ptr = header.extended_host_table_addr;
     ensure(ext_ptr != 0, "no extended host table");
@@ -65,20 +54,19 @@ auto parse_host_table(const u32 host_table_ptr) -> noxx::Optional<HostTable> {
     ensure(buf);
     ensure(read_multi(ext_ptr, buf.get(), buf_len));
     const auto ext = (const ExtTableHeader*)buf.get();
-    noxx::memcpy(table.mac.data, ext->dev_mac_addr, sizeof(ext->dev_mac_addr));
 
-    auto found_yaps = false;
-    auto head       = u32(sizeof(ExtTableHeader));
-    while(head + sizeof(ExtTableTlvHeader) <= len) {
+    for(auto head = u32(sizeof(ExtTableHeader)); head + sizeof(ExtTableTlvHeader) <= len;) {
         const auto tlv = (const ExtTableTlvHeader*)(buf.get() + head);
         ensure(tlv->length >= sizeof(ExtTableTlvHeader) && head + tlv->length <= len, "malformed tlv");
-        if(tlv->tag == ExtTableTag::YapsTable && tlv->length >= sizeof(ExtTableTlvHeader) + sizeof(YapsTable)) {
-            noxx::memcpy(&table.yaps, buf.get() + head + sizeof(ExtTableTlvHeader), sizeof(YapsTable));
-            found_yaps = true;
+        if(tlv->tag == ext_tag_yaps_table && tlv->length >= sizeof(ExtTableTlvHeader) + sizeof(YapsTable)) {
+            return HostTable{
+                .firmware_flags = header.firmware_flags,
+                .mac            = ext->dev_mac_addr,
+                .yaps           = *(const YapsTable*)(tlv + 1),
+            };
         }
         head += tlv->length;
     }
-    ensure(found_yaps, "no yaps table tlv");
-    return table;
+    ensure(false, "no yaps table tlv");
 }
 } // namespace halow

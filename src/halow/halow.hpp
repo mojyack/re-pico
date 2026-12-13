@@ -11,13 +11,8 @@ struct Reg {
     enum : u32 {
         ChipID  = 0x2d20, // 0x0609/0x0709/0x0809 = MM8108 B0/B1/B2
         Int1Sts = 0x3c50, // host interrupt block (ref morse_driver hw.h)
-        Int1Set = 0x3c54,
         Int1Clr = 0x3c58,
         Int1En  = 0x3c5c,
-        Int2Sts = 0x3c60,
-        Int2Set = 0x3c64,
-        Int2Clr = 0x3c68,
-        Int2En  = 0x3c6c,
     };
 };
 

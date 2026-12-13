@@ -16,7 +16,6 @@ constexpr auto ccmp_mic_len = usize(8);
 struct Fc {
     enum : u16 {
         TypeMgmt = 0b00 << 2,
-        TypeCtrl = 0b01 << 2,
         TypeData = 0b10 << 2,
         TypeExt  = 0b11 << 2,
 
@@ -49,7 +48,6 @@ struct Fc {
 
         // flag bits in the high byte
         ToDs      = 1 << 8,
-        FromDs    = 1 << 9,
         Protected = 1 << 14,
 
         VerTypeSubMask = 0x00ff, // frame identity, ignoring the flag bits
@@ -67,7 +65,6 @@ struct AuthAlg {
 // capability information bits (DOT11_MASK_CAPINFO_*)
 struct CapInfo {
     enum : u16 {
-        Ess           = 1 << 0,
         Privacy       = 1 << 4,
         ShortPreamble = 1 << 5,
         Qos           = 1 << 9,
@@ -75,7 +72,14 @@ struct CapInfo {
     };
 };
 
-constexpr auto status_success = u16(0);
+// status codes (DOT11_STATUS_*)
+struct Status {
+    enum : u16 {
+        Success                   = 0,
+        AntiCloggingTokenRequired = 76,
+        SaeHashToElement          = 126,
+    };
+};
 
 // pv0 mgmt header (struct dot11_hdr)
 struct Header {
@@ -142,6 +146,5 @@ struct Reason {
 };
 
 // llc/snap header for 802.11 data payloads (rfc 1042)
-constexpr auto llc_snap     = noxx::to_array<u8>({0xaa, 0xaa, 0x03, 0x00, 0x00, 0x00});
-constexpr auto llc_snap_len = usize(8); // 6 byte header + 2 byte ethertype
+constexpr auto llc_snap = noxx::to_array<u8>({0xaa, 0xaa, 0x03, 0x00, 0x00, 0x00});
 } // namespace halow::dot11

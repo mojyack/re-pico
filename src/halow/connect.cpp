@@ -10,16 +10,15 @@
 #include <net/ethernet.hpp>
 #include <net/packet-buf.hpp>
 #include <noxx/array.hpp>
-#include <noxx/bits.hpp>
 #include <noxx/buf-reader.hpp>
 #include <noxx/buf-writer.hpp>
 #include <noxx/endian.hpp>
-#include <noxx/vector.hpp>
+#include <noxx/macros/field.hpp>
+#include <noxx/macros/join.hpp>
 
 #include "command.hpp"
 #include "connect.hpp"
 #include "netif.hpp"
-#include "rate-code.hpp"
 #include "scan.hpp"
 #include "util.hpp"
 #include "yaps.hpp"
@@ -70,11 +69,15 @@ struct HwRng : crypto::Rng {
 };
 auto hw_rng = HwRng();
 
-// PMK handed from the SAE exchange to the 4-way handshake within one connect()
-auto sae_pmk = connect::sae::PMK();
+// morse rate code fields (ref morse_driver/morse_rate_code.h); the mcs and nss index fields are left 0
+struct RateCode {
+    constexpr static auto Preamble = FIELD(0x0000'000f, S1gShort, 1, S1g1Mhz, 2, );
+    constexpr static auto BwIndex  = FIELD(0x0000'3800, Bw1Mhz, 0, Bw2Mhz, 1, );
+};
 
-// primary channel width and rate for the current link, from the s1g operation ie
-auto prim_bw_mhz = u8(1);
+// rate of every frame we send: mcs 0 on the primary channel width with the preamble that width requires (ref
+// morse_ratecode_update_s1g_bw_preamble), set from the ap's s1g operation ie
+auto tx_rate = u32(COMBINE(RateCode, ::BwIndex.Bw1Mhz, ::Preamble.S1g1Mhz));
 
 // link maintenance task state (see link_task)
 constexpr auto keepalive_interval_us = u64(30'000'000); // idle time before a keepalive, well under the ap inactivity timeout
@@ -82,10 +85,6 @@ constexpr auto link_wake_us          = u64(500'000);    // rx wait slice, bounds
 
 auto last_activity = u64(0);             // last rx/tx time, drives the keepalive timer
 auto link_handle   = coop::TaskHandle(); // link_task's handle, cancelled by disconnect
-
-auto mgmt_rate() -> u32 {
-    return make_s1g_rate_code(prim_bw_mhz == 1 ? RateBw::Bw1Mhz : RateBw::Bw2Mhz, 0, 0);
-}
 
 auto make_mgmt_header(const u16 frame_control, const dot11::MacAddr& addr1, const dot11::MacAddr& addr2, const dot11::MacAddr& addr3) -> dot11::Header {
     seq = (seq + 1) & 0xfff;
@@ -99,22 +98,26 @@ auto make_mgmt_header(const u16 frame_control, const dot11::MacAddr& addr1, cons
     };
 }
 
-// send a management frame with the fixed low-rate tx parameters
-auto tx_mgmt(const noxx::Span<const u8> frame) -> coop::Async<bool> {
+// send an 802.11 frame of the link at tx_rate
+auto tx_frame(const u8 channel, net::Packet& packet, const u8 tid, const u8 attempts, const u32 flags = 0) -> coop::Async<bool> {
+    pkt_id += 1;
+    const auto info = SkbHeader::TxInfo{
+        .flags  = COMBINE(TxFlag, ::ImmediateReport, ::VifId(link.vif)) | flags,
+        .pkt_id = pkt_id,
+        .tid    = tid,
+        .rates  = {{.rate_code = tx_rate, .count = attempts}},
+    };
+    co_return co_await yaps_tx(channel, packet, &info);
+}
+
+// send a management frame (or a qos-null on the data channel)
+auto tx_mgmt(const noxx::Span<const u8> frame, const u8 channel = SkbChan::Mgmt) -> coop::Async<bool> {
     constexpr auto error_value = false;
 
     const auto packet = net::AutoPacket(net::packet_alloc(tx_headroom));
     co_ensure(packet.get() != nullptr);
     co_ensure(net::PacketWriter(*packet).append_span(frame), "mgmt frame too long");
-
-    pkt_id += 1;
-    const auto info = SkbHeader::TxInfo{
-        .flags  = COMBINE(TxFlag, ::ImmediateReport, ::VifId(link.vif)),
-        .pkt_id = pkt_id,
-        .tid    = mgmt_tid,
-        .rates  = {{.rate_code = mgmt_rate(), .count = mgmt_attempts}},
-    };
-    co_return co_await yaps_tx(SkbChan::Mgmt, *packet, &info);
+    co_return co_await tx_frame(channel, *packet, mgmt_tid, mgmt_attempts);
 }
 
 // await a mgmt frame of the given type from our bss, discarding others
@@ -131,17 +134,14 @@ auto wait_mgmt(const u16 frame_control, const u64 timeout_us) -> coop::Async<nox
         if(!rx) {
             continue; // timed out, the loop condition ends the wait
         }
-        co_unwrap(skbh, parse_skb_header(*rx));
-        auto r = noxx::SpanReader(noxx::Span<const u8>{packet_frame(*rx, skbh), skbh.len});
-        co_unwrap(header, r.read<dot11::Header>());
+        co_unwrap(header, noxx::SpanReader(skb_payload(*rx)).read<dot11::Header>());
         if((header.frame_control & dot11::Fc::VerTypeSubMask) != frame_control) {
             log<"halow: connect skipping frame fc 0x{04x}\n">(header.frame_control);
             continue;
         }
-        if(!mac_equal(header.addr2.data, link.bssid.data)) {
-            continue;
+        if(header.addr2 == link.bssid) {
+            co_return noxx::move(rx);
         }
-        co_return noxx::move(rx);
     }
     co_return noxx::nullopt;
 }
@@ -204,7 +204,8 @@ auto configure_channel(const connect::ie::S1gOp& s1g_op) -> coop::Async<bool> {
     co_ensure(co_await send_command(CommandId::SetTxPower, noxx::as_span(pwr_req), {}));
 
     link.freq_khz = op_chan->freq_khz;
-    prim_bw_mhz   = pri_bw;
+    tx_rate       = pri_bw == 1 ? COMBINE(RateCode, ::BwIndex.Bw1Mhz, ::Preamble.S1g1Mhz)
+                                : COMBINE(RateCode, ::BwIndex.Bw2Mhz, ::Preamble.S1gShort);
     co_return true;
 }
 
@@ -248,7 +249,7 @@ auto authenticate() -> coop::Async<bool> {
         .header      = make_mgmt_header(dot11::Fc::Auth, link.bssid, link.mac, link.bssid),
         .alg         = dot11::AuthAlg::Open,
         .seq         = 1,
-        .status_code = dot11::status_success,
+        .status_code = dot11::Status::Success,
     };
 
     for(auto attempt = u32(0); attempt < auth_tries; attempt += 1) {
@@ -259,11 +260,9 @@ auto authenticate() -> coop::Async<bool> {
             continue;
         }
 
-        co_unwrap(skbh, parse_skb_header(**rx_o));
-        auto r = noxx::SpanReader(noxx::Span<const u8>{packet_frame(**rx_o, skbh), skbh.len});
-        co_unwrap(auth, r.read<dot11::Auth>(), "short auth response");
+        co_unwrap(auth, noxx::SpanReader(skb_payload(**rx_o)).read<dot11::Auth>(), "short auth response");
         co_ensure(auth.alg == dot11::AuthAlg::Open && auth.seq == 2, "unexpected auth response");
-        co_ensure(auth.status_code == dot11::status_success, "authentication refused");
+        co_ensure(auth.status_code == dot11::Status::Success, "authentication refused");
         co_return true;
     }
     co_ensure(false, "authentication timed out");
@@ -286,34 +285,29 @@ auto tx_sae_auth(const u16 seq_num, const u16 status_code, const noxx::Span<cons
     co_return co_await tx_mgmt({frame.data, w.buf.data - frame.data});
 }
 
-// receive the next SAE authentication frame from our bss at the given sequence,
-// returning its payload (after the 3-word fixed body, fcs stripped)
-auto wait_sae_auth(const u16 seq_num, u16& status_code) -> coop::Async<noxx::Optional<noxx::Vector<u8>>> {
+// a received SAE authentication frame: its status code and the payload after the fixed body
+struct SaeAuth {
+    net::AutoPacket      packet;
+    u16                  status;
+    noxx::Span<const u8> payload;
+};
+
+// receive the next SAE authentication frame from our bss at the given sequence
+auto wait_sae_auth(const u16 seq_num) -> coop::Async<noxx::Optional<SaeAuth>> {
     constexpr auto error_value = noxx::nullopt;
 
     co_unwrap(rx, co_await wait_mgmt(dot11::Fc::Auth, response_wait_us), "sae auth timeout");
-    co_unwrap(skbh, parse_skb_header(*rx));
-    auto r = noxx::SpanReader(noxx::Span<const u8>{packet_frame(*rx, skbh), skbh.len});
-    co_unwrap(auth, r.read<dot11::Auth>(), "short sae auth frame");
+    const auto frame = skb_payload(*rx);
+    co_ensure(frame.size() >= sizeof(dot11::Auth), "short sae auth frame");
+    const auto& auth = *(const dot11::Auth*)frame.data;
     co_ensure(auth.alg == dot11::AuthAlg::Sae, "unexpected auth alg");
     co_ensure(auth.seq == seq_num, "unexpected sae auth sequence");
-    if(skbh.rx_status.flags & RxFlag::FcsIncluded) {
-        co_ensure(r.buf.size >= dot11::fcs_len);
-        r.buf.size -= dot11::fcs_len;
-    }
-    status_code = auth.status_code;
-
-    static auto payload = noxx::Array<u8, 256>();
-    co_ensure(r.buf.size <= payload.size());
-    auto ret = noxx::Vector<u8>();
-    co_ensure(ret.resize(r.buf.size));
-    noxx::memcpy(ret.data(), r.buf.data, r.buf.size);
-    co_return ret;
+    co_return SaeAuth{noxx::move(rx), auth.status_code, frame.subspan(sizeof(dot11::Auth))};
 }
 
 // WPA3-SAE (hash-to-element) authentication: commit/confirm exchange, leaving
-// the negotiated PMK in sae_pmk for the 4-way handshake (ref 802.11-2020 12.4)
-auto sae_authenticate(const noxx::StringView ssid, const noxx::StringView password) -> coop::Async<bool> {
+// the negotiated PMK for the 4-way handshake (ref 802.11-2020 12.4)
+auto sae_authenticate(const noxx::StringView ssid, const noxx::StringView password, connect::sae::PMK& pmk) -> coop::Async<bool> {
     constexpr auto error_value = false;
 
     const auto pt      = connect::sae::derive_pt(ssid, password);
@@ -325,68 +319,113 @@ auto sae_authenticate(const noxx::StringView ssid, const noxx::StringView passwo
     co_ensure(commit_len != 0, "sae write_commit failed");
 
     // commit exchange, retrying on timeout and on an anti-clogging token request
-    auto got_commit = false;
-    for(auto attempt = u32(0); attempt < auth_tries && !got_commit; attempt += 1) {
-        co_ensure(co_await tx_sae_auth(1, connect::sae::status_hash_to_element, {commit.data, commit_len}));
+    for(auto attempt = u32(0);; attempt += 1) {
+        co_ensure(attempt < auth_tries, "sae commit exchange failed");
+        co_ensure(co_await tx_sae_auth(1, dot11::Status::SaeHashToElement, {commit.data, commit_len}));
 
-        auto status  = u16(0);
-        auto payload = co_await wait_sae_auth(1, status);
-        if(!payload) {
+        auto rx = co_await wait_sae_auth(1);
+        if(!rx) {
             log<"halow: sae commit timeout, retrying\n">();
             continue;
         }
-        if(status == connect::sae::status_anti_clogging) {
-            // body is group(le16) followed by the anti-clogging token
-            co_ensure(payload->size() > 2, "empty anti-clogging token");
-            commit_len = session.write_commit(commit, noxx::Span(*payload).subspan(2));
+        if(rx->status == dot11::Status::AntiCloggingTokenRequired) {
+            // group (le16), then with h2e the token in an anti-clogging token container element
+            // (ext id 255, length, ext id 93), which write_commit adds again
+            const auto& p = rx->payload;
+            co_ensure(p.size() > 5 && p[2] == 255 && p[4] == 93 && p[3] == p.size() - 4, "bad anti-clogging token");
+            commit_len = session.write_commit(commit, p.subspan(5));
             co_ensure(commit_len != 0, "sae token rewrite_commit failed");
             log<"halow: sae anti-clogging token, resending commit\n">();
             continue;
         }
-        co_ensure(status == connect::sae::status_hash_to_element || status == dot11::status_success, "sae commit refused");
-        co_ensure(session.read_commit(*payload), "sae read_commit failed");
-        got_commit = true;
+        co_ensure(rx->status == dot11::Status::SaeHashToElement || rx->status == dot11::Status::Success, "sae commit refused");
+        co_ensure(session.read_commit(rx->payload), "sae read_commit failed");
+        break;
     }
-    co_ensure(got_commit, "sae commit exchange failed");
 
     // confirm exchange
     auto       confirm = noxx::Array<u8, 64>();
     const auto n       = session.write_confirm(confirm);
     co_ensure(n != 0, "sae write_confirm failed");
-    co_ensure(co_await tx_sae_auth(2, dot11::status_success, {confirm.data, n}));
+    co_ensure(co_await tx_sae_auth(2, dot11::Status::Success, {confirm.data, n}));
 
-    auto status = u16(0);
-    co_unwrap(payload, co_await wait_sae_auth(2, status), "no sae confirm");
-    co_ensure(status == dot11::status_success, "sae confirm refused");
-    co_ensure(session.verify_confirm(payload), "sae confirm verify failed");
+    co_unwrap(rx, co_await wait_sae_auth(2), "no sae confirm");
+    co_ensure(rx.status == dot11::Status::Success, "sae confirm refused");
+    co_ensure(session.verify_confirm(rx.payload), "sae confirm verify failed");
 
-    sae_pmk = session.pmk;
+    pmk = session.pmk;
     log<"halow: sae authenticated\n">();
     co_return true;
 }
 
-auto install_key(const u8 key_idx, const u8 cipher, const u8 key_length, const u8 key_type, const noxx::Span<const u8> key, const u64 pn) -> coop::Async<bool> {
+// an aes-ccm key of 16 or 32 bytes
+auto install_key(const u8 key_idx, const u8 key_type, const noxx::Span<const u8> key) -> coop::Async<bool> {
     constexpr auto error_value = false;
 
     auto req = InstallKeyReq{
-        .pn         = pn,
         .aid        = link.aid,
         .key_idx    = key_idx,
-        .cipher     = cipher,
-        .key_length = key_length,
+        .cipher     = KeyCipher::AesCcm,
+        .key_length = key.size() == 32 ? AesKeyLen::Bits256 : AesKeyLen::Bits128,
         .key_type   = key_type,
     };
     co_ensure(key.size() <= sizeof(req.key));
     noxx::memcpy(req.key, key.data, key.size());
-    auto resp = InstallKeyResp{};
-    co_ensure(co_await send_command(CommandId::InstallKey, noxx::as_span(req), {(u8*)&resp, sizeof(resp)}, link.vif),
-              "install key command failed");
+    co_ensure(co_await send_command(CommandId::InstallKey, noxx::as_span(req), {}, link.vif), "install key command failed");
     co_return true;
+}
+
+// convert a received 802.11 data frame into an ethernet frame in place:
+// packet data will start at the 14-byte ethernet header, followed by at least
+// the ethertype. other frames are dropped with a log line
+auto eth_from_rx(net::Packet& packet) -> bool {
+    constexpr auto error_value = false;
+
+    const auto& skbh   = skb_header(packet);
+    auto        r      = noxx::SpanReader(skb_payload(packet));
+    const auto  wifi_p = r.read<dot11::Header>();
+    if(wifi_p == nullptr) {
+        log<"halow: rx short frame chan 0x{02x} len {}\n">(skbh.channel, skbh.len);
+        return false;
+    }
+    // the ap delivers both qos and plain data frames; drop everything else
+    const auto& wifi    = *wifi_p;
+    const auto  fc      = wifi.frame_control;
+    const auto  is_qos  = (fc & dot11::Fc::VerTypeSubMask) == dot11::Fc::QosData;
+    const auto  is_data = (fc & dot11::Fc::VerTypeSubMask) == dot11::Fc::TypeData;
+    if((!is_qos && !is_data) || (fc & dot11::Fc::ToDs)) {
+        log<"halow: rx non-data frame fc 0x{04x} len {}\n">(fc, skbh.len);
+        return false;
+    }
+    if(is_qos) {
+        ensure(r.read(sizeof(dot11::QosData) - sizeof(dot11::Header)) != nullptr, "rx short data frame");
+    }
+    // hardware-decrypted ccmp frames keep the 8-byte ccmp header (right after
+    // the mac header) and the 8-byte mic (before the fcs); strip both so the
+    // llc/snap lands where the plaintext path expects it. ref umac_datapath
+    if(skbh.rx_status.flags & RxFlag::Decrypted) {
+        ensure(r.read(dot11::ccmp_hdr_len) != nullptr, "rx short data frame");
+        ensure(r.buf.size >= dot11::ccmp_mic_len, "rx short data frame");
+        r.buf.size -= dot11::ccmp_mic_len;
+    }
+    unwrap(llc, r.read_span(sizeof(dot11::llc_snap)), "rx short data frame");
+    ensure(llc == dot11::llc_snap, "unexpected llc header");
+    ensure(r.buf.size >= sizeof(u16), "rx short data frame"); // ethertype must follow the snap
+
+    // rebuild the ethernet header just before the payload's ethertype (now at
+    // the reader position): da = addr1, sa = addr3 (from-ds). sa is copied
+    // first, da would clobber its tail
+    const auto eth = (net::EthernetHeader*)(r.buf.data - __builtin_offsetof(net::EthernetHeader, ethertype));
+    eth->src       = wifi.addr3;
+    eth->dst       = wifi.addr1;
+    packet.len     = u16((r.buf.data + r.buf.size) - packet.data()); // drop fcs and ccmp mic
+    ensure(packet.consume(usize((const u8*)eth - packet.data())));
+    return true;
 }
 
 // RSN 4-way handshake: drive the eapol supplicant over the datapath (EtherType
 // 0x888E data frames), then install the pairwise/group keys (ref 802.11 12.7)
-auto four_way_handshake() -> coop::Async<bool> {
+auto four_way_handshake(const connect::sae::PMK& pmk) -> coop::Async<bool> {
     constexpr auto error_value = false;
 
     // key data of message 2 carries our RSN IE and RSNXE, exactly as sent in the
@@ -396,7 +435,7 @@ auto four_way_handshake() -> coop::Async<bool> {
     noxx::memcpy(rsn_buf.data + rsn_ie.size(), rsnxe.data, rsnxe.size());
 
     auto supp   = connect::eapol::Supplicant();
-    supp.pmk    = sae_pmk;
+    supp.pmk    = pmk;
     supp.rsn_ie = rsn_buf;
     supp.aa     = link.bssid;
     supp.spa    = link.mac;
@@ -416,9 +455,6 @@ auto four_way_handshake() -> coop::Async<bool> {
         if(!eth_from_rx(*rx)) {
             continue;
         }
-        if(rx->len < sizeof(net::EthernetHeader)) {
-            continue;
-        }
         const auto eth = (const net::EthernetHeader*)rx->data();
         if(noxx::byteswap(eth->ethertype) != net::EtherType::Eapol) {
             continue;
@@ -435,12 +471,9 @@ auto four_way_handshake() -> coop::Async<bool> {
     co_ensure(supp.complete, "4-way handshake timed out");
 
     // pairwise key first (key index 0), then the group key(s) unwrapped from m3
-    co_ensure(co_await install_key(0, KeyCipher::AesCcm, AesKeyLen::Bits128, KeyType::Ptk, supp.ptk.tk, 0), "install ptk failed");
+    co_ensure(co_await install_key(0, KeyType::Ptk, supp.ptk.tk), "install ptk failed");
     const auto& gtk = supp.group.gtk;
-    co_ensure(co_await install_key(gtk.key_id, KeyCipher::AesCcm,
-                                   gtk.len == 32 ? AesKeyLen::Bits256 : AesKeyLen::Bits128, KeyType::Gtk,
-                                   {gtk.key, gtk.len}, 0),
-              "install gtk failed");
+    co_ensure(co_await install_key(gtk.key_id, KeyType::Gtk, {gtk.key, gtk.len}), "install gtk failed");
     // the fw does not accept the igtk (INSTALL_KEY returns -EOPNOTSUPP); the
     // reference driver keeps it host-side and validates BIP in software
     // (ref umac_keys_mmdrv_install_key, supplicant_shim/bip.c). protected mgmt
@@ -489,64 +522,36 @@ auto associate(const noxx::StringView ssid, const bool secure) -> coop::Async<bo
     constexpr auto wmm_info = noxx::to_array<u8>({0x00, 0x50, 0xf2, 0x02, 0x00, 0x01, 0x00});
     co_ensure(w.append_obj(connect::ie::Header{
         .id     = connect::ie::Id::VendorSpecific,
-        .length = 0,
-    }));
-    co_ensure(w.append_obj(connect::ie::Header{
-        .id     = connect::ie::Id::VendorSpecific,
         .length = u8(sizeof(wmm_info)),
     }));
     co_ensure(w.append_obj(wmm_info));
 
     co_ensure(co_await tx_mgmt({frame.data, w.buf.data - frame.data}));
     co_unwrap(rx, co_await wait_mgmt(dot11::Fc::AssocResp, response_wait_us), "no association response");
-    co_unwrap(skbh, parse_skb_header(*rx));
-    auto r = noxx::SpanReader(noxx::Span<const u8>{packet_frame(*rx, skbh), skbh.len});
+    auto r = noxx::SpanReader(skb_payload(*rx));
     co_unwrap(resp, r.read<dot11::AssocResp>(), "short assoc response");
-    co_ensure(resp.status_code == dot11::status_success, "association refused");
+    co_ensure(resp.status_code == dot11::Status::Success, "association refused");
 
     // aid comes in the s1g aid response ie
-    auto aid = u16(0);
-    if(skbh.rx_status.flags & RxFlag::FcsIncluded) {
-        co_ensure(r.buf.size >= dot11::fcs_len);
-        r.buf.size -= dot11::fcs_len;
-    }
-    while(r.buf.size > 0 && aid == 0) {
+    while(r.buf.size > 0) {
         co_unwrap(ieh, r.read<connect::ie::Header>());
         co_unwrap(body, r.read_span(ieh.length));
-        switch(ieh.id) {
-        case connect::ie::Id::AidResponse:
-            co_ensure(body.size() >= sizeof(aid));
-            aid = *(uu16*)body.data;
-            break;
+        if(ieh.id == connect::ie::Id::AidResponse && body.size() >= sizeof(u16) && *(uu16*)body.data != 0) {
+            link.aid = *(uu16*)body.data;
+            co_return true;
         }
     }
-    co_ensure(aid != 0, "no aid in assoc response");
-    link.aid = aid;
-    co_return true;
+    co_ensure(false, "no aid in assoc response");
 }
 
 // classify one from-air frame: tear the link down on deauth/disassoc from the
 // ap, decode data frames into the rx queue, drop the rest
 auto handle_air_frame(net::AutoPacket rx) -> coop::Async<void> {
-    const auto skbh = parse_skb_header(*rx);
-    if(skbh == nullptr) {
-        co_return;
-    }
-
     // peek the 802.11 frame control for a deauth/disassoc from our bss before
     // handing data frames off to eth_from_rx
-    const auto body = packet_frame(*rx, *skbh);
-    auto       len  = usize(skbh->len);
-    if(skbh->rx_status.flags & RxFlag::FcsIncluded) {
-        if(len < dot11::fcs_len) {
-            co_return;
-        }
-        len -= dot11::fcs_len;
-    }
-    if(len >= sizeof(dot11::Header)) {
-        const auto wifi = (const dot11::Header*)body;
+    if(const auto wifi = noxx::SpanReader(skb_payload(*rx)).read<dot11::Header>(); wifi != nullptr) {
         const auto kind = wifi->frame_control & dot11::Fc::VerTypeSubMask;
-        if((kind == dot11::Fc::Deauth || kind == dot11::Fc::Disassoc) && mac_equal(wifi->addr2.data, link.bssid.data)) {
+        if((kind == dot11::Fc::Deauth || kind == dot11::Fc::Disassoc) && wifi->addr2 == link.bssid) {
             log<"halow: ap sent {}, link down\n">(kind == dot11::Fc::Deauth ? "deauth" : "disassoc");
             link.up = false;
             co_return;
@@ -559,146 +564,9 @@ auto handle_air_frame(net::AutoPacket rx) -> coop::Async<void> {
         co_await netif.rx(noxx::move(rx));
     }
 }
-} // namespace
-
-auto connect(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx::StringView password) -> coop::Async<bool> {
-    constexpr auto error_value = false;
-
-    co_ensure(!link.up, "already connected");
-    co_ensure(ssid.size() > 0 && ssid.size() <= ssid_max_len);
-    const auto secure = password.size() > 0;
-
-    // find the ap
-    auto results = noxx::Array<ScanResult, 4>();
-    co_unwrap(count, co_await scan(mac, ssid, results));
-    auto ap = (const ScanResult*)nullptr;
-    for(auto i = usize(0); i < count; i += 1) {
-        const auto& res = results[i];
-        if(res.ssid_len == ssid.size() && noxx::StringView((const char*)res.ssid, res.ssid_len) == ssid) {
-            ap = &res;
-            break;
-        }
-    }
-    co_ensure(ap != nullptr, "ap not found");
-    co_ensure(ap->s1g_op, "ap has no s1g operation ie");
-    const auto ap_privacy = bool(ap->capability_info & dot11::CapInfo::Privacy);
-    co_ensure(secure || !ap_privacy, "ap requires encryption, pass a password");
-    co_ensure(!secure || ap_privacy, "ap is open, do not pass a password");
-    log<"halow: connecting to {} rssi {}\n">(ap->bssid, ap->rssi);
-
-    link.mac       = mac;
-    link.bssid     = ap->bssid;
-    link.encrypted = false;
-
-    // sta interface
-    const auto if_req = AddInterfaceReq{
-        .addr           = mac,
-        .interface_type = InterfaceType::Sta,
-    };
-    auto vif = vif_invalid;
-    co_ensure(co_await send_command(CommandId::AddInterface, noxx::as_span(if_req), {}, vif_invalid, &vif));
-    co_ensure(vif != vif_invalid);
-    link.vif = vif;
-
-    // need to remove interface on failure from here
-    do {
-#pragma push_macro("error_act")
-#define error_act break
-
-        co_ensure(co_await configure_channel(*ap->s1g_op));
-        // ref mmdrv_cfg_bss: beacon interval, dtim 0, cssid 0
-        const auto req = BssConfigReq{
-            .beacon_interval_tu = ap->beacon_interval,
-            .dtim_period        = 0,
-            .cssid              = 0,
-        };
-        co_ensure(co_await send_command(CommandId::BssConfig, noxx::as_span(req), {}, link.vif));
-
-        // keep the radio awake: chip power save would doze between beacons,
-        // dropping data tx and the ap's probes
-        const auto ps_req = ConfigPsReq{
-            .enabled            = 0,
-            .dynamic_ps_offload = 0,
-        };
-        co_ensure(co_await send_command(CommandId::ConfigPs, noxx::as_span(ps_req), {}, link.vif));
-
-        co_ensure(co_await configure_qos());
-        co_ensure((secure ? co_await sae_authenticate(ssid, password) : co_await authenticate()));
-        co_ensure(co_await set_sta_state(StaState::Authenticated, 0));
-        co_ensure(co_await associate(ssid, secure));
-        // the 4-way handshake runs over the datapath while still authenticated, then
-        // installs the ccmp keys before the port is authorized
-        co_ensure((secure ? co_await four_way_handshake() : true));
-        co_ensure(co_await set_sta_state(StaState::Authorized, link.aid));
-
-        link.up       = true;
-        last_activity = time::now();
-        // hand ongoing rx / keepalive / loss detection to a background task,
-        // keeping its handle so disconnect can cancel it
-        co_ensure((co_await coop::reveal_runner())->push_task(link_task(), &link_handle), "failed to start link task");
-        log<"halow: associated, aid {}\n">(link.aid);
-        co_return true;
-
-#pragma pop_macro("error_act")
-    } while(0);
-
-    log<"halow: connect failed, removing interface\n">();
-    co_await send_command(CommandId::RemoveInterface, {}, {}, link.vif);
-    link = LinkStatus();
-    co_return false;
-}
-
-auto disconnect() -> coop::Async<bool> {
-    constexpr auto error_value = false;
-
-    co_ensure(link.up, "not connected");
-    // cancel the maintenance task first so it stops touching the yaps stream
-    // while we run the teardown commands below (link.up is true here, so the
-    // task is still alive and the handle is valid)
-    link_handle.cancel();
-    link.up = false;
-
-    const auto deauth = dot11::Deauth{
-        .header      = make_mgmt_header(dot11::Fc::Deauth, link.bssid, link.mac, link.bssid),
-        .reason_code = dot11::Reason::DeauthLeaving,
-    };
-    co_await tx_mgmt(noxx::as_span(deauth));
-
-    co_await set_sta_state(StaState::None, 0);
-    co_await send_command(CommandId::RemoveInterface, {}, {}, link.vif);
-    link = LinkStatus();
-    co_return true;
-}
-
-auto link_desynced() -> bool {
-    return rx_desynced();
-}
-
-auto send_keepalive() -> coop::Async<bool> {
-    constexpr auto error_value = false;
-
-    co_ensure(link.up, "not connected");
-    const auto packet = net::AutoPacket(net::packet_alloc(tx_headroom));
-    co_ensure(packet.get() != nullptr);
-
-    // to-ds qos-null: addr1 = bssid, addr2 = us, addr3 = bssid, no payload
-    // (ref umac_datapath_build_3addr_to_ds_qos_null)
-    auto w = net::PacketWriter(*packet);
-    co_ensure(w.append_obj(dot11::QosData{
-        .header      = make_mgmt_header(COMBINE(dot11::Fc, ::QosNull, ::ToDs), link.bssid, link.mac, link.bssid),
-        .qos_control = 0,
-    }));
-
-    pkt_id += 1;
-    const auto info = SkbHeader::TxInfo{
-        .flags  = COMBINE(TxFlag, ::ImmediateReport, ::VifId(link.vif)),
-        .pkt_id = pkt_id,
-        .tid    = mgmt_tid,
-        .rates  = {{.rate_code = mgmt_rate(), .count = mgmt_attempts}},
-    };
-    co_return co_await yaps_tx(SkbChan::Data, *packet, &info);
-}
-
+// background link maintenance, spawned by connect: drains rx, delivers decoded
+// data frames straight to the attached net::Stack (halow::netif), sends periodic
+// keepalives, and tears the link down on deauth / beacon loss / rx desync
 auto link_task() -> coop::Async<bool> {
     constexpr auto error_value = false;
 
@@ -706,9 +574,8 @@ auto link_task() -> coop::Async<bool> {
     while(link.up) {
         // firmware-signalled loss (beacon loss / tsf reset)
         while(auto event = pop_event()) {
-            const auto id = event_id(*event);
-            if(id == EventId::BeaconLoss || id == EventId::ConnectionLoss) {
-                log<"halow: link lost (event 0x{04x})\n">(id);
+            if(event->id == EventId::BeaconLoss || event->id == EventId::ConnectionLoss) {
+                log<"halow: link lost (event 0x{04x})\n">(event->id);
                 link.up = false;
             }
         }
@@ -745,6 +612,130 @@ auto link_task() -> coop::Async<bool> {
     co_return true;
 }
 
+// bring the link up on the interface link.vif
+auto join(const ScanResult& ap, const noxx::StringView ssid, const noxx::StringView password) -> coop::Async<bool> {
+    constexpr auto error_value = false;
+
+    const auto secure = password.size() > 0;
+    co_ensure(co_await configure_channel(*ap.s1g_op));
+    // ref mmdrv_cfg_bss: beacon interval, dtim 0, cssid 0
+    const auto req = BssConfigReq{
+        .beacon_interval_tu = ap.beacon_interval,
+        .dtim_period        = 0,
+        .cssid              = 0,
+    };
+    co_ensure(co_await send_command(CommandId::BssConfig, noxx::as_span(req), {}, link.vif));
+
+    // keep the radio awake: chip power save would doze between beacons,
+    // dropping data tx and the ap's probes
+    const auto ps_req = ConfigPsReq{
+        .enabled            = 0,
+        .dynamic_ps_offload = 0,
+    };
+    co_ensure(co_await send_command(CommandId::ConfigPs, noxx::as_span(ps_req), {}, link.vif));
+
+    co_ensure(co_await configure_qos());
+    auto pmk = connect::sae::PMK();
+    co_ensure((secure ? co_await sae_authenticate(ssid, password, pmk) : co_await authenticate()));
+    co_ensure(co_await set_sta_state(StaState::Authenticated, 0));
+    co_ensure(co_await associate(ssid, secure));
+    // the 4-way handshake runs over the datapath while still authenticated, then
+    // installs the ccmp keys before the port is authorized
+    co_ensure((secure ? co_await four_way_handshake(pmk) : true));
+    co_ensure(co_await set_sta_state(StaState::Authorized, link.aid));
+
+    link.up = true;
+    // hand ongoing rx / keepalive / loss detection to a background task,
+    // keeping its handle so disconnect can cancel it
+    co_ensure((co_await coop::reveal_runner())->push_task(link_task(), &link_handle), "failed to start link task");
+    log<"halow: associated, aid {}\n">(link.aid);
+    co_return true;
+}
+} // namespace
+
+auto connect(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx::StringView password) -> coop::Async<bool> {
+    constexpr auto error_value = false;
+
+    co_ensure(!link.up, "already connected");
+    co_ensure(ssid.size() > 0 && ssid.size() <= ssid_max_len);
+    const auto secure = password.size() > 0;
+
+    // find the ap
+    auto results = noxx::Array<ScanResult, 4>();
+    co_unwrap(count, co_await scan(mac, ssid, results));
+    auto ap = (const ScanResult*)nullptr;
+    for(auto i = usize(0); i < count; i += 1) {
+        const auto& res = results[i];
+        if(res.ssid_len == ssid.size() && noxx::StringView((const char*)res.ssid, res.ssid_len) == ssid) {
+            ap = &res;
+            break;
+        }
+    }
+    co_ensure(ap != nullptr, "ap not found");
+    co_ensure(ap->s1g_op, "ap has no s1g operation ie");
+    const auto ap_privacy = bool(ap->capability_info & dot11::CapInfo::Privacy);
+    co_ensure(secure || !ap_privacy, "ap requires encryption, pass a password");
+    co_ensure(!secure || ap_privacy, "ap is open, do not pass a password");
+    log<"halow: connecting to {} rssi {}\n">(ap->bssid, ap->rssi);
+
+    link.mac   = mac;
+    link.bssid = ap->bssid;
+
+    // sta interface
+    const auto if_req = AddInterfaceReq{
+        .addr           = mac,
+        .interface_type = InterfaceType::Sta,
+    };
+    auto vif = vif_invalid;
+    co_ensure(co_await send_command(CommandId::AddInterface, noxx::as_span(if_req), {}, vif_invalid, &vif));
+    co_ensure(vif != vif_invalid);
+    link.vif = vif;
+
+    // the interface is removed again on failure
+    if(co_await join(*ap, ssid, password)) {
+        co_return true;
+    }
+    log<"halow: connect failed, removing interface\n">();
+    co_await send_command(CommandId::RemoveInterface, {}, {}, link.vif);
+    link = LinkStatus();
+    co_return false;
+}
+
+auto disconnect() -> coop::Async<bool> {
+    constexpr auto error_value = false;
+
+    co_ensure(link.up, "not connected");
+    // cancel the maintenance task first so it stops touching the yaps stream
+    // while we run the teardown commands below (link.up is true here, so the
+    // task is still alive and the handle is valid)
+    link_handle.cancel();
+    link.up = false;
+
+    const auto deauth = dot11::Deauth{
+        .header      = make_mgmt_header(dot11::Fc::Deauth, link.bssid, link.mac, link.bssid),
+        .reason_code = dot11::Reason::DeauthLeaving,
+    };
+    co_await tx_mgmt(noxx::as_span(deauth));
+
+    co_await set_sta_state(StaState::None, 0);
+    co_await send_command(CommandId::RemoveInterface, {}, {}, link.vif);
+    link = LinkStatus();
+    co_return true;
+}
+
+auto send_keepalive() -> coop::Async<bool> {
+    constexpr auto error_value = false;
+
+    co_ensure(link.up, "not connected");
+    // to-ds qos-null: addr1 = bssid, addr2 = us, addr3 = bssid, no payload
+    // (ref umac_datapath_build_3addr_to_ds_qos_null)
+    const auto frame = dot11::QosData{
+        .header      = make_mgmt_header(COMBINE(dot11::Fc, ::QosNull, ::ToDs), link.bssid, link.mac, link.bssid),
+        .qos_control = 0,
+    };
+    co_return co_await tx_mgmt(noxx::as_span(frame), SkbChan::Data);
+}
+
 auto link_status() -> const LinkStatus& {
     return link;
 }
@@ -774,66 +765,8 @@ auto eth_tx(const dot11::MacAddr& dst, const u16 ethertype, const noxx::Span<con
     // multicast frames are not acked, they ride the no-ack data channel
     // (ref mmdrv_tx_frame)
     const auto multicast = bool(dst[0] & 1);
-    pkt_id += 1;
-    const auto info = SkbHeader::TxInfo{
-        .flags  = COMBINE(TxFlag, ::ImmediateReport, ::VifId(link.vif)) |
-                  (link.encrypted ? (COMBINE(TxFlag, ::HwEncrypt, ::KeyIdx(0))) : 0),
-        .pkt_id = pkt_id,
-        .tid    = 0,
-        .rates  = {{.rate_code = mgmt_rate(), .count = u8(multicast ? 1 : mgmt_attempts)}},
-    };
-    co_return co_await yaps_tx(multicast ? SkbChan::DataNoAck : SkbChan::Data, *packet, &info);
+    co_return co_await tx_frame(multicast ? SkbChan::DataNoAck : SkbChan::Data, *packet, 0, multicast ? 1 : mgmt_attempts,
+                                link.encrypted ? COMBINE(TxFlag, ::HwEncrypt, ::KeyIdx(0)) : 0);
 }
 
-auto eth_from_rx(net::Packet& packet) -> bool {
-    constexpr auto error_value = false;
-
-    unwrap(skbh, parse_skb_header(packet));
-    auto r = noxx::SpanReader(noxx::Span<const u8>{packet_frame(packet, skbh), skbh.len});
-    if(skbh.rx_status.flags & RxFlag::FcsIncluded) {
-        ensure(r.buf.size >= dot11::fcs_len);
-        r.buf.size -= dot11::fcs_len;
-    }
-    const auto wifi_p = r.read<dot11::Header>();
-    if(wifi_p == nullptr) {
-        log<"halow: rx short frame chan 0x{02x} len {}\n">(skbh.channel, skbh.len);
-        return false;
-    }
-    // the ap delivers both qos and plain data frames; drop everything else
-    // (s1g beacons arrive continuously, they are skipped silently)
-    const auto& wifi    = *wifi_p;
-    const auto  fc      = wifi.frame_control;
-    const auto  is_qos  = (fc & dot11::Fc::VerTypeSubMask) == dot11::Fc::QosData;
-    const auto  is_data = (fc & dot11::Fc::VerTypeSubMask) == dot11::Fc::TypeData;
-    if((!is_qos && !is_data) || (fc & dot11::Fc::ToDs)) {
-        if((fc & dot11::Fc::VerTypeSubMask) != dot11::Fc::S1gBeacon) {
-            log<"halow: rx non-data frame fc 0x{04x} len {}\n">(fc, skbh.len);
-        }
-        return false;
-    }
-    if(is_qos) {
-        ensure(r.read(sizeof(dot11::QosData) - sizeof(dot11::Header)) != nullptr, "rx short data frame");
-    }
-    // hardware-decrypted ccmp frames keep the 8-byte ccmp header (right after
-    // the mac header) and the 8-byte mic (before the fcs); strip both so the
-    // llc/snap lands where the plaintext path expects it. ref umac_datapath
-    if(skbh.rx_status.flags & RxFlag::Decrypted) {
-        ensure(r.read(dot11::ccmp_hdr_len) != nullptr, "rx short data frame");
-        ensure(r.buf.size >= dot11::ccmp_mic_len, "rx short data frame");
-        r.buf.size -= dot11::ccmp_mic_len;
-    }
-    unwrap(llc, r.read_span(sizeof(dot11::llc_snap)), "rx short data frame");
-    ensure(llc == dot11::llc_snap, "unexpected llc header");
-    ensure(r.buf.size >= sizeof(u16), "rx short data frame"); // ethertype must follow the snap
-
-    // rebuild the ethernet header just before the payload's ethertype (now at
-    // the reader position): da = addr1, sa = addr3 (from-ds). sa is copied
-    // first, da would clobber its tail
-    const auto eth = (net::EthernetHeader*)(r.buf.data - __builtin_offsetof(net::EthernetHeader, ethertype));
-    eth->src       = wifi.addr3;
-    eth->dst       = wifi.addr1;
-    packet.len     = u16((r.buf.data + r.buf.size) - packet.data()); // drop fcs and ccmp mic
-    ensure(packet.consume(usize((const u8*)eth - packet.data())));
-    return true;
-}
 } // namespace halow

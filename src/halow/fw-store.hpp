@@ -24,12 +24,6 @@ struct FwStore {
     auto segments() const -> const FwSegment* {
         return (const FwSegment*)(this + 1);
     }
-    auto fw_segments() const -> const FwSegment* {
-        return segments();
-    }
-    auto bcf_segments() const -> const FwSegment* {
-        return segments() + fw_segments_count;
-    }
     auto blob() const -> const u8* {
         return (const u8*)this + blob_offset;
     }

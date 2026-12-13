@@ -2,6 +2,7 @@
 #include <coop/generator.hpp>
 #include <net/packet.hpp>
 #include <noxx/optional.hpp>
+#include <noxx/span.hpp>
 
 #include "host-table.hpp"
 #include "skb.hpp"
@@ -50,20 +51,22 @@ auto read_status(YapsStatus& status) -> coop::Async<bool>;
 // info fills the skb header tx_info fields, null leaves them zero
 auto yaps_tx(u8 channel, net::Packet& packet, const SkbHeader::TxInfo* info = nullptr) -> coop::Async<bool>;
 
-// pop one pending from-chip frame; the packet data starts at the skb header.
-// returns nullptr if nothing is pending
+// pop one pending from-chip frame; the packet data starts at its skb header,
+// validated against the frame. returns an empty packet if nothing is pending
 auto yaps_rx() -> noxx::Optional<net::AutoPacket>;
 
-// validate the skb header at the start of an rx frame; points into the packet,
-// null if malformed
-auto parse_skb_header(const net::Packet& packet) -> const SkbHeader*;
-
-// start of the frame payload described by an skb header
-inline auto packet_frame(const net::Packet& packet, const SkbHeader& hdr) -> const u8* {
-    return packet.data() + sizeof(SkbHeader) + hdr.offset;
+// the skb header of a frame from yaps_rx
+inline auto skb_header(const net::Packet& packet) -> const SkbHeader& {
+    return *(const SkbHeader*)packet.data();
 }
 
-// backlog of received frames awaiting a consumer, bounded; push frees on overflow
+// the payload described by the skb header of a frame from yaps_rx
+inline auto skb_payload(const net::Packet& packet) -> noxx::Span<const u8> {
+    const auto& hdr = skb_header(packet);
+    return {packet.data() + sizeof(SkbHeader) + hdr.offset, hdr.len};
+}
+
+// backlog of received air frames (fcs stripped) awaiting a consumer, bounded; push frees on overflow
 auto push_rx_backlog(net::Packet* packet) -> void;
 auto pop_rx_backlog() -> net::Packet*;
 

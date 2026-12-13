@@ -126,5 +126,6 @@ requires the SDIO CCCR interrupt enables (function 0, reg `0x04` = master +
 func1) and the continuous-SPI-interrupt bit (reg `0x07` bit 5), set during
 `halow::init`. The pin is active low and level-held while any enabled status
 bit is set. `rx_task` (command.cpp) sleeps on it via `halow::chip_irq_event`,
-acks INT1 and drains/demuxes the from-chip stream; the irq bit in TX
-delimiters is set on the last frame of a burst as the reference does.
+acks INT1 and drains/demuxes the from-chip stream; the irq bit is set in
+every TX delimiter (the reference sets it on the last frame of a burst, and
+every frame here is written alone).

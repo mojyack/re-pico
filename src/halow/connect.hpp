@@ -6,7 +6,7 @@
 #include <noxx/span.hpp>
 #include <noxx/string-view.hpp>
 
-// sta connection: open-auth association and the ethernet-frame datapath
+// sta connection: open or WPA3-SAE association and the ethernet-frame datapath
 // (ref umac/connection/umac_connection.c, umac/datapath/umac_datapath.c)
 namespace halow {
 struct LinkStatus {
@@ -31,25 +31,10 @@ auto disconnect() -> coop::Async<bool>;
 
 auto link_status() -> const LinkStatus&;
 
-// true if the yaps rx stream wedged (bad skb header loop); the link was torn
-// down and the chip must be rebooted to recover (see D5 notes)
-auto link_desynced() -> bool;
-
 // send an ethernet-format frame (dst mac + ethertype + payload) over the link
 auto eth_tx(const net::MacAddr& dst, u16 ethertype, noxx::Span<const u8> payload) -> coop::Async<bool>;
-
-// convert a received 802.11 data frame into an ethernet frame in place:
-// packet data will start at the 14-byte ethernet header. non-data frames
-// (and our own tx status reports) are consumed with a log line instead
-auto eth_from_rx(net::Packet& packet) -> bool;
 
 // send a to-ds qos-null keepalive frame to the ap; used by link_task to keep
 // the association fresh against the ap's inactivity timeout
 auto send_keepalive() -> coop::Async<bool>;
-
-// background link-maintenance coroutine, spawned by connect as an independent
-// task. drains rx, delivers decoded data frames straight to the attached
-// net::Stack (halow::netif), sends periodic keepalives, and tears the link down
-// on deauth / beacon loss / rx desync
-auto link_task() -> coop::Async<bool>;
 } // namespace halow

@@ -1,6 +1,5 @@
 #include <coop/promise.hpp>
 #include <coop/timer.hpp>
-#include <hal/time.hpp>
 #include <inflate.hpp>
 #include <noxx/unique-ptr.hpp>
 
@@ -51,15 +50,15 @@ auto firmware_trigger() -> coop::Async<bool> {
     co_return true;
 }
 
-// inflate and upload segments
-auto load_segments(const u8* const blob, const FwSegment* const segments, const u32 count) -> bool {
+// inflate and upload the fw and bcf segments
+auto load_segments(const FwStore& store) -> bool {
     constexpr auto error_value = false;
 
-    for(auto i = u32(0); i < count; i += 1) {
-        const auto& seg = segments[i];
+    for(auto i = u32(0); i < store.fw_segments_count + store.bcf_segments_count; i += 1) {
+        const auto& seg = store.segments()[i];
         const auto  buf = noxx::make_unique_array<u8>(seg.orig_len);
         ensure(buf);
-        ensure(inflate({blob + seg.offset, seg.comp_len}, {buf.get(), seg.orig_len}));
+        ensure(inflate({store.blob() + seg.offset, seg.comp_len}, {buf.get(), seg.orig_len}));
         ensure(write_multi(seg.addr, buf.get(), seg.orig_len));
     }
     return true;
@@ -74,30 +73,26 @@ auto load_firmware(const FwStore& store) -> coop::Async<noxx::Optional<FirmwareI
     co_ensure(store.magic == FwStore::magic_value, "fw store magic mismatch, not flashed?");
     fw_store = &store;
 
-    // let get_host_table_ptr detect the firmware republishing the pointer
+    // cleared to see the firmware publish the pointer
     co_ensure(write_u32(reg_manifest_ptr, 0));
 
     // segments ship as independent raw-DEFLATE streams, inflated on the fly
-    co_ensure(load_segments(store.blob(), store.fw_segments(), store.fw_segments_count));
-    co_ensure(load_segments(store.blob(), store.bcf_segments(), store.bcf_segments_count));
+    co_ensure(load_segments(store));
 
     co_ensure(co_await firmware_trigger());
 
     // poll for the firmware to publish its host table pointer (up to ~1.5s)
-    auto host_table_ptr = u32(0);
     for(auto i = u32(0); i < 300; i += 1) {
         co_unwrap(ptr, read_u32(reg_manifest_ptr));
         if(ptr != 0) {
-            host_table_ptr = ptr;
-            break;
+            co_unwrap(magic, read_u32(ptr + host_tbl_magic));
+            co_ensure(magic == host_magic, "host table magic mismatch, firmware did not boot");
+            co_unwrap(version, read_u32(ptr + host_tbl_fw_version));
+            co_return FirmwareInfo{ptr, version};
         }
         co_await coop::sleep_ms(5);
     }
-    co_ensure(host_table_ptr != 0);
-
-    co_unwrap(magic, read_u32(host_table_ptr + host_tbl_magic));
-    co_unwrap(version, read_u32(host_table_ptr + host_tbl_fw_version));
-    co_return FirmwareInfo{host_table_ptr, magic, version};
+    co_ensure(false, "no host table pointer, firmware did not boot");
 }
 
 auto host_table_ptr() -> noxx::Optional<u32> {

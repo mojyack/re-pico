@@ -15,10 +15,6 @@ namespace connect::sae {
 bytes_alias(KCK, 32); // Key Confirmation Key
 bytes_alias(PMK, 32); // Pairwise Master Key
 
-// 802.11 status codes carried in the SAE authentication frame
-constexpr auto status_hash_to_element = u16(126);
-constexpr auto status_anti_clogging   = u16(76);
-
 // Password token: PT = SSWU(u1) + SSWU(u2), fixed per (ssid, password) and
 // reusable across connections. Derived once, off the connect hot path.
 auto derive_pt(noxx::Span<const u8> ssid, noxx::Span<const u8> password) -> crypto::p256::Point;

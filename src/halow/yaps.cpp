@@ -1,3 +1,4 @@
+#include <cond-event.hpp>
 #include <coop/ext-event.hpp>
 #include <coop/promise.hpp>
 #include <coop/timer.hpp>
@@ -32,22 +33,11 @@ auto rx_backlog_head = (net::Packet*)(nullptr);
 auto rx_backlog_len  = u32(0);
 
 // notified by push_rx_backlog for wait_rx
-struct RxPendingEvent : coop::ExtEvent {
-    auto available() const -> bool override {
-        return rx_backlog_len > 0;
-    }
-};
-auto rx_pending_event = RxPendingEvent();
+auto rx_pending_event = CondEvent<[] { return rx_backlog_len > 0; }>();
 
 // latched by notify_tx_space (chip pages-freed interrupt), consumed by yaps_tx
 auto tx_space_freed = false;
-
-struct TxSpaceEvent : coop::ExtEvent {
-    auto available() const -> bool override {
-        return tx_space_freed;
-    }
-};
-auto tx_space_event = TxSpaceEvent();
+auto tx_space_event = CondEvent<[] { return tx_space_freed; }>();
 
 // crc7 over the delimiter payload bits, big-endian byte order (ref morse_yaps_crc)
 auto delim_crc(const u32 word) -> u8 {
@@ -56,9 +46,10 @@ auto delim_crc(const u32 word) -> u8 {
     return crc7(bytes.data, bytes.size());
 }
 
-auto make_delim(const u32 pkt_size, const u32 pool, const bool irq) -> u32 {
+// a to-chip delimiter, every frame asks for the irq when consumed
+auto make_delim(const u32 pkt_size, const u32 pool) -> u32 {
     const auto pad = (4 - pkt_size % 4) % 4;
-    const auto d   = (pkt_size & 0x3fff) | pool << 14 | pad << 17 | u32(irq) << 19;
+    const auto d   = (pkt_size & 0x3fff) | pool << 14 | pad << 17 | u32(1) << 19;
     return d | u32(delim_crc(d)) << 25;
 }
 
@@ -119,17 +110,15 @@ auto yaps_tx(const u8 channel, net::Packet& packet, const SkbHeader::TxInfo* con
     co_ensure(ready, "yaps not initialized");
     const auto payload_len = u32(packet.len);
     const auto frame_len   = u32(sizeof(SkbHeader) + payload_len + 3) & ~u32(3);
+    const auto pad         = frame_len - sizeof(SkbHeader) - payload_len;
     co_ensure(frame_len + yaps.reserved_page_size <= 0x3fff, "frame too long");
     co_ensure(packet.headroom() >= tx_headroom, "missing tx headroom");
-    co_ensure(packet.tailroom() >= frame_len - sizeof(SkbHeader) - payload_len, "missing pad tailroom");
+    co_ensure(packet.tailroom() >= pad, "missing pad tailroom");
 
     // frame: [delimiter][skb header][payload][pad to 4]
-    for(auto pad = frame_len - sizeof(SkbHeader) - payload_len; pad > 0; pad -= 1) {
-        *packet.append(1) = 0;
-    }
+    noxx::memset(packet.append(pad), 0, pad);
     const auto hdr = (SkbHeader*)packet.prepend(sizeof(SkbHeader));
-    co_ensure(hdr != nullptr);
-    *hdr = SkbHeader{
+    *hdr           = SkbHeader{
         .sync    = skb_sync,
         .channel = channel,
         .len     = u16(payload_len),
@@ -138,7 +127,7 @@ auto yaps_tx(const u8 channel, net::Packet& packet, const SkbHeader::TxInfo* con
         hdr->tx_info = *info;
     }
     const auto queue = tc_queue_for_channel(channel);
-    const auto delim = make_delim(frame_len + yaps.reserved_page_size, queue.pool_id, true);
+    const auto delim = make_delim(frame_len + yaps.reserved_page_size, queue.pool_id);
     noxx::memcpy(packet.prepend(4), &delim, 4);
 
     // wait for room in the chip queue and its page pool, woken by the
@@ -190,22 +179,11 @@ auto yaps_rx() -> noxx::Optional<net::AutoPacket> {
         ensure(false, "rx dropped, packet pool exhausted");
     }
     const auto buf = packet->append(total);
-    if(buf == nullptr || !read_multi(yaps.ysl_addr + 4, buf, total)) {
-        ensure(false, "rx frame read failed");
-    }
-    if(packet->data()[0] != skb_sync) {
-        ensure(false, "rx skb sync mismatch");
-    }
+    ensure(buf != nullptr && read_multi(yaps.ysl_addr + 4, buf, total), "rx frame read failed");
+    const auto& hdr = skb_header(*packet);
+    ensure(hdr.sync == skb_sync, "rx skb sync mismatch");
+    ensure(sizeof(SkbHeader) + hdr.offset + hdr.len <= total, "truncated skb frame");
     return packet;
-}
-
-auto parse_skb_header(const net::Packet& packet) -> const SkbHeader* {
-    constexpr auto error_value = nullptr;
-
-    const auto hdr = (const SkbHeader*)packet.data();
-    ensure(packet.len >= sizeof(SkbHeader) && hdr->sync == skb_sync, "bad skb header");
-    ensure(sizeof(SkbHeader) + hdr->offset + hdr->len <= packet.len, "truncated skb frame");
-    return hdr;
 }
 
 auto push_rx_backlog(net::Packet* const packet) -> void {

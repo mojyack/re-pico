@@ -142,21 +142,17 @@ auto build_hw_scan_req(noxx::SpanWriter& w, const Regdom& regdom, const dot11::M
 auto process_mgmt_frame(const net::Packet& packet, const noxx::Span<ScanResult> results, const usize count) -> usize {
     const auto error_value = count;
 
-    unwrap(skbh, parse_skb_header(packet));
+    const auto& skbh = skb_header(packet);
     if(skbh.channel != SkbChan::Data && skbh.channel != SkbChan::Mgmt && skbh.channel != SkbChan::Beacon) {
         return count;
     }
-    auto r = noxx::SpanReader(noxx::Span<const u8>{packet_frame(packet, skbh), skbh.len});
-    if(skbh.rx_status.flags & RxFlag::FcsIncluded) {
-        ensure(r.buf.size >= dot11::fcs_len);
-        r.buf.size -= dot11::fcs_len;
-    }
+    auto r = noxx::SpanReader(skb_payload(packet));
     unwrap(resp, r.read<dot11::ProbeResponse>());
     if((resp.header.frame_control & dot11::Fc::VerTypeSubMask) != dot11::Fc::ProbeResp) {
         return count;
     }
     for(auto i = usize(0); i < count; i += 1) {
-        if(mac_equal(results[i].bssid.data, resp.header.addr3.data)) {
+        if(results[i].bssid == resp.header.addr3) {
             return count; // duplicate
         }
     }
@@ -262,9 +258,9 @@ auto scan(const dot11::MacAddr& mac, const noxx::StringView ssid, const noxx::Sp
                 count = process_mgmt_frame(*rx, results, count);
             }
             while(auto event = pop_event()) {
-                if(event_id(*event) == EventId::HwScanDone) {
+                if(event->id == EventId::HwScanDone) {
                     done = true;
-                    log<"halow: scan done after {}ms, aborted={}\n">(u32((time::now() - begun) / 1000), event_arg(*event));
+                    log<"halow: scan done after {}ms, aborted={}\n">(u32((time::now() - begun) / 1000), event->arg);
                 }
             }
         }

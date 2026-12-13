@@ -5,8 +5,10 @@
 #include <coop/promise.hpp>
 #include <coop/timer.hpp>
 #include <hal/spi.hpp>
-#include <hal/time.hpp>
 #include <noxx/array.hpp>
+#include <noxx/defer.hpp>
+#include <noxx/endian.hpp>
+#include <noxx/math.hpp>
 
 #include "crc.hpp"
 #include "halow.hpp"
@@ -133,15 +135,11 @@ auto send_training_seq() -> void {
     gpio::configure(mosi, gpio::Mode::Alternate);
 }
 
-auto sdio_cmd(const u8 index, const u32 arg, u32* const rsp = nullptr) -> bool {
-#pragma push_macro("error_act")
-#define error_act      \
-    {                  \
-        cs_deassert(); \
-        return false;  \
-    }
+auto sdio_cmd(const u8 index, const u32 arg, u8* const rsp = nullptr) -> bool {
+    constexpr auto error_value = false;
 
     cs_assert();
+    defer { cs_deassert(); };
     ensure(index == Cmd::MorseStartup || wait_ready());
     auto frame = noxx::Array<u8, 6>();
     frame[0]   = index | 0x40;
@@ -168,48 +166,32 @@ auto sdio_cmd(const u8 index, const u32 arg, u32* const rsp = nullptr) -> bool {
     if(rsp != nullptr) {
         *rsp = data;
     }
-    cs_deassert();
     return true;
-#pragma pop_macro("error_act")
 }
 
 auto cmd52_write(const u32 address, const u8 data, const u32 func) -> bool {
     return sdio_cmd(Cmd::RWDirect, arg_write | func | address << arg_addr_bits | data);
 }
 
-auto cmd52_read(const u32 address, const u32 func, u8& data) -> bool {
-    constexpr auto error_value = false;
+auto cmd52_read(const u32 address, const u32 func) -> noxx::Optional<u8> {
+    constexpr auto error_value = noxx::nullopt;
 
-    auto rsp = u32(0);
-    ensure(sdio_cmd(Cmd::RWDirect, func | address << arg_addr_bits, &rsp));
-    data = u8(rsp);
-    return true;
+    auto data = u8(0);
+    ensure(sdio_cmd(Cmd::RWDirect, func | address << arg_addr_bits, &data));
+    return data;
 }
 
-// data phase after a CMD53 read command. block mode transfers `count` blocks of
-// `block` bytes each (every block has its own start token and crc); byte mode
-// (block == 0) transfers a single run of `count` bytes. mirrors morselib
-// morse_cmd53_get_data.
-auto cmd53_read_data(u8* data, const u32 count, const u32 block) -> bool {
-#pragma push_macro("error_act")
-#define error_act      \
-    {                  \
-        cs_deassert(); \
-        return false;  \
-    }
-
-    const auto size      = block != 0 ? block : count;
-    auto       remaining = block != 0 ? count : u32(1);
+// data phase after a CMD53 read command: `count` runs of `size` bytes, each with its own start token and crc
+// (ref morselib morse_cmd53_get_data)
+auto cmd53_read_data(u8* data, const u32 count, const u32 size) -> bool {
+    constexpr auto error_value = false;
 
     cs_assert();
-    while(remaining > 0) {
-        remaining -= 1;
+    defer { cs_deassert(); };
+    for(auto n = u32(0); n < count; n += 1) {
         auto token = u8(0xff);
-        for(auto i = u32(0); i < max_bus_attempts; i += 1) {
+        for(auto i = u32(0); i < max_bus_attempts && token != tkn_start_block; i += 1) {
             token = spi::xfer(0xff);
-            if(token == tkn_start_block) {
-                break;
-            }
         }
         ensure(token == tkn_start_block);
         for(auto i = u32(0); i < size; i += 1) {
@@ -220,29 +202,19 @@ auto cmd53_read_data(u8* data, const u32 count, const u32 block) -> bool {
         ensure(crc16(data, size) == rx_crc);
         data += size;
     }
-    cs_deassert();
     return true;
-#pragma pop_macro("error_act")
 }
 
-// data phase after a CMD53 write command. block mode transfers `count` blocks of
-// `block` bytes each (multi-block token stream); byte mode (block == 0) transfers
-// a single run of `count` bytes. mirrors morselib morse_cmd53_put_data.
-auto cmd53_write_data(const u8* data, const u32 count, const u32 block) -> bool {
-#pragma push_macro("error_act")
-#define error_act      \
-    {                  \
-        cs_deassert(); \
-        return false;  \
-    }
+// data phase after a CMD53 write command: `count` runs of `size` bytes, a multi-block token stream if count > 1
+// (ref morselib morse_cmd53_put_data)
+auto cmd53_write_data(const u8* data, const u32 count, const u32 size) -> bool {
+    constexpr auto error_value = false;
 
-    const auto size      = block != 0 ? block : count;
-    const auto start_tkn = (block != 0 && count > 1) ? tkn_multi_block : tkn_start_block;
-    auto       remaining = block != 0 ? count : u32(1);
+    const auto start_tkn = count > 1 ? tkn_multi_block : tkn_start_block;
 
     cs_assert();
-    while(remaining > 0) {
-        remaining -= 1;
+    defer { cs_deassert(); };
+    for(auto n = u32(0); n < count; n += 1) {
         const auto crc = crc16(data, size);
         ensure(wait_ready());
         spi::xfer(0xff);
@@ -253,11 +225,8 @@ auto cmd53_write_data(const u8* data, const u32 count, const u32 block) -> bool 
         spi::xfer(crc >> 8);
         spi::xfer(crc);
         auto token = u8(0xff);
-        for(auto i = 0; i < 4; i += 1) {
+        for(auto i = 0; i < 4 && token == 0xff; i += 1) {
             token = spi::xfer(0xff);
-            if(token != 0xff) {
-                break;
-            }
         }
         ensure(token == tkn_data_accepted);
         data += size;
@@ -266,9 +235,7 @@ auto cmd53_write_data(const u8* data, const u32 count, const u32 block) -> bool 
         spi::xfer(tkn_stop_tran);
     }
     ensure(wait_ready());
-    cs_deassert();
     return true;
-#pragma pop_macro("error_act")
 }
 
 // point the 64KB access window at address & 0xffff0000
@@ -280,6 +247,35 @@ auto set_window(const u32 address, const u32 func) -> bool {
     ensure(cmd52_write(reg_window_access, access_4byte, func));
     return true;
 }
+
+// `size` bytes (multiple of 4) of chip memory/registers, split at the 64KB windows and into block + byte CMD53
+// transfers (ref morselib morse_trns_read_multi_byte, morse_trns_write_multi_byte)
+auto transfer(u32 address, u8* data, u32 size, const bool write) -> bool {
+    constexpr auto error_value = false;
+
+    ensure(size % 4 == 0);
+    const auto func  = is_memory(address) ? arg_func2 : arg_func1;
+    const auto block = func == arg_func2 ? block_size_func2 : block_size_func1;
+    while(size > 0) {
+        ensure(set_window(address, func));
+        auto chunk = noxx::min(size, block * max_blocks, 0x10000 - (address & 0xffff));
+        while(chunk > 0) {
+            // whole blocks in block mode, the rest in byte mode
+            const auto blocks = chunk / block;
+            const auto count  = blocks > 0 ? blocks : 1;
+            const auto len    = blocks > 0 ? block : chunk;
+            const auto arg    = (write ? arg_write : 0) | func | arg_addr_inc | (address & 0xffff) << arg_addr_bits |
+                                (blocks > 0 ? arg_block_mode | blocks : chunk);
+            ensure(sdio_cmd(Cmd::RWExtended, arg));
+            ensure(write ? cmd53_write_data(data, count, len) : cmd53_read_data(data, count, len));
+            address += count * len;
+            data += count * len;
+            size -= count * len;
+            chunk -= count * len;
+        }
+    }
+    return true;
+}
 } // namespace
 
 auto ChipIrqEvent::available() const -> bool {
@@ -289,92 +285,23 @@ auto ChipIrqEvent::available() const -> bool {
 auto read_u32(const u32 address) -> noxx::Optional<u32> {
     constexpr auto error_value = noxx::nullopt;
 
-    const auto func = is_memory(address) ? arg_func2 : arg_func1;
-    ensure(set_window(address, func));
-    ensure(sdio_cmd(Cmd::RWExtended, func | arg_addr_inc | (address & 0xffff) << arg_addr_bits | 4));
     auto data = noxx::Array<u8, 4>::uninit();
-    ensure(cmd53_read_data(data.data, 4, 0));
-    return u32(data[0]) | u32(data[1]) << 8 | u32(data[2]) << 16 | u32(data[3]) << 24;
+    ensure(read_multi(address, data.data, 4));
+    return noxx::load_le<u32>(data.data);
 }
 
-// read `size` bytes (multiple of 4) from chip memory/registers, splitting across
-// the 64KB access window and into block + byte CMD53 transfers. mirrors
-// morselib morse_trns_read_multi_byte.
-auto read_multi(u32 address, u8* data, u32 size) -> bool {
-    constexpr auto error_value = false;
-
-    ensure(size % 4 == 0);
-    const auto func     = is_memory(address) ? arg_func2 : arg_func1;
-    const auto block    = func == arg_func2 ? block_size_func2 : block_size_func1;
-    const auto max_xfer = block * max_blocks;
-    while(size > 0) {
-        ensure(set_window(address, func));
-        auto       chunk         = size < max_xfer ? size : max_xfer;
-        const auto next_boundary = (address & 0xffff0000) + 0x10000;
-        if(address + chunk > next_boundary) {
-            chunk = next_boundary - address;
-        }
-        const auto blocks = chunk / block;
-        if(blocks > 0) {
-            const auto len = blocks * block;
-            ensure(sdio_cmd(Cmd::RWExtended, func | arg_block_mode | arg_addr_inc | (address & 0xffff) << arg_addr_bits | blocks));
-            ensure(cmd53_read_data(data, blocks, block));
-            address += len;
-            data += len;
-            size -= len;
-            chunk -= len;
-        }
-        if(chunk > 0) {
-            ensure(sdio_cmd(Cmd::RWExtended, func | arg_addr_inc | (address & 0xffff) << arg_addr_bits | chunk));
-            ensure(cmd53_read_data(data, chunk, 0));
-            address += chunk;
-            data += chunk;
-            size -= chunk;
-        }
-    }
-    return true;
+auto read_multi(const u32 address, u8* const data, const u32 size) -> bool {
+    return transfer(address, data, size, false);
 }
 
 auto write_u32(const u32 address, const u32 value) -> bool {
-    const auto data = noxx::to_array<u8>({u8(value), u8(value >> 8), u8(value >> 16), u8(value >> 24)});
+    auto data = noxx::Array<u8, 4>::uninit();
+    noxx::store_le(data.data, value);
     return write_multi(address, data.data, 4);
 }
 
-// write `size` bytes (multiple of 4) to chip memory/registers, splitting across
-// the 64KB access window and into block + byte CMD53 transfers. mirrors
-// morselib morse_trns_write_multi_byte.
-auto write_multi(u32 address, const u8* data, u32 size) -> bool {
-    constexpr auto error_value = false;
-
-    const auto func     = is_memory(address) ? arg_func2 : arg_func1;
-    const auto block    = func == arg_func2 ? block_size_func2 : block_size_func1;
-    const auto max_xfer = block * max_blocks;
-    while(size > 0) {
-        ensure(set_window(address, func));
-        auto       chunk         = size < max_xfer ? size : max_xfer;
-        const auto next_boundary = (address & 0xffff0000) + 0x10000;
-        if(address + chunk > next_boundary) {
-            chunk = next_boundary - address;
-        }
-        const auto blocks = chunk / block;
-        if(blocks > 0) {
-            const auto len = blocks * block;
-            ensure(sdio_cmd(Cmd::RWExtended, arg_write | func | arg_block_mode | arg_addr_inc | (address & 0xffff) << arg_addr_bits | blocks));
-            ensure(cmd53_write_data(data, blocks, block));
-            address += len;
-            data += len;
-            size -= len;
-            chunk -= len;
-        }
-        if(chunk > 0) {
-            ensure(sdio_cmd(Cmd::RWExtended, arg_write | func | arg_addr_inc | (address & 0xffff) << arg_addr_bits | chunk));
-            ensure(cmd53_write_data(data, chunk, 0));
-            address += chunk;
-            data += chunk;
-            size -= chunk;
-        }
-    }
-    return true;
+auto write_multi(const u32 address, const u8* const data, const u32 size) -> bool {
+    return transfer(address, (u8*)data, size, true);
 }
 
 auto init() -> coop::Async<bool> {
@@ -407,8 +334,7 @@ auto init() -> coop::Async<bool> {
     gpio::configure(miso, gpio::Mode::Alternate);
     gpio::configure(mosi, gpio::Mode::Alternate);
 
-    // hard reset
-    gpio::set(reset, false);
+    // hard reset, held low for 5ms
     co_await coop::sleep_ms(5);
     gpio::set(reset, true);
     co_await coop::sleep_ms(20);
@@ -421,8 +347,7 @@ auto init() -> coop::Async<bool> {
             // route interrupts to the irq pin: master+func1 enable, and keep
             // the line asserted while anything is pending (ref sdio_spi.c)
             co_ensure(cmd52_write(Cccr::IntEnable, CccrIntEnable::Master | CccrIntEnable::Func1, 0));
-            auto bus_control = u8(0);
-            co_ensure(cmd52_read(Cccr::BusControl, 0, bus_control));
+            co_unwrap(bus_control, cmd52_read(Cccr::BusControl, 0));
             co_ensure(cmd52_write(Cccr::BusControl, bus_control | CccrBusControl::ContinuousSpiInt, 0));
             co_return true;
         }
