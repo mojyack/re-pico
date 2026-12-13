@@ -24,20 +24,8 @@ constexpr auto rsn_oui = noxx::Array<u8, 3>{0x00, 0x0f, 0xac};
 
 struct Type {
     enum : u8 {
-        Gtk            = 1,
-        StaKey         = 2,
-        MacAddr        = 3,
-        Pmkid          = 4,
-        Igtk           = 9,
-        KeyId          = 10,
-        MultibandGtk   = 11,
-        MultibandKeyId = 12,
-        Oci            = 13,
-        Bigtk          = 14,
-        MloGtk         = 16,
-        MloIgtk        = 17,
-        MloBigtk       = 18,
-        MloLink        = 19,
+        Gtk  = 1,
+        Igtk = 9,
     };
 };
 } // namespace kde
@@ -101,9 +89,9 @@ struct Supplicant {
 
     // feed a received EAPOL-Key frame (from the 802.1X version byte onward).
     // writes the reply (M2 for M1, M4 for M3) into out and returns its length.
-    // returns 0 on a frame that needs no reply, is malformed, or fails
-    // validation (bad MIC, replay, key unwrap).
-    auto on_frame(noxx::Span<const u8> in, noxx::Span<u8> out) -> usize;
+    // returns 0 on a frame that is malformed or fails validation (bad MIC,
+    // replay, key unwrap). the MIC field of in is zeroed to verify it.
+    auto on_frame(noxx::Span<u8> in, noxx::Span<u8> out) -> usize;
 };
 } // namespace connect::eapol
 

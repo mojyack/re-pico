@@ -5,12 +5,12 @@
 #include <noxx/endian.hpp>
 #include <noxx/macros/join.hpp>
 
+#include "../submodules/re-crypto/tests/util.hpp"
 #include "connect/dot1x.hpp"
 #include "connect/eapol.hpp"
 #include "connect/ie.hpp"
 #include "crypto/aes-cmac.hpp"
 #include "crypto/aes-keywrap.hpp"
-#include "util.hpp"
 
 #include <noxx/assert.hpp>
 
@@ -89,14 +89,14 @@ auto append_gtk_kde(noxx::SpanWriter& w, const u8 type, const u16 id_byte, const
     len = w.buf.data - orig - 2 /* exclude id and len */;
 }
 
-auto verify_mic(const noxx::Span<const u8> m, const connect::eapol::Ptk::KCK& kck) -> bool {
+auto verify_mic(const noxx::Span<u8> m, const connect::eapol::Ptk::KCK& kck) -> bool {
     auto r = noxx::SpanReader(m);
     unwrap(header, r.read<connect::dot1x::Header>());
     (void)header;
     unwrap(kp, r.read<connect::dot1x::KeyPacket>());
     auto orig_mic = noxx::Array<u8, sizeof(connect::dot1x::KeyPacket::mic)>();
     noxx::memcpy(orig_mic.data, kp.mic, sizeof(kp.mic));
-    noxx::memset((u8*)kp.mic, 0, sizeof(kp.mic)); // FIXME: this overwriting const u8
+    noxx::memset((u8*)kp.mic, 0, sizeof(kp.mic)); // m is mutable, the reader only hands out const views
     auto got_mic = noxx::Array<u8, sizeof(connect::dot1x::KeyPacket::mic)>();
     crypto::aes_cmac(crypto::Aes128(kck), m, got_mic);
     ensure(orig_mic == got_mic, "MIC invalid");

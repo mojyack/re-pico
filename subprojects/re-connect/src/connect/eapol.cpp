@@ -1,16 +1,12 @@
 #include <crypto/aes-cmac.hpp>
 #include <crypto/aes-keywrap.hpp>
 #include <crypto/kdf.hpp>
-#include <noxx/array.hpp>
-#include <noxx/bits.hpp>
 #include <noxx/buf-reader.hpp>
 #include <noxx/buf-writer.hpp>
-#include <noxx/comptime-string.hpp>
 #include <noxx/endian.hpp>
 #include <noxx/macros/join.hpp>
 #include <noxx/platform.hpp>
 
-#include "dot1x.hpp"
 #include "eapol.hpp"
 #include "ie.hpp"
 
@@ -28,29 +24,29 @@ auto parse_key_data(const noxx::Span<const u8> kd, GroupKeys& out) -> bool {
         unwrap(len, r.read<u8>());
         unwrap(body, r.read_span(len));
         if(id == ie::Id::VendorSpecific) {
-            auto r = noxx::SpanReader(body);
-            unwrap(oui, r.read_span(kde::rsn_oui.size()));
+            auto kr = noxx::SpanReader(body);
+            unwrap(oui, kr.read_span(kde::rsn_oui.size()));
             if(oui != kde::rsn_oui) {
                 continue;
             }
-            unwrap(type, r.read<u8>());
+            unwrap(type, kr.read<u8>());
             switch(type) {
             case kde::Type::Gtk: {
-                unwrap(id, r.read<u8>());
-                ensure(r.read(1)); // reserved
-                out.gtk.key_id = id & 0x03;
-                ensure(r.buf.size <= gtk_max);
-                out.gtk.len = r.buf.size;
-                noxx::memcpy(out.gtk.key, r.buf.data, r.buf.size);
+                unwrap(key_id, kr.read<u8>());
+                ensure(kr.read(1)); // reserved
+                out.gtk.key_id = key_id & 0x03;
+                ensure(kr.buf.size <= gtk_max);
+                out.gtk.len = kr.buf.size;
+                noxx::memcpy(out.gtk.key, kr.buf.data, kr.buf.size);
             } break;
             case kde::Type::Igtk: {
-                unwrap(id, r.read<u16>());
-                unwrap(ipn, r.read<Igtk::IPN>());
-                unwrap(key, r.read<Igtk::Key>());
+                unwrap(key_id, kr.read<u16>());
+                unwrap(ipn, kr.read<Igtk::IPN>());
+                unwrap(key, kr.read<Igtk::Key>());
                 out.igtk.emplace(Igtk{
                     .key    = key,
                     .ipn    = ipn,
-                    .key_id = id,
+                    .key_id = key_id,
                 });
             } break;
             }
@@ -114,13 +110,13 @@ auto derive_ptk(const noxx::Span<const u8> pmk, const MacAddrRef aa, const MacAd
     w.append_span(n_lo);
     w.append_span(n_hi);
 
-    auto           ret   = Ptk();
-    constexpr auto label = noxx::comptime::String("Pairwise key expansion");
-    crypto::sha256_prf(pmk, {(const u8*)label.data, label.size()}, data, noxx::Span<u8>{(u8*)&ret, sizeof(ret)});
+    auto       ret   = Ptk();
+    const auto label = "Pairwise key expansion";
+    crypto::sha256_prf(pmk, {(const u8*)label, noxx::strlen(label)}, data, noxx::Span<u8>{(u8*)&ret, sizeof(ret)});
     return ret;
 }
 
-auto Supplicant::on_frame(const noxx::Span<const u8> in, const noxx::Span<u8> out) -> usize {
+auto Supplicant::on_frame(const noxx::Span<u8> in, const noxx::Span<u8> out) -> usize {
     auto r = noxx::SpanReader(in);
     unwrap(header, r.read<dot1x::Header>());
     unwrap(kp, r.read<dot1x::KeyPacket>());
@@ -150,21 +146,18 @@ auto Supplicant::on_frame(const noxx::Span<const u8> in, const noxx::Span<u8> ou
     ensure(noxx::memcmp(kp.nonce, anonce.data, anonce.size()) == 0, "m3 anonce mismatch");
     ensure(noxx::byteswap(kp.replay) > replay, "m3 replay not fresh");
 
-    // verify mic
-    // - save original mic
+    // verify the mic, computed over the frame with the mic field zeroed
+    // (in is mutable, the reader only hands out const views of it)
     auto orig_mic = noxx::Array<u8, sizeof(dot1x::KeyPacket::mic)>();
     noxx::memcpy(orig_mic.data, kp.mic, sizeof(kp.mic));
-    // - clear mic for re-compute
-    noxx::memset((u8*)kp.mic, 0, sizeof(kp.mic)); //  FIXME: this overwriting const u8
-    // - compute mac
+    noxx::memset((u8*)kp.mic, 0, sizeof(kp.mic));
     auto got_mic = noxx::Array<u8, sizeof(dot1x::KeyPacket::mic)>();
     crypto::aes_cmac(crypto::Aes128(ptk.kck), {in.data, r.buf.data - in.data}, got_mic);
-    // - compare them
     ensure(orig_mic == got_mic, "m3 mic mismatch");
 
     // decrypt (AES key unwrap) the key data with the KEK
-    ensure(kd.size() >= 24 && kd.size() % 8 == 0, "bad m3 key data length");
     auto plain = noxx::Array<u8, 512>();
+    ensure(kd.size() >= 24 && kd.size() % 8 == 0 && kd.size() - 8 <= plain.size(), "bad m3 key data length");
     ensure(crypto::aes_key_unwrap(crypto::Aes128(ptk.kek), kd, plain.data), "m3 key unwrap failed");
     ensure(parse_key_data({plain.data, kd.size() - 8}, group), "no gtk in m3");
 

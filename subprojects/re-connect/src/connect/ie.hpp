@@ -8,7 +8,6 @@ struct Id {
         Ssid            = 0,
         AidRequest      = 210,
         AidResponse     = 211,
-        ShortBcnInt     = 214,
         S1gCapabilities = 217, // S1gCaps
         VendorSpecific  = 221,
         S1gOperation    = 232, // S1gOp
@@ -24,9 +23,7 @@ struct Header {
 // s1g mcs map: 2-bit max-mcs per nss (DOT11_S1G_NSS_MAX_*)
 struct S1gNssMaxMcs {
     enum : u8 {
-        Mcs2 = 0,
         Mcs7 = 1,
-        Mcs9 = 2,
         None = 3,
     };
 };
@@ -36,16 +33,12 @@ struct S1gCaps {
     // s1g capabilities information bits (DOT11_S1G_CAP*, one enum per info byte)
     struct Cap0 {
         enum : u8 {
-            SuppWidth12Mhz     = 0 << 6,
-            SuppWidth124Mhz    = 1 << 6,
-            SuppWidth1248Mhz   = 2 << 6,
-            SuppWidth124816Mhz = 3 << 6,
+            SuppWidth1248Mhz = 2 << 6,
         };
     };
 
     struct Cap4 {
         enum : u8 {
-            StaTypeSensor    = 1 << 6,
             StaTypeNonSensor = 2 << 6,
         };
     };
@@ -69,7 +62,6 @@ struct S1gOp {
         constexpr static auto PrimIs1Mhz = FIELD(0b0000'0001); // set: 1MHz primary, clear: 2MHz primary
         constexpr static auto OpWidth    = FIELD(0b0001'1110); // operating width minus one
         constexpr static auto PrimLoc    = FIELD(0b0010'0000); // upper/lower 1MHz of the primary channel
-        constexpr static auto NoMcs10    = FIELD(0b1000'0000);
     };
 
     Header header;

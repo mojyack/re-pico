@@ -424,7 +424,7 @@ auto four_way_handshake() -> coop::Async<bool> {
             continue;
         }
 
-        const auto payload = noxx::Span<const u8>{rx->data() + sizeof(net::EthernetHeader), rx->len - sizeof(net::EthernetHeader)};
+        const auto payload = noxx::Span<u8>{rx->data() + sizeof(net::EthernetHeader), rx->len - sizeof(net::EthernetHeader)};
         auto       reply   = noxx::Array<u8, 256>();
         const auto reply_n = supp.on_frame(payload, reply);
         if(reply_n == 0) {

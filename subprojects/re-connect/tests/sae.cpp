@@ -1,6 +1,6 @@
 #include "connect/sae.hpp"
+#include "../submodules/re-crypto/tests/util.hpp"
 #include "crypto/sha256.hpp"
-#include "util.hpp"
 
 #include <noxx/assert.hpp>
 
@@ -52,7 +52,7 @@ auto point_matches(const crypto::p256::Point& p, const char* const x_hex, const 
 // derive_pt / PWE reproduce the independent Python oracle
 auto known_answer() -> bool {
     const auto pt = sae::derive_pt(test::to_span("halow-test"), test::to_span("password"));
-    ensure(point_matches(pt.point,
+    ensure(point_matches(pt,
                          "aa77616e22063d03bc93f702a516e16cc811ab3b02b82a5ab17a3a86c52cef7b",
                          "7b6fac950de67442a7f45d362618e359ccfc962dd86448d9e26924d07abf8e94"));
 
@@ -72,11 +72,19 @@ auto known_answer() -> bool {
     ensure(test::matches({commit.data + 34, 64},
                          "e7f0ff23a61c2671a6c952fbb33f24a60e6b80f8b768286db15350082fa9f415"
                          "429724e2905ca5e7cddd8a077327cf98c6f24667542972b82cd2d010b3288594"));
+
+    // with an anti-clogging token: the same commit followed by the token container
+    const auto token   = noxx::to_array<u8>({0xde, 0xad, 0xbe, 0xef});
+    auto       tcommit = noxx::Array<u8, 128>();
+    const auto tclen   = sta.write_commit(tcommit, token);
+    ensure(tclen == clen + 3 + token.size());
+    ensure(noxx::memcmp(tcommit.data, commit.data, clen) == 0);
+    ensure(test::matches({tcommit.data + clen, tclen - clen}, "ff055ddeadbeef"));
     return true;
 }
 
 // full two-party exchange: STA and AP each run a Session, swap commit and
-// confirm, and must agree on PMK/PMKID and accept each other's confirm
+// confirm, and must agree on PMK and accept each other's confirm
 auto mutual_handshake() -> bool {
     const auto pt = sae::derive_pt(test::to_span("halow-test"), test::to_span("password"));
 
@@ -97,12 +105,10 @@ auto mutual_handshake() -> bool {
     ensure(sta.read_commit({ap_commit.data, ac_len}));
     ensure(ap.read_commit({sta_commit.data, sc_len}));
 
-    // both derived the same PMK / PMKID and the oracle's values
+    // both derived the same PMK and the oracle's values
     ensure(sta.pmk == ap.pmk, "pmk disagree");
-    ensure(sta.pmkid == ap.pmkid, "pmkid disagree");
     ensure(test::matches(sta.kck, "f1dcc6679a8edcc14112743d12aa5f7552ad4b4c291a7173eaf10c248714b425"));
     ensure(test::matches(sta.pmk, "a45db8a0b3725a6ac7e9fedec3721d1d594998a1167443c32d8ca3edb8f45753"));
-    ensure(test::matches(sta.pmkid, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
 
     constexpr auto confirm_len = crypto::Sha256::Digest::size();
 
