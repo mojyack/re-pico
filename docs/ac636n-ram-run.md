@@ -22,9 +22,9 @@ venv/bin/pip install -r jlut/requirements.txt
 
 ## Run
 ```
-# enter the download mode from the freex firmware (it enters at the next boot's early stage;
-# entering it directly from the running firmware leaves the rom loader broken)
-python3 ref/freex/tools/fxctl.py --port /dev/serial/by-id/usb-freex_Free3_*-if02 download
+# enter the download mode from our firmware (it enters at the next boot's early stage; entering it directly
+# from the running firmware leaves the rom loader broken), or from the stock firmware: tools/ac636n-enter.py
+python3 subprojects/freex/tools/fxctl.py --port /dev/serial/by-id/usb-re-pico_Free3_*-if00 download
 lsblk -o NAME,MODEL      # the device with model UBOOT1.00
 make -f make/ac636n.mk CONFIG=configs/free3 DEVICE=/dev/sdX send
 # back to the firmware in the flash ("Transfer failed" is expected, the chip resets before answering)

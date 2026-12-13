@@ -44,17 +44,22 @@ make -f make/ac636n.mk CONFIG=... DEVICE=/dev/sdX log
 ```
 
 ## Writing
-Only in the download mode, with `doas`:
+Only in the download mode, with `doas`. Into it from our firmware with `subprojects/freex/tools/fxctl.py download`
+(or the ways above); from the vendor's stock firmware (4c4a:4155, a SCSI "UDISK" without medium) with
+`tools/ac636n-enter.py`, which prints the download mode's disk:
 ```
-make -f make/ac636n.mk CONFIG=... DEVICE=/dev/sdX FLASH_DIR=var/flash/<name> flash
-doas /tmp/re-pico/venv/bin/python3 /tmp/re-pico/jlut/jluboottool.py --device /dev/sdX reset
+DEV=$(doas /tmp/re-pico/venv/bin/python3 tools/ac636n-enter.py /dev/sdX)   # stock firmware only
+make -f make/ac636n.mk CONFIG=... DEVICE=$DEV FLASH_DIR=var/flash/<name> flash
+doas /tmp/re-pico/venv/bin/python3 /tmp/re-pico/jlut/jluboottool.py --device $DEV reset
 ```
 `tools/ac636n-flash.sh`: two full dumps (compared), the image from the dump (`tools/ac636n-mkimage.py`: header
 0-0x1000, chip key, cfg_tool.bin, reserved entries and resources from the dump; sfc encryption), the plan
 (`tools/ac636n-flashplan.py`), write 0x1000-, erase up to freex's config store (2 sectors below
 `CONFIG_AC636N_VM_START`), read back and compare. The header, the config store and the vm are not written.
-The backups stay in `FLASH_DIR` (git ignored under var/). Going back: write a full dump, or the freex
-firmware (its `fxctl download` then works again).
+The backups stay in `FLASH_DIR` (git ignored under var/). Going back: write the sectors that differ from a full
+dump (`write ADDR FILE` of jl-uboot-tool erases first), or the freex firmware (its `fxctl download` then works
+again). From the stock firmware (tested with the free3's V0.31) the bank 2 is erased; on the free3 our stores
+(0x75000-) are in the stock vm, so the stock settings and pairings are lost once our firmware writes them.
 
 Free3 backup before the first write: `var/dumps/free3-20261211-pre-p3/` (freex fw 0x0011, JieLi build).
 Free2 backup before the first write: `var/dumps/free2-20261213-pre-p7/` (freex fw 0x0011, LLVM build).
