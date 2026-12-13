@@ -45,7 +45,6 @@ auto wake_reason() -> WakeReason;
 // soft_off() turns it off.
 using WakeHandler = void (*)();
 auto wake_irq_enable(const gpio::Line* lines, usize count, WakeHandler handler) -> void;
-auto wake_irq_disable() -> void;
 // wake-up interrupts so far (diagnostics)
 auto wake_irq_count() -> u32;
 

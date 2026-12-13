@@ -11,11 +11,8 @@ namespace irq {
 namespace index {
 constexpr auto timer0   = u8(4);
 constexpr auto timer1   = u8(5);
-constexpr auto timer2   = u8(6);
-constexpr auto timer3   = u8(7);
 constexpr auto usb_ctrl = u8(9);
-constexpr auto timer4   = u8(54);
-constexpr auto timer5   = u8(55);
+constexpr auto wakeup   = u8(10); // the p33 port wake-ups
 } // namespace index
 
 using Handler = void (*)();

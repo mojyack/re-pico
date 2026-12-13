@@ -8,10 +8,7 @@
 
 namespace boot {
 namespace {
-// p33 registers (the sdk's power/p33.h)
-constexpr auto reg_ldo5v_con   = u16(0xa1); // bit 0 detector enable, bit 5 usb power (LDO5V_DET)
-constexpr auto reg_port_sel10  = u16(0xc0); // PINR pin: port * 16 + pin (PA0 = 0, PB0 = 16)
-constexpr auto pinr_con_8s_low = u8(0x31);  // enable, low level, 8 s (time << 4 | level << 2 | 1)
+constexpr auto pinr_con_8s_low = u8(0x31); // enable, low level, 8 s (time << 4 | level << 2 | 1)
 
 constexpr auto keep_magic = u32(0x5250'4b31); // "RPK1"
 
@@ -71,25 +68,26 @@ auto low(const gpio::Line& line) -> bool {
 
 auto set_pinr(const gpio::Line& line) -> void {
     pull_up_input(line);
-    p33::write(reg_port_sel10, u8(u32(line.port) * 16 + line.pin));
+    p33::write(p33::reg::port_sel10, gpio::io_index(line));
     p33::write(p33::reg::pinr_con, pinr_con_8s_low);
 }
 
 auto get_pinr_raw() -> u16 {
-    return u16(p33::read(reg_port_sel10) << 8 | p33::read(p33::reg::pinr_con));
+    return u16(p33::read(p33::reg::port_sel10) << 8 | p33::read(p33::reg::pinr_con));
 }
 
 auto set_pinr_raw(const u16 sel_con) -> void {
-    p33::write(reg_port_sel10, u8(sel_con >> 8));
+    p33::write(p33::reg::port_sel10, u8(sel_con >> 8));
     p33::write(p33::reg::pinr_con, u8(sel_con));
 }
 
 auto usb_power() -> bool {
-    if(!(p33::read(reg_ldo5v_con) & 1)) {
-        p33::set_bits(reg_ldo5v_con, 1);
+    // bit 0 the detector, bit 5 usb power (LDO5V_DET)
+    if(!(p33::read(p33::reg::ldo5v_con) & 1)) {
+        p33::set_bits(p33::reg::ldo5v_con, 1);
         early_delay();
     }
-    return p33::read(reg_ldo5v_con) & (1 << 5);
+    return p33::read(p33::reg::ldo5v_con) & (1 << 5);
 }
 
 auto keys_held(const gpio::Line* const lines, const usize count) -> bool {

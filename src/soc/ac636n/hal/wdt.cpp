@@ -15,10 +15,6 @@ auto enable(const Timeout timeout) -> void {
     set_config(u8(timeout) | bit_enable);
 }
 
-auto disable() -> void {
-    p33::write(p33::reg::wdt_con, 0);
-}
-
 auto get_config() -> u8 {
     return p33::read(p33::reg::wdt_con) & ~bit_clear;
 }

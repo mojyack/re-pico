@@ -41,40 +41,29 @@ auto pending_addr   = i16(-1);
 auto intr_tx_enable = u16(0);
 auto intr_rx_enable = u16(0);
 
-auto csync() -> void {
-    asm volatile("csync" ::: "memory");
-}
-
-// core registers: interrupts masked or in the interrupt
-auto core_write(const u8 addr, const u8 data) -> void {
-    if(!(USB_REGS.con0 & hw::usb::con0::usb_nrst)) {
-        return;
-    }
-    USB_REGS.con1 = u32(addr) << 8 | data;
-    csync();
-    for(auto n = 20000; n > 0 && !(USB_REGS.con1 & hw::usb::con1::ack); n -= 1) {
-    }
-}
-
-auto core_read(const u8 addr) -> u8 {
+// core registers (CON1: the address, the read flag, the data): interrupts masked or in the interrupt
+auto core_access(const u32 con1) -> u8 {
     if(!(USB_REGS.con0 & hw::usb::con0::usb_nrst)) {
         return 0;
     }
-    USB_REGS.con1 = u32(addr) << 8 | hw::usb::con1::read;
-    csync();
+    USB_REGS.con1 = con1;
+    asm volatile("csync" ::: "memory");
     for(auto n = 20000; n > 0 && !(USB_REGS.con1 & hw::usb::con1::ack); n -= 1) {
     }
     return u8(USB_REGS.con1);
 }
 
+auto core_write(const u8 addr, const u8 data) -> void {
+    core_access(u32(addr) << 8 | data);
+}
+
+auto core_read(const u8 addr) -> u8 {
+    return core_access(u32(addr) << 8 | hw::usb::con1::read);
+}
+
 auto write_csr0(const u8 value) -> void {
     core_write(musb::index, 0);
     core_write(musb::csr0, value);
-}
-
-auto read_csr0() -> u8 {
-    core_write(musb::index, 0);
-    return core_read(musb::csr0);
 }
 
 auto write_intr_enables() -> void {
@@ -117,7 +106,8 @@ auto ep0_isr() -> void {
         core_write(musb::faddr, u8(pending_addr));
         pending_addr = -1;
     }
-    const auto csr = read_csr0();
+    core_write(musb::index, 0);
+    const auto csr = core_read(musb::csr0);
     if(csr & bits::sent_stall) {
         write_csr0(0);
         ep0_state = Ep0State::Idle;
@@ -280,9 +270,6 @@ auto set_address(const u8 address) -> void {
 // usb_g_ep_config (single buffered) + usb_enable_ep
 auto ep_open(const EndpointDescriptor& desc) -> void {
     const auto n = u32(desc.bEndpointAddress & 0x0f);
-    if(n == 0 || n > max_ep) {
-        return;
-    }
     core_write(musb::index, u8(n));
     if(desc.bEndpointAddress & 0x80) {
         ep_tadr(n) = u32(tx_dma[n - 1].data);
@@ -329,14 +316,6 @@ auto ep_read(const u8 address, const noxx::Span<u8> buf) -> usize {
     return len;
 }
 } // namespace usb::port
-
-namespace usb {
-auto disconnect() -> void {
-    const auto lock = irq::Lock();
-    port::core_write(port::musb::power, 0);
-    USB_IO_REGS.con0 = USB_IO_REGS.con0 & ~hw::usb_io::con0::dp_pu;
-}
-} // namespace usb
 
 #if CONFIG_USB_SERIAL
 namespace usb {

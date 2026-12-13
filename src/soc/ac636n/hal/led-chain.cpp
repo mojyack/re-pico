@@ -19,7 +19,8 @@ constexpr auto spi_pending = u32(1 << 15);
 constexpr auto gap_bytes  = 96;
 constexpr auto tail_bytes = 8;
 
-auto buffer  = noxx::Array<u8, gap_bytes + max_leds * 24 + tail_bytes>();
+static_assert(CONFIG_AC636N_LED_CHAIN_COUNT <= max_leds);
+auto buffer  = noxx::Array<u8, gap_bytes + CONFIG_AC636N_LED_CHAIN_COUNT * 24 + tail_bytes>();
 auto powered = false;
 
 auto init_spi() -> void {
@@ -36,10 +37,7 @@ auto init_spi() -> void {
 }
 } // namespace
 
-auto send(const u8* const grb, usize count) -> void {
-    if(count > max_leds) {
-        count = max_leds;
-    }
+auto send(const u8* const grb, const usize count) -> void {
     if(!powered) {
         init_spi();
         constexpr auto power = CONFIG_AC636N_LED_CHAIN_POWER;
@@ -74,8 +72,7 @@ auto send(const u8* const grb, usize count) -> void {
 }
 
 auto off() -> void {
-    const auto dark = noxx::Array<u8, max_leds * 3>();
-    send(dark.data, max_leds);
+    send(nullptr, 0);
     gpio::set(CONFIG_AC636N_LED_CHAIN_POWER, false);
     SPI1_REGS.con = 0x4000;
     SPI1_REGS.con = 0;

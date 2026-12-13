@@ -29,7 +29,6 @@
 #include "startup.hpp"
 
 // from the linker script
-extern u32 stack_top[];
 extern u32 bss_start[];
 extern u32 bss_end[];
 extern u32 data_start[];
@@ -56,14 +55,11 @@ constexpr auto healthy_us  = u64(10'000'000);
 constexpr auto rom_irq_nesting = 0x31c84;
 
 struct Boot {
-    u32        info[6]; // uboot's boot info (r0), the sdk's struct boot_info: flash head, sfc, chip id, trim, mac
-    u32        info_addr;
+    BootInfo   info;
+    u32        uboot[6]; // uboot's boot info (r0), the sdk's struct boot_info: flash head, sfc, chip id, trim, mac
+    u32        uboot_addr;
     boot::Keep keep_at_boot;
-    bool       keep_valid;
-    bool       usb;
-    bool       key;
     bool       hung;
-    bool       requested;
 };
 
 auto boot_state     = Boot();
@@ -83,26 +79,25 @@ auto early_boot() -> void {
     boot::set_pinr(CONFIG_AC636N_PINR_KEY);
 
     // 2. crash counter and the request of the previous boot (taken once)
-    auto request = boot::Request::None;
-    if(boot::keep_valid()) {
-        const auto k            = boot::keep_get();
-        boot_state.keep_at_boot = k;
-        boot_state.keep_valid   = true;
-        request                 = boot::Request(k.request);
-        boot::keep_store(k.unhealthy + 1, k.boots + 1, boot::Request::None);
-    } else {
-        boot::keep_store(1, 1, boot::Request::None);
+    auto& b      = boot_state;
+    auto& i      = b.info;
+    i.keep_valid = boot::keep_valid();
+    if(i.keep_valid) {
+        b.keep_at_boot = boot::keep_get();
     }
+    const auto& prev = b.keep_at_boot; // all 0 without a record
+    i.unhealthy      = prev.unhealthy + 1;
+    i.boots          = prev.boots + 1;
+    boot::keep_store(i.unhealthy, i.boots, boot::Request::None);
 
     // 3. into the rom's download mode, only with usb power (the rom needs the host)
-    const auto     k     = boot::keep_get();
-    constexpr auto keys  = noxx::to_array<gpio::Line>({CONFIG_AC636N_BOOT_KEY, CONFIG_AC636N_PINR_KEY});
-    boot_state.usb       = boot::usb_power();
-    boot_state.key       = boot::keys_held(keys.data, 2);
-    boot_state.hung      = k.unhealthy > crash_limit;
-    boot_state.requested = request == boot::Request::Download;
-    if(boot_state.usb && (boot_state.key || boot_state.hung || boot_state.requested)) {
-        boot::keep_store(0, k.boots, boot::Request::None);
+    constexpr auto keys = noxx::to_array<gpio::Line>({CONFIG_AC636N_BOOT_KEY, CONFIG_AC636N_PINR_KEY});
+    i.usb               = boot::usb_power();
+    i.key               = boot::keys_held(keys.data, 2);
+    i.requested         = boot::Request(prev.request) == boot::Request::Download;
+    b.hung              = i.unhealthy > crash_limit;
+    if(i.usb && (i.key || b.hung || i.requested)) {
+        boot::keep_store(0, i.boots, boot::Request::None);
         boot::enter_download_mode();
     }
 
@@ -112,19 +107,7 @@ auto early_boot() -> void {
 } // namespace
 
 auto boot_info() -> BootInfo {
-    const auto& b = boot_state;
-    const auto  k = boot::keep_get();
-    return {
-        .unhealthy  = b.keep_valid ? b.keep_at_boot.unhealthy + 1 : 1,
-        .boots      = k.boots,
-        .keep_valid = b.keep_valid,
-        .usb        = b.usb,
-        .key        = b.key,
-        .requested  = b.requested,
-        .uboot      = b.info_addr >= 0x10000 && b.info_addr < 0x32000,
-        .chip_id    = u16(b.info[3]),
-        .trim       = u16(b.info[3] >> 16),
-    };
+    return boot_state.info;
 }
 
 auto service(const u64 now) -> void {
@@ -151,11 +134,12 @@ auto mark_healthy() -> void {
 
 auto boot_state_log() -> void {
     const auto& b = boot_state;
-    print<"boot: uboot info at {x}: {x} {x} {x} {x} {x} {x}\n">(b.info_addr, b.info[0], b.info[1], b.info[2], b.info[3], b.info[4],
-                                                                b.info[5]);
+    print<"boot: uboot info at {x}: {x} {x} {x} {x} {x} {x}\n">(b.uboot_addr, b.uboot[0], b.uboot[1], b.uboot[2], b.uboot[3],
+                                                                b.uboot[4], b.uboot[5]);
     const auto& k = b.keep_at_boot;
+    const auto& i = b.info;
     print<"boot: record {} (unhealthy {} boots {} request {x}), usb {} key {} hung {} requested {}\n">(
-        b.keep_valid ? "valid" : "new", k.unhealthy, k.boots, k.request, b.usb, b.key, b.hung, b.requested);
+        i.keep_valid ? "valid" : "new", k.unhealthy, k.boots, k.request, i.usb, i.key, b.hung, i.requested);
     print<"boot: pinr {x} wdt {x}\n">(boot::get_pinr_raw(), wdt::get_config());
     auto sp  = u32();
     auto usp = u32();
@@ -234,10 +218,20 @@ auto crash_log() -> void {
     c.magic = 0;
 }
 
-[[noreturn]] auto flash_main(const u32* const info) -> void {
+} // namespace
+
+// the entry point (uboot jumps here): the stack, then C with uboot's r0
+extern "C" [[gnu::naked, gnu::section(".text.start")]] auto _start() -> void {
+    asm volatile("sp = stack_top\n"
+                 "ssp = irq_stack_top\n"
+                 "goto flash_start\n");
+}
+
+extern "C" [[gnu::used, noreturn]] auto flash_start(const u32* const info) -> void {
     // uboot's boot info, before the ram is cleared
-    auto info_copy = noxx::Array<u32, 6>();
-    if(u32(info) >= 0x10000 && u32(info) < 0x32000 - sizeof(info_copy)) {
+    auto       info_copy = noxx::Array<u32, 6>();
+    const auto uboot     = u32(info) >= 0x10000 && u32(info) <= 0x32000 - sizeof(info_copy);
+    if(uboot) {
         for(auto i = 0; i < 6; i += 1) {
             info_copy[i] = info[i];
         }
@@ -249,10 +243,14 @@ auto crash_log() -> void {
     }
     startup::copy_words(data_start, data_load, data_load + (data_end - data_start));
     startup::copy_words(ram_code_start, ram_code_load, ram_code_load + (ram_code_end - ram_code_start));
+    auto& b = startup::boot_state;
     for(auto i = 0; i < 6; i += 1) {
-        startup::boot_state.info[i] = info_copy[i];
+        b.uboot[i] = info_copy[i];
     }
-    startup::boot_state.info_addr = u32(info);
+    b.uboot_addr   = u32(info);
+    b.info.uboot   = uboot;
+    b.info.chip_id = u16(info_copy[3]);
+    b.info.trim    = u16(info_copy[3] >> 16);
 
     // interrupts off as the sdk's startup.S (icfg bit 9: cli / sti, bit 8: a second gate)
     {
@@ -292,16 +290,4 @@ auto crash_log() -> void {
     while(true) {
         startup::service(time::now());
     }
-}
-} // namespace
-
-// the entry point (uboot jumps here): the stack, then C with uboot's r0
-extern "C" [[gnu::naked, gnu::section(".text.start")]] auto _start() -> void {
-    asm volatile("sp = stack_top\n"
-                 "ssp = irq_stack_top\n"
-                 "goto flash_start\n");
-}
-
-extern "C" [[gnu::used, noreturn]] auto flash_start(const u32* const info) -> void {
-    flash_main(info);
 }

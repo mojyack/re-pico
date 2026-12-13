@@ -17,6 +17,3 @@ static_assert(sizeof(Regs) == 0x10);
 #define TIMER0_REGS (*(hw::timer::Regs*)(TIMER0_BASE))
 #define TIMER1_REGS (*(hw::timer::Regs*)(TIMER1_BASE))
 #define TIMER2_REGS (*(hw::timer::Regs*)(TIMER2_BASE))
-#define TIMER3_REGS (*(hw::timer::Regs*)(TIMER3_BASE))
-#define TIMER4_REGS (*(hw::timer::Regs*)(TIMER4_BASE))
-#define TIMER5_REGS (*(hw::timer::Regs*)(TIMER5_BASE))

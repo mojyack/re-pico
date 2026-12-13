@@ -62,12 +62,14 @@ slide switch, 1 slot, 6 leds; the same flash layout as the free3).
   - `hal/`: implementations of the interfaces in `src/hal/` (gpio, led, uart, time, ...)
   - `cmd.cpp`: soc console commands (`cmd::soc_table`)
   - `boot.cpp`, `link-boot.ld`: the uart bootloader
-  - ac636n has no console yet: `ram_entry` (startup.cpp) is called by the mask rom's download mode, runs
-    `app_main()` once and returns. `noxx::console_out` appends to the result block (`result.hpp`, symbol
-    `ram_result`), which `tools/ac636n-ram.py` reads back after the call (docs/ac636n-ram-run.md).
+  - ac636n has no console yet: `noxx::console_out` appends to the result block (`result.hpp`, symbol
+    `ram_result`), which `tools/ac636n-ram.py` reads back. the ram image's `ram_entry` (startup.cpp) is called
+    by the mask rom's download mode, runs `app_main()` once and returns (docs/ac636n-ram-run.md); the flashed
+    firmware starts in startup-flash.cpp (`CONFIG_AC636N_FLASH`, docs/ac636n-flash.md).
   - `src/soc/ac636n/hw/`: the register blocks were converted once from the jieli sdk's `br25.h` and `csfr.h` by
     `tools/generate-ac636n-hw.py` (layouts checked against the member offsets in the sdk libraries' debug info).
-    the headers are edited by hand from then on; bit fields are added as drivers need them. member names are the
+    the headers are edited by hand from then on; bit fields are added as drivers need them, blocks no driver
+    uses are not kept. member names are the
     sdk's, lowercased, to keep them searchable in the sdk sources.
 - `src/hal/`: soc independent driver interfaces. `led-impl.hpp` implements the leds over the gpio hal.
 - `src/cmd/`: console command tables (`{name, help, handler}`), one per feature.

@@ -68,8 +68,6 @@ SECTIONS {
         KEEP(*(.boot_keep))
     } > boot_keep
 
-    text_start = ADDR(.text);
-    text_end = ADDR(.text) + SIZEOF(.text);
     data_start = ADDR(.data);
     data_end = data_start + SIZEOF(.data);
     data_load = LOADADDR(.data);
@@ -81,6 +79,6 @@ SECTIONS {
 
     /* no constructors are run, globals must be constant-initialized */
     ASSERT(SIZEOF(.init_array) == 0, "dynamic initialization of globals is not supported")
-    ASSERT(data_load == text_end, ".data must follow .text in the image")
+    ASSERT(data_load == ADDR(.text) + SIZEOF(.text), ".data must follow .text in the image")
     ASSERT(ram_code_load == data_load + SIZEOF(.data), ".data_code must follow .data in the image")
 }

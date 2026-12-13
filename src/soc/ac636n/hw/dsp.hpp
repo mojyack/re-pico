@@ -18,6 +18,10 @@ struct Regs {
     v32  mem_con;        // 0x24
 };
 static_assert(sizeof(Regs) == 0x28);
+
+namespace con {
+constexpr auto cache_idle = u32(1 << 5); // the sfc's cache
+} // namespace con
 } // namespace hw::dsp
 
 #define DSP_REGS (*(hw::dsp::Regs*)(DSP_BASE))

@@ -5,8 +5,7 @@
 
 template <noxx::comptime::String str, class... Args>
 auto print(const Args&... args) -> void {
-    auto s = noxx::format<str>(args...);
-    if(s && s->append('\0')) {
-        noxx::console_out(s->data());
+    if(const auto s = noxx::format<str>(args...)) {
+        noxx::console_out(s->data()); // noxx::String keeps a terminating 0
     }
 }

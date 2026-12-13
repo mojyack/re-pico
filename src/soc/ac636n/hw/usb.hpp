@@ -60,8 +60,6 @@ constexpr auto intr_tx2e = u8(8);
 constexpr auto intr_rx1e = u8(9);
 constexpr auto intr_rx2e = u8(10);
 constexpr auto intr_usbe = u8(11);
-constexpr auto frame1    = u8(12);
-constexpr auto frame2    = u8(13);
 constexpr auto index     = u8(14);
 constexpr auto tx_maxp   = u8(16);
 constexpr auto csr0      = u8(17); // TxCSR low byte for index != 0
@@ -77,9 +75,7 @@ constexpr auto soft_conn = u8(0x40);
 } // namespace power_bits
 
 namespace intr_usb_bits {
-constexpr auto suspend = u8(0x01);
-constexpr auto resume  = u8(0x02);
-constexpr auto reset   = u8(0x04);
+constexpr auto reset = u8(0x04);
 } // namespace intr_usb_bits
 
 namespace csr0_bits {

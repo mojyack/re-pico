@@ -14,6 +14,12 @@ struct Regs {
     v32 con5; // 0x14
 };
 static_assert(sizeof(Regs) == 0x18);
+
+namespace con1 {
+// the flash on port b (the sdk's spi_get_port(); the rom's entry of that name reads CON0 bit 2, which the
+// download mode leaves set with the flash on port a)
+constexpr auto flash_port_b = u32(1 << 5);
+} // namespace con1
 } // namespace hw::iomap
 
 #define IOMAP_REGS (*(hw::iomap::Regs*)(IOMAP_BASE))

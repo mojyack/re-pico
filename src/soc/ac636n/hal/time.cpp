@@ -11,6 +11,8 @@ constexpr auto con_div8       = u32(5 << 4); // bits 4-7: 0 1, 1 4, 2 16, 3 64, 
 constexpr auto con_clear      = u32(1 << 14);
 constexpr auto con_pending    = u32(1 << 15);
 
+constexpr auto max_sleep_us = u64(1'000'000);
+
 volatile auto high = u32(0); // overflows of TIMER0
 
 // call with interrupts disabled
@@ -47,7 +49,6 @@ auto init() -> void {
 
 auto deinit() -> void {
     TIMER0_REGS.con = con_clear;
-    irq::uninstall(irq::index::timer0);
 }
 
 auto now() -> u64 {

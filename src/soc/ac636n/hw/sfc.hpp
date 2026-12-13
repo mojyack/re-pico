@@ -13,6 +13,11 @@ struct Regs {
     v32 qucnt;    // 0x10
 };
 static_assert(sizeof(Regs) == 0x14);
+
+namespace con {
+constexpr auto enable = u32(1 << 0);
+constexpr auto busy   = u32(1 << 31);
+} // namespace con
 } // namespace hw::sfc
 
 #define SFC_REGS (*(hw::sfc::Regs*)(SFC_BASE))

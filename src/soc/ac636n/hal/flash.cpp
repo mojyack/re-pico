@@ -22,11 +22,6 @@ constexpr auto spi_quad    = u32(1 << 11);
 constexpr auto spi_rx      = u32(1 << 12);
 constexpr auto spi_clr_pnd = u32(1 << 14);
 constexpr auto spi_pnd     = u32(1 << 15);
-// SFC CON
-constexpr auto sfc_enable = u32(1 << 0);
-constexpr auto sfc_busy   = u32(1 << 31);
-// DSP CON: the sfc's cache is idle
-constexpr auto cache_idle = u32(1 << 5);
 
 // spi flash commands
 constexpr auto cmd_write_enable = u8(0x06);
@@ -48,9 +43,6 @@ constexpr auto iomap0_spi0_port_b = u32(1 << 2);
 // IOMAP CON1 bit 1: set for one data line (the rom's flash init: with SPI0 CON bit 3 clear), clear for
 // dual / quad (the sdk's driver)
 constexpr auto iomap1_spi0_single = u32(1 << 1);
-// IOMAP CON1 bit 5: the flash on port b (the sdk's spi_get_port(); the rom's entry of that name reads
-// IOMAP CON0 bit 2, which the download mode leaves set with the flash on port a)
-constexpr auto iomap1_flash_port_b = u32(1 << 5);
 // SPI0: data changes at the falling edge (the rom's flash init); the clock divider of the sfc in the
 // download mode
 constexpr auto spi_con_flash = u32(1 << 5);
@@ -62,9 +54,10 @@ auto port = u8(0);
 
 // what suspend() changes, put back by resume()
 struct Saved {
-    u32 pc_out, pc_dir, pc_pu, pc_pd;
-    u32 pd_out, pd_dir, pd_pu, pd_pd;
-    u32 spi_con, spi_baud, iomap_con0, iomap_con1;
+    u32  pc_out, pc_dir, pc_pu, pc_pd;
+    u32  pd_out, pd_dir, pd_pu, pd_pd;
+    u32  spi_con, spi_baud, iomap_con0, iomap_con1;
+    bool continuous; // the flash was in the continuous read mode
 };
 auto saved = Saved();
 
@@ -144,73 +137,12 @@ RAM auto read_wide(u8* const buf, const usize size) -> void {
     wide(false);
 }
 
-RAM auto command(const u8 cmd) -> void {
-    cs(false);
-    write_byte(cmd);
-    cs(true);
-}
-
-RAM auto send_addr(const u32 addr) -> void {
-    write_byte(u8(addr >> 16));
-    write_byte(u8(addr >> 8));
-    write_byte(u8(addr));
-}
-
-// the sdk's enter_spi_code() + sfc_suspend(1): interrupts off, the sfc idle and off, cs driven high,
-// then the pins and SPI0 as the rom's flash init sets them (the download mode leaves clk an input)
-RAM auto suspend() -> void {
-    local_irq_disable_rom();
-    asm volatile("csync");
-    port  = IOMAP_REGS.con1 & iomap1_flash_port_b ? 1 : 0;
-    saved = Saved{
-        PORTC_REGS.out, PORTC_REGS.dir, PORTC_REGS.pu, PORTC_REGS.pd,
-        PORTD_REGS.out, PORTD_REGS.dir, PORTD_REGS.pu, PORTD_REGS.pd,
-        SPI0_REGS.con, SPI0_REGS.baud, IOMAP_REGS.con0, IOMAP_REGS.con1};
-    while(!(DSP_REGS.con & cache_idle)) {
+// count bytes of head, from its msb (an address, dummy bytes)
+RAM auto write_head(u32 head, const usize count) -> void {
+    for(auto i = usize(0); i < count; i += 1) {
+        write_byte(u8(head >> 24));
+        head <<= 8;
     }
-    while(SFC_REGS.con & sfc_busy) {
-    }
-    auto&      r    = cs_regs();
-    const auto mask = cs_mask();
-    // cs pulled up while the sfc lets go of it
-    r.pu         = r.pu | mask;
-    r.dir        = r.dir | mask;
-    SFC_REGS.con = SFC_REGS.con & ~sfc_enable;
-    r.out        = r.out | mask;
-    r.dir        = r.dir & ~mask;
-    r.pu         = r.pu & ~mask;
-    // clk out, do / di / hold in with pull-ups
-    auto& d = PORTD_REGS;
-    d.pu    = d.pu & ~1u;
-    d.pd    = d.pd & ~1u;
-    d.dir   = d.dir & ~1u;
-    input_pull_up(d, 1 << 1);
-    input_pull_up(port == 0 ? PORTD_REGS : PORTC_REGS, 1 << 2);
-    input_pull_up(PORTC_REGS, 1 << 4);
-    SPI0_REGS.con   = spi_con_flash;
-    SPI0_REGS.baud  = spi_baud;
-    IOMAP_REGS.con0 = port == 0 ? IOMAP_REGS.con0 & ~iomap0_spi0_port_b : IOMAP_REGS.con0 | iomap0_spi0_port_b;
-    IOMAP_REGS.con1 = IOMAP_REGS.con1 | iomap1_spi0_single;
-    SPI0_REGS.con   = SPI0_REGS.con | spi_enable;
-}
-
-// the rom's sfc_resume(1)
-RAM auto resume() -> void {
-    SPI0_REGS.con   = SPI0_REGS.con & ~spi_enable;
-    SFC_REGS.con    = SFC_REGS.con | sfc_enable;
-    SPI0_REGS.con   = saved.spi_con & ~spi_enable;
-    SPI0_REGS.baud  = saved.spi_baud;
-    IOMAP_REGS.con0 = saved.iomap_con0;
-    IOMAP_REGS.con1 = saved.iomap_con1;
-    PORTC_REGS.out  = saved.pc_out;
-    PORTC_REGS.pu   = saved.pc_pu;
-    PORTC_REGS.pd   = saved.pc_pd;
-    PORTC_REGS.dir  = saved.pc_dir;
-    PORTD_REGS.out  = saved.pd_out;
-    PORTD_REGS.pu   = saved.pd_pu;
-    PORTD_REGS.pd   = saved.pd_pd;
-    PORTD_REGS.dir  = saved.pd_dir;
-    local_irq_enable_rom();
 }
 
 // the flash out of the continuous read mode the sfc may keep it in (mode bits not 0xa0 with cs low);
@@ -248,102 +180,118 @@ RAM auto enter_continuous() -> void {
     cs(true);
 }
 
-RAM auto busy() -> bool {
-    cs(false);
-    write_byte(cmd_status);
-    const auto status = read_byte();
-    cs(true);
-    return status & 1;
+// the sdk's enter_spi_code() + sfc_suspend(1): interrupts off, the sfc idle and off, cs driven high,
+// then the pins and SPI0 as the rom's flash init sets them (the download mode leaves clk an input)
+RAM auto suspend() -> void {
+    local_irq_disable_rom();
+    asm volatile("csync");
+    port  = IOMAP_REGS.con1 & hw::iomap::con1::flash_port_b ? 1 : 0;
+    saved = Saved{
+        PORTC_REGS.out, PORTC_REGS.dir, PORTC_REGS.pu, PORTC_REGS.pd,
+        PORTD_REGS.out, PORTD_REGS.dir, PORTD_REGS.pu, PORTD_REGS.pd,
+        SPI0_REGS.con, SPI0_REGS.baud, IOMAP_REGS.con0, IOMAP_REGS.con1};
+    while(!(DSP_REGS.con & hw::dsp::con::cache_idle)) {
+    }
+    while(SFC_REGS.con & hw::sfc::con::busy) {
+    }
+    auto&      r    = cs_regs();
+    const auto mask = cs_mask();
+    // cs pulled up while the sfc lets go of it
+    r.pu         = r.pu | mask;
+    r.dir        = r.dir | mask;
+    SFC_REGS.con = SFC_REGS.con & ~hw::sfc::con::enable;
+    r.out        = r.out | mask;
+    r.dir        = r.dir & ~mask;
+    r.pu         = r.pu & ~mask;
+    // clk out, do / di / hold in with pull-ups
+    auto& d = PORTD_REGS;
+    d.pu    = d.pu & ~1u;
+    d.pd    = d.pd & ~1u;
+    d.dir   = d.dir & ~1u;
+    input_pull_up(d, 1 << 1);
+    input_pull_up(port == 0 ? PORTD_REGS : PORTC_REGS, 1 << 2);
+    input_pull_up(PORTC_REGS, 1 << 4);
+    SPI0_REGS.con    = spi_con_flash;
+    SPI0_REGS.baud   = spi_baud;
+    IOMAP_REGS.con0  = port == 0 ? IOMAP_REGS.con0 & ~iomap0_spi0_port_b : IOMAP_REGS.con0 | iomap0_spi0_port_b;
+    IOMAP_REGS.con1  = IOMAP_REGS.con1 | iomap1_spi0_single;
+    SPI0_REGS.con    = SPI0_REGS.con | spi_enable;
+    saved.continuous = exit_continuous();
+}
+
+// the rom's sfc_resume(1)
+RAM auto resume() -> void {
+    if(saved.continuous) {
+        enter_continuous();
+    }
+    SPI0_REGS.con   = SPI0_REGS.con & ~spi_enable;
+    SFC_REGS.con    = SFC_REGS.con | hw::sfc::con::enable;
+    SPI0_REGS.con   = saved.spi_con & ~spi_enable;
+    SPI0_REGS.baud  = saved.spi_baud;
+    IOMAP_REGS.con0 = saved.iomap_con0;
+    IOMAP_REGS.con1 = saved.iomap_con1;
+    PORTC_REGS.out  = saved.pc_out;
+    PORTC_REGS.pu   = saved.pc_pu;
+    PORTC_REGS.pd   = saved.pc_pd;
+    PORTC_REGS.dir  = saved.pc_dir;
+    PORTD_REGS.out  = saved.pd_out;
+    PORTD_REGS.pu   = saved.pd_pu;
+    PORTD_REGS.pd   = saved.pd_pd;
+    PORTD_REGS.dir  = saved.pd_dir;
+    local_irq_enable_rom();
 }
 
 RAM auto wait_ready() -> bool {
     for(auto i = u32(0); i < busy_polls; i += 1) {
-        if(!busy()) {
+        cs(false);
+        write_byte(cmd_status);
+        const auto status = read_byte();
+        cs(true);
+        if(!(status & 1)) {
             return true;
         }
     }
     return false;
 }
 
-RAM auto read_raw(const u32 addr, u8* const buf, const usize size) -> void {
+// cmd, head (see write_head), then size bytes in
+RAM auto read_raw(const u8 cmd, const u32 head, const usize head_size, u8* const buf, const usize size) -> void {
     suspend();
-    const auto continuous = exit_continuous();
     cs(false);
-    write_byte(cmd_fast_read);
-    send_addr(addr);
-    read_byte(); // dummy
+    write_byte(cmd);
+    write_head(head, head_size);
     for(auto i = usize(0); i < size; i += 1) {
         buf[i] = read_byte();
     }
     cs(true);
-    if(continuous) {
-        enter_continuous();
-    }
     resume();
 }
 
-RAM auto erase_raw(const u32 addr) -> bool {
+// write enable, then cmd with the address and data (none for an erase), then the wait for the flash
+RAM auto write_raw(const u8 cmd, const u32 addr, const u8* const data, const usize size) -> bool {
     suspend();
-    const auto continuous = exit_continuous();
-    command(cmd_write_enable);
     cs(false);
-    write_byte(cmd_erase_4k);
-    send_addr(addr);
+    write_byte(cmd_write_enable);
     cs(true);
-    const auto ok = wait_ready();
-    if(continuous) {
-        enter_continuous();
-    }
-    resume();
-    return ok;
-}
-
-// within one page
-RAM auto program_raw(const u32 addr, const u8* const data, const usize size) -> bool {
-    suspend();
-    const auto continuous = exit_continuous();
-    command(cmd_write_enable);
     cs(false);
-    write_byte(cmd_program);
-    send_addr(addr);
+    write_byte(cmd);
+    write_head(addr << 8, 3);
     for(auto i = usize(0); i < size; i += 1) {
         write_byte(data[i]);
     }
     cs(true);
     const auto ok = wait_ready();
-    if(continuous) {
-        enter_continuous();
-    }
     resume();
     return ok;
-}
-
-// command, dummy bytes, then size bytes
-RAM auto read_reg(const u8 cmd, const usize dummy, u8* const buf, const usize size) -> void {
-    suspend();
-    const auto continuous = exit_continuous();
-    cs(false);
-    write_byte(cmd);
-    for(auto i = usize(0); i < dummy; i += 1) {
-        write_byte(0);
-    }
-    for(auto i = usize(0); i < size; i += 1) {
-        buf[i] = read_byte();
-    }
-    cs(true);
-    if(continuous) {
-        enter_continuous();
-    }
-    resume();
 }
 } // namespace
 
 auto read(const u32 addr, u8* const buf, const usize size) -> void {
-    read_raw(addr, buf, size);
+    read_raw(cmd_fast_read, addr << 8, 4, buf, size); // the address, a dummy byte
 }
 
 auto erase_sector(const u32 addr) -> bool {
-    return erase_raw(addr & ~(sector_size - 1));
+    return write_raw(cmd_erase_4k, addr & ~(sector_size - 1), nullptr, 0);
 }
 
 auto program(u32 addr, const u8* data, usize size) -> bool {
@@ -352,7 +300,7 @@ auto program(u32 addr, const u8* data, usize size) -> bool {
     while(size > 0) {
         const auto n = noxx::min(usize(page_size - addr % page_size), size);
         memcpy(page.data, data, n);
-        if(!program_raw(addr, page.data, n)) {
+        if(!write_raw(cmd_program, addr, page.data, n)) {
             return false;
         }
         addr += n;
@@ -363,12 +311,12 @@ auto program(u32 addr, const u8* data, usize size) -> bool {
 }
 
 auto read_uid(u8* const uid) -> void {
-    read_reg(cmd_read_uid, 4, uid, uid_size);
+    read_raw(cmd_read_uid, 0, 4, uid, uid_size); // 4 dummy bytes
 }
 
 auto read_id() -> u32 {
     auto id = noxx::Array<u8, 3>::uninit();
-    read_reg(cmd_read_id, 0, id.data, 3);
+    read_raw(cmd_read_id, 0, 0, id.data, 3);
     return u32(id[0]) << 16 | u32(id[1]) << 8 | id[2];
 }
 
@@ -380,7 +328,7 @@ auto state() -> State {
         .spi_con    = SPI0_REGS.con,
         .spi_baud   = SPI0_REGS.baud,
         .iomap_con1 = IOMAP_REGS.con1,
-        .port       = IOMAP_REGS.con1 & iomap1_flash_port_b ? 1u : 0u,
+        .port       = IOMAP_REGS.con1 & hw::iomap::con1::flash_port_b ? 1u : 0u,
     };
 }
 } // namespace flash

@@ -19,8 +19,8 @@ struct BootInfo {
 };
 auto boot_info() -> BootInfo;
 
-// called by the idle loop (coop::idle): clears the watchdog and marks the boot healthy after a while
-// (the flashed firmware, nothing in the ram run)
+// called by the idle loop (coop::idle): clears the watchdog (the flashed firmware, the ram run after
+// take_over()) and marks the boot healthy after a while (the flashed firmware)
 auto service(u64 now) -> void;
 
 // this boot is fine (not counted as a crash), e.g. before a deliberate soft-off
