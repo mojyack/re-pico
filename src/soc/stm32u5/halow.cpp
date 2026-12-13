@@ -81,11 +81,10 @@ auto prepare_pins_for_halow() -> bool {
             return true;
         }
     }
-    ensure(false); // spi stuck in mode fault
-    return false;
+    ensure(false, "spi stuck in mode fault");
 }
 
 extern "C" auto halow_irq_handler() -> void {
-    EXTI_REGS.falling_pending = 1 << lines[u8(halow::Pin::Irq)].pin;
+    EXTI_REGS.falling_pending = 1 << CONFIG_HALOW_PIN_IRQ.pin;
     halow::chip_irq_event.notify();
 }

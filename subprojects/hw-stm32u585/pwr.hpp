@@ -11,7 +11,7 @@ struct VoltageScaling {
                                               Range4, 0,
                                               Range3, 1,
                                               Range2, 2,
-                                              Range1, 3, );                               // VoltageScalingVOS
+                                              Range1, 3, );
     constexpr static auto BoostEnable = FIELD(0b0000'0000'0000'0100'0000'0000'0000'0000); // EPOD booster, required for >55MHz
 };
 

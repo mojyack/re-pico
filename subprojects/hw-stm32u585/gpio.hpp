@@ -50,10 +50,11 @@ struct Regs {
 static_assert(sizeof(Regs) == 0x30 + 4);
 
 // field placement helpers
-constexpr auto mode(const u32 pin, const u32 mode) -> u32 {
-    return mode << (pin * 2);
+// mode, output_speed, pull
+constexpr auto two_bits(const u32 pin, const u32 value) -> u32 {
+    return value << (pin * 2);
 }
-constexpr auto mode_mask(const u32 pin) -> u32 {
+constexpr auto two_bits_mask(const u32 pin) -> u32 {
     return 0b11 << (pin * 2);
 }
 constexpr auto alt_function(const u32 pin, const u32 af) -> u32 {
@@ -64,12 +65,5 @@ constexpr auto alt_function_mask(const u32 pin) -> u32 {
 }
 } // namespace hw::gpio
 
-#define GPIOA_REGS (*(hw::gpio::Regs*)(GPIOA_BASE))
-#define GPIOB_REGS (*(hw::gpio::Regs*)(GPIOB_BASE))
-#define GPIOC_REGS (*(hw::gpio::Regs*)(GPIOC_BASE))
-#define GPIOD_REGS (*(hw::gpio::Regs*)(GPIOD_BASE))
-#define GPIOE_REGS (*(hw::gpio::Regs*)(GPIOE_BASE))
-#define GPIOF_REGS (*(hw::gpio::Regs*)(GPIOF_BASE))
-#define GPIOG_REGS (*(hw::gpio::Regs*)(GPIOG_BASE))
-#define GPIOH_REGS (*(hw::gpio::Regs*)(GPIOH_BASE))
-#define GPIOI_REGS (*(hw::gpio::Regs*)(GPIOI_BASE))
+// port 0..8 = A..I
+#define GPIO_REGS(port) (*(hw::gpio::Regs*)(GPIOA_BASE + (GPIOB_BASE - GPIOA_BASE) * (port)))

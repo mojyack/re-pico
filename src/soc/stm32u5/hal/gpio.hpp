@@ -1,8 +1,6 @@
 #pragma once
 #include <hal/gpio.hpp>
 
-#include "../hw/gpio.hpp"
-
 namespace gpio {
 enum class Port : u8 {
     A = 0,
@@ -28,10 +26,6 @@ enum class Speed : u8 {
     High,
     VeryHigh,
 };
-
-inline auto regs(const Line& line) -> hw::gpio::Regs& {
-    return *(hw::gpio::Regs*)(GPIOA_BASE + (GPIOB_BASE - GPIOA_BASE) * u32(line.port));
-}
 
 // switch the line to the alternate function af
 auto configure_alt(const Line& line, u8 af) -> void;

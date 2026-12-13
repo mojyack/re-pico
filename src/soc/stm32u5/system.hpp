@@ -1,6 +1,8 @@
-// common routines between firmware and bootloader
+// shared by the firmware (startup.cpp) and the bootloader (boot.cpp)
 #pragma once
-#include <console.hpp>
 
+// the reset handler, startup.cpp or boot.cpp
+extern "C" [[noreturn]] auto entry() -> void;
+
+// memory, vector table, leds, clocks, the console on the uart, systick
 auto init_system() -> void;
-auto wait_for_bit(cv32& reg, const u32 mask) -> void;

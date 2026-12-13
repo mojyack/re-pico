@@ -1,4 +1,3 @@
-#include <noxx/bits.hpp>
 #include <noxx/macros/join.hpp>
 
 #include "../hw/scb.hpp"

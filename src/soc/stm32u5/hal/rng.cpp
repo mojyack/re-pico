@@ -1,21 +1,10 @@
 #include <hal/rng.hpp>
-#include <noxx/bits.hpp>
 #include <noxx/macros/join.hpp>
 
 #include "../hw/rcc.hpp"
 #include "../hw/rng.hpp"
 
 namespace rng {
-namespace {
-
-// discard one word and reseed after a seed error (RM0456 §33.3.7)
-auto recover_seed_error() -> void {
-    RNG_REGS.status = ~u32(COMBINE(hw::rng::Status, ::SeedErrInt, ::ClkErrInt));
-    RNG_REGS.control &= ~hw::rng::Control::RngEn;
-    RNG_REGS.control |= hw::rng::Control::RngEn;
-}
-} // namespace
-
 auto init() -> void {
     // HSI48 is the RNG kernel clock (RNGSEL = 0, the reset default in CCIPR2)
     RCC_REGS.control |= hw::rcc::Control::HSI48On;
@@ -32,7 +21,10 @@ auto fill(const noxx::Span<u8> out) -> bool {
         auto guard = u32(0);
         while(!(RNG_REGS.status & hw::rng::Status::DataReady)) {
             if(RNG_REGS.status & (COMBINE(hw::rng::Status, ::SeedErr, ::ClockErr))) {
-                recover_seed_error();
+                // clear the error and reseed (RM0456 §33.3.7)
+                RNG_REGS.status = ~u32(COMBINE(hw::rng::Status, ::SeedErrInt, ::ClkErrInt));
+                RNG_REGS.control &= ~hw::rng::Control::RngEn;
+                RNG_REGS.control |= hw::rng::Control::RngEn;
             }
             guard += 1;
             if(guard > 1'000'000) {

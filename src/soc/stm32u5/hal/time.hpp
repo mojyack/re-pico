@@ -1,3 +1,4 @@
+#pragma once
 #include <hal/time.hpp>
 
 namespace time {
