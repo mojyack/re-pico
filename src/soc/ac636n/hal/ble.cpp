@@ -9,12 +9,6 @@
 #include "time.hpp"
 
 namespace ble {
-// LL_CONNECTION_UPDATE_IND and LL_CHANNEL_MAP_IND, applied from the rx interrupt (below): a task held up
-// (a p-256 multiplication, a flash erase) must not let an instant pass. false: the instant has passed (the
-// connection is lost)
-auto conn_update(const ConnParams& params, u16 instant) -> bool;
-auto channel_map_update(const u8 (&channels)[5], u16 instant) -> bool;
-
 namespace {
 using hw::bt::ble;
 using hw::bt::mdm;
@@ -53,6 +47,8 @@ static_assert(__builtin_offsetof(BleParam, tx_pwer) == 0x120);
 // the data of a buffer is preceded by 20 bytes (the sdk's ble_rx / ble_tx headers; ble_rx.head[4] just
 // before the data may be written by the hardware), 4-byte aligned.
 constexpr auto hw_id     = u32(0);
+constexpr auto event_irq = 1u << hw_id; // in irq_en / irq_clr / irq_pnd / irq_en2
+constexpr auto rx_irq    = 0x100u << hw_id;
 constexpr auto fp_off    = u32(0x40);
 constexpr auto rx_off    = u32(0x190);
 constexpr auto rx_stride = u32(20 + 256);
@@ -102,15 +98,17 @@ auto anchor_get(const u32 idx) -> u32 {
 // __set_hw_irq
 auto set_hw_irq(const bool en) -> void {
     auto       lock = irq::Lock();
-    const auto e    = en ? 1u : 0u;
+    const auto set  = [en](const u32 reg, const u32 bit) {
+        ble(reg) = en ? ble(reg) | bit : ble(reg) & ~bit;
+    };
     if(en) {
-        ble(br::irq_clr) = (ble(br::irq_clr) & ~(1u << hw_id)) | e << hw_id;
-        ble(br::irq_clr) = (ble(br::irq_clr) & ~(0x100u << hw_id)) | e << (hw_id + 8);
-        ble(br::irq_en2) = (ble(br::irq_en2) & ~(0x100u << hw_id)) | e << (hw_id + 8);
+        set(br::irq_clr, event_irq);
+        set(br::irq_clr, rx_irq);
+        set(br::irq_en2, rx_irq);
     }
-    ble(br::irq_en)  = (ble(br::irq_en) & ~(1u << hw_id)) | e << hw_id;
-    ble(br::irq_en)  = (ble(br::irq_en) & ~(0x100u << hw_id)) | e << (hw_id + 8);
-    ble(br::irq_en2) = (ble(br::irq_en2) & ~(1u << hw_id)) | e << hw_id;
+    set(br::irq_en, event_irq);
+    set(br::irq_en, rx_irq);
+    set(br::irq_en2, event_irq);
 }
 
 // ble_hw_enable(hw, 1) after the state is set: the interrupts, the anchor counter from 0
@@ -186,14 +184,14 @@ auto set_interval(const u32 interval_us) -> void {
     anchor_set(15, 1u << 15 | slots >> 16);
 }
 
-// __set_hw_state: 2 advertising, 7 slave (6 master, 1 scanning, 3 initiating)
-auto set_hw_state(const u32 hw_state, const u32 latency_en, const u32 latency) -> void {
-    anchor_set(2, hw_state << 12 | latency_en << 11 | latency);
+// __set_hw_state: 2 advertising, 7 slave (6 master, 1 scanning, 3 initiating); latency_en = latency != 0
+auto set_hw_state(const u32 hw_state, const u32 latency) -> void {
+    anchor_set(2, hw_state << 12 | (latency != 0 ? 1u << 11 : 0) | latency);
 }
 
-// __set_winoffset (625 us slots, 0 = none)
-auto set_winoffset(const u32 slots) -> void {
-    anchor_set(4, slots != 0 ? slots | 0x8000 : 0);
+// __set_winoffset of a connection's window offset (1.25 ms, 0 = none): 625 us slots - 1
+auto set_winoffset(const u32 win_offset) -> void {
+    anchor_set(4, win_offset != 0 ? (win_offset * 2 - 1) | 0x8000 : 0);
 }
 
 // __set_latency_enable / __set_latency_disable: the hardware may skip events (up to the latency) or not
@@ -239,7 +237,7 @@ auto set_widen_drift(const u32 widen, const u32 win) -> bool {
     return true;
 }
 
-// le_hw_open's __set_hw_frame_init_4_2 and the local address (__set_local_addr)
+// __set_hw_frame_init_4_2 and the local address (__set_local_addr)
 auto local_addr   = noxx::Array<u8, 6>();
 auto local_random = true;
 
@@ -257,15 +255,17 @@ auto frame_init() -> void {
     f.txptr[0]                               = 1;
     f.txptr[1]                               = 1;
     f.intframe                               = 6;
-    f.tx_pwer                                = bt_rf::tx_power(6);
-    f.tx_set                                 = bt_rf::tx_set(6);
-    f.pll_comp                               = 0; // no crystal offset
-    f.rfpriocntl                             = 0x101;
-    f.rfpriostat                             = 1;
-    f.txdhdr[0]                              = 1;
-    f.txdhdr[1]                              = 1;
-    f.rxmaxbuf                               = 255;
-    f.ifscnt                                 = 0x8295;
+    // the sdk's TXPWR_table / TXSET_table at level 6 of 0..9 (TXPWR is the same at every level, TXSET bits
+    // 8-19 are (1 << (level + 3)) - 2)
+    f.tx_pwer    = 0x73a2d1;
+    f.tx_set     = 0xf1fef2;
+    f.pll_comp   = 0; // no crystal offset
+    f.rfpriocntl = 0x101;
+    f.rfpriostat = 1;
+    f.txdhdr[0]  = 1;
+    f.txdhdr[1]  = 1;
+    f.rxmaxbuf   = 255;
+    f.ifscnt     = 0x8295;
     set_channel_map(all_channels.data);
     f.format    = f.format | 8;
     f.localadrl = u16(local_addr[1] << 8 | local_addr[0]);
@@ -350,7 +350,9 @@ auto window           = u32(0);
 auto widen_auto       = u32(0);
 auto evts_since_start = u32(0);
 
-// a pending connection update or channel map update, applied by the event interrupt before its instant
+// a pending connection update or channel map update, applied (apply_pending) by the event interrupt of the
+// event before its instant, or at once by the rx interrupt if that one has passed (the instant is the event in
+// progress)
 struct Pending {
     bool       update;
     u16        update_instant;
@@ -376,15 +378,9 @@ auto hold_latency(const u16 n) -> void {
     }
 }
 
-// ble_latency_manualhold: no skipping from now on
-auto latency_manual_hold() -> void {
-    if(latency_on) {
-        set_latency_skip(false);
-    }
-}
-
-auto trace_buf = noxx::Array<Trace, trace_size>();
-auto trace_n   = u32(0);
+constexpr auto trace_size = u32(512);
+auto           trace_buf  = noxx::Array<Trace, trace_size>();
+auto           trace_n    = u32(0);
 
 auto trace(const char kind, const u16 a, const u16 b, const u8 ch = 0) -> void {
     if(trace_n < trace_size) {
@@ -393,20 +389,22 @@ auto trace(const char kind, const u16 a, const u16 b, const u8 ch = 0) -> void {
     }
 }
 
-auto set_adv_tx(const AdvPdu& pdu, const u32 slot) -> void {
-    auto& f = fp();
-    auto  d = tx_data(&pdu == &adv_pdu[0] ? 0 : 1);
+// adv_pdu[i] in the tx buffer i, sent from `slot`
+auto set_adv_tx(const u32 i, const u32 slot) -> void {
+    auto&       f   = fp();
+    const auto& pdu = adv_pdu[i];
+    const auto  d   = tx_data(i);
     __builtin_memcpy(d, pdu.data, pdu.len);
     f.txptr[slot]  = off(d);
     f.txahdr[slot] = u16(pdu.type | (local_random ? 1 << 4 : 0)); // TxAdd
     f.txdhdr[slot] = u16(pdu.len << 8 | (f.txdhdr[slot] & 4));
 }
 
-// ll_slave_cal_widening: the master's sca and 500 ppm of ours over interval * (latency + 1), in us
-auto cal_widening(const ConnParams& p) -> u32 {
+// ll_slave_cal_widening: the master's sca and 500 ppm of ours over `units` of 1.25 ms, in us
+auto widening_over(const u8 hop_sca, const u32 units) -> u32 {
     constexpr auto master_sca = noxx::Array<u16, 8>{{500, 250, 150, 100, 75, 50, 30, 20}};
-    const auto     sca        = u32(master_sca[p.hop_sca >> 5]) + 500;
-    return 2 * (u32(p.interval) * 1250 * sca * (u32(p.latency) + 1) / 1'000'000) + 2;
+    const auto     sca        = u32(master_sca[hop_sca >> 5]) + 500;
+    return 2 * (units * 1250 * sca / 1'000'000) + 2;
 }
 
 auto end_connection(const Lost reason) -> void {
@@ -422,7 +420,7 @@ auto connect_start(const u8* const data, const u8 txadd) -> void {
     __builtin_memcpy(peer_addr.data, data, 6);
     peer_type = txadd;
     __builtin_memcpy(&conn, data + 12, sizeof(conn));
-    widening = cal_widening(conn);
+    widening = widening_over(conn.hop_sca, u32(conn.interval) * (u32(conn.latency) + 1));
 
     auto& f = fp();
     set_prio(28);
@@ -442,10 +440,10 @@ auto connect_start(const u8* const data, const u8 txadd) -> void {
     f.txbufcntl[1] = f.txbufcntl[1] | 1;
     f.anchor       = (f.anchor & 0x8000) | 4; // __set_conn_dead_times, 1M phy
     anchor_set(5, 0);                         // no instant
-    set_winoffset(conn.win_offset != 0 ? conn.win_offset * 2 - 1 : 0);
+    set_winoffset(conn.win_offset);
     latency_on = conn.latency != 0;
     hold_cnt   = 0;
-    set_hw_state(7, latency_on ? 1 : 0, conn.latency);
+    set_hw_state(7, conn.latency);
     set_widen(widening);
     anchor_set(8, 0); // no advertising delay
     anchor_set(3, 0);
@@ -523,6 +521,62 @@ auto tx_process() -> void {
     }
 }
 
+// the instant is the next event or later
+auto before_instant(const u16 evt, const u16 instant) -> bool {
+    return u16(instant - evt - 1) < 0x7fff;
+}
+
+// le_hw_ioctrl(7) for the slave at the event before the instant
+auto apply_update() -> void {
+    const auto& p = pending.params;
+    set_winsize(50, u32(p.win_size) * 1250 + 625 + pending.widening_offset);
+    latency_on = p.latency != 0;
+    set_hw_state(7, p.latency);
+    widening = widening_over(p.hop_sca, u32(p.interval) * (u32(p.latency) + 1));
+    if(widening > 500) {
+        widening = 500; // config_btctler_le_slave_conn_update_winden
+    }
+    set_widen(widening);
+    set_winoffset(p.win_offset);
+    set_interval(u32(p.interval) * 1250);
+    set_prio(30);
+    conn.win_size   = p.win_size;
+    conn.win_offset = p.win_offset;
+    conn.interval   = p.interval;
+    conn.latency    = p.latency;
+    conn.timeout    = p.timeout;
+    timeout_us      = u32(p.timeout) * 10'000;
+    reset_window    = true;
+    widen_auto      = 0;
+}
+
+// the pending updates whose instant is the next event (evt: the event that ended)
+auto apply_pending(const u16 evt) -> void {
+    if(pending.update && !before_instant(evt, u16(pending.update_instant - 1))) {
+        pending.update = false;
+        apply_update();
+        trace('u', evt, pending.update_instant);
+    }
+    if(pending.chmap && !before_instant(evt, u16(pending.chmap_instant - 1))) {
+        trace('m', evt, pending.chmap_instant);
+        pending.chmap = false;
+        __builtin_memcpy(conn.channels, pending.channels, 5);
+        set_channel_map(pending.channels);
+    }
+}
+
+// the instant of an update taken from the rx interrupt (a task held up by a p-256 multiplication or a flash
+// erase must not let it pass). false: it has passed, the connection is lost
+auto take_instant(const u16 instant) -> bool {
+    if(!before_instant(evt_count, instant)) {
+        end_connection(Lost::instant);
+        return false;
+    }
+    anchor_set(5, instant);
+    set_prio(30);
+    return true;
+}
+
 // one received pdu of a connection (__hw_rx_buf_process): RXSTAT bits 0-3 1 = good, bit 8 = it acknowledged
 // ours. RXDHDR: llid bits 0-1, nesn 2, sn 3, md 4, length 8-15
 auto conn_rx(const u32 slot) -> void {
@@ -578,25 +632,36 @@ auto conn_rx(const u32 slot) -> void {
         len  = u8(len - 4);
         data = buf.data;
     }
+    // LL_CONNECTION_UPDATE_IND and LL_CHANNEL_MAP_IND are applied here (and queued for the host's log)
+    const auto get16 = [data](const usize i) { return u16(data[i] | data[i + 1] << 8); };
     if(llid == 3 && len == 12 && data[0] == 0x00) {
-        auto       p     = conn;
-        const auto get16 = [data](const usize i) { return u16(data[i] | data[i + 1] << 8); };
-        p.win_size       = data[1];
-        p.win_offset     = get16(2);
-        p.interval       = get16(4);
-        p.latency        = get16(6);
-        p.timeout        = get16(8);
-        if(!conn_update(p, get16(10))) {
+        const auto instant = get16(10);
+        if(!take_instant(instant)) {
             return;
         }
+        auto& p      = pending.params;
+        p            = conn;
+        p.win_size   = data[1];
+        p.win_offset = get16(2);
+        p.interval   = get16(4);
+        p.latency    = get16(6);
+        p.timeout    = get16(8);
+        // the receive window of the first event: the drift over the old interval and the window offset
+        const auto drift        = widening_over(conn.hop_sca, u32(conn.interval) + p.win_offset);
+        pending.widening_offset = widening > drift ? widening + drift : 0;
+        pending.update_instant  = instant;
+        pending.update          = true;
+        apply_pending(evt_count);
     } else if(llid == 3 && len == 8 && data[0] == 0x01) {
-        auto map = noxx::Array<u8, 5>::uninit();
-        __builtin_memcpy(map.data, data + 1, 5);
-        if(!channel_map_update(map.data, u16(data[6] | data[7] << 8))) {
+        const auto instant = get16(6);
+        if(!take_instant(instant)) {
             return;
         }
+        __builtin_memcpy(pending.channels, data + 1, 5);
+        pending.chmap_instant = instant;
+        pending.chmap         = true;
+        apply_pending(evt_count);
     }
-    // (the two above are queued for the host's log)
     const auto pdu = rx_queue.back();
     if(pdu == nullptr || len > max_payload) {
         stats_.rx_drop += 1;
@@ -614,10 +679,10 @@ auto conn_rx(const u32 slot) -> void {
 
 [[gnu::interrupt]] auto rx_isr() -> void {
     const auto pnd = ble(br::irq_en) & ble(br::irq_pnd);
-    if(!(pnd & 0x100u << hw_id)) {
+    if(!(pnd & rx_irq)) {
         return;
     }
-    ble(br::irq_clr) = ble(br::irq_clr) | 0x100u << hw_id;
+    ble(br::irq_clr) = ble(br::irq_clr) | rx_irq;
     auto& f          = fp();
     if(state_ == State::advertising) {
         // the pdu is in the slot before RXTOG, the pointer stays
@@ -653,7 +718,7 @@ auto conn_rx(const u32 slot) -> void {
             break;
         }
     }
-    for(auto i = 0u; i < 2; i += 1) {
+    for(auto i = 0u; i < 2 && state_ == State::connected; i += 1) { // a pdu may end the connection
         if(cntl[i]) {
             const auto slot = tog ^ i;
             conn_rx(slot);
@@ -663,47 +728,18 @@ auto conn_rx(const u32 slot) -> void {
     tx_process();
 }
 
-// the instant is the next event or later
-auto before_instant(const u16 evt, const u16 instant) -> bool {
-    return u16(instant - evt - 1) < 0x7fff;
-}
-
-// le_hw_ioctrl(7) for the slave at the event before the instant
-auto apply_update() -> void {
-    const auto& p = pending.params;
-    set_winsize(50, u32(p.win_size) * 1250 + 625 + pending.widening_offset);
-    latency_on = p.latency != 0;
-    set_hw_state(7, latency_on ? 1 : 0, p.latency);
-    widening = cal_widening(p);
-    if(widening > 500) {
-        widening = 500; // config_btctler_le_slave_conn_update_winden
-    }
-    set_widen(widening);
-    set_winoffset(p.win_offset != 0 ? p.win_offset * 2 - 1 : 0);
-    set_interval(u32(p.interval) * 1250);
-    set_prio(30);
-    conn.win_size   = p.win_size;
-    conn.win_offset = p.win_offset;
-    conn.interval   = p.interval;
-    conn.latency    = p.latency;
-    conn.timeout    = p.timeout;
-    timeout_us      = u32(p.timeout) * 10'000;
-    reset_window    = true;
-    widen_auto      = 0;
-}
-
 [[gnu::interrupt]] auto event_isr() -> void {
     const auto pnd = ble(br::irq_en) & ble(br::irq_pnd);
-    if(!(pnd & 1u << hw_id)) {
+    if(!(pnd & event_irq)) {
         return;
     }
-    ble(br::irq_clr) = ble(br::irq_clr) | 1u << hw_id;
+    ble(br::irq_clr) = ble(br::irq_clr) | event_irq;
     stats_.events += 1;
     if(state_ == State::advertising) {
         // refill both tx slots, the current one (TXTOG) with the advertisement
         const auto tog = u32(fp().txtog & 1);
-        set_adv_tx(adv_pdu[0], tog);
-        set_adv_tx(adv_pdu[1], tog ^ 1);
+        set_adv_tx(0, tog);
+        set_adv_tx(1, tog ^ 1);
         set_prio(26);
         return;
     }
@@ -722,17 +758,7 @@ auto apply_update() -> void {
     }
     rx_in_event    = false;
     acked_in_event = false;
-    if(pending.update && !before_instant(evt, u16(pending.update_instant - 1))) {
-        pending.update = false;
-        apply_update();
-        trace('u', evt, pending.update_instant);
-    }
-    if(pending.chmap && !before_instant(evt, u16(pending.chmap_instant - 1))) {
-        trace('m', evt, pending.chmap_instant);
-        pending.chmap = false;
-        __builtin_memcpy(conn.channels, pending.channels, 5);
-        set_channel_map(pending.channels);
-    }
+    apply_pending(evt);
     if(latency_on) {
         // every event while something is to be sent, after one without an acknowledgement, and before
         // an instant (the event before it applies the change)
@@ -789,13 +815,7 @@ auto init(const u8 (&addr)[6], const bool random) -> void {
     ble(0x14)                      = (ble(0x14) & ~0xffu) | 30;
     ble(0x18)                      = (ble(0x18) & ~0xffu) | 20;
     ble(0x18)                      = (ble(0x18) & ~0xff00u) | 0x1400;
-    // le_hw_open: ble_hw_alloc (clear the anchors), the entity, __set_hw_frame_init_4_2
-    for(auto i = 0u; i < 17; i += 1) {
-        anchor_set(i, 0);
-    }
-    frame_init();
     hw_disable();
-    state_ = State::idle;
     irq::install(39, 2, event_isr);
     irq::install(38, 2, rx_isr);
 }
@@ -814,6 +834,7 @@ auto deinit() -> void {
 auto adv_start(const u32 interval_slots, const u8* const adv, const usize adv_len, const u8* const scan_rsp,
                const usize scan_rsp_len) -> void {
     stop();
+    // le_hw_open: ble_hw_alloc (clear the anchors), the entity, __set_hw_frame_init_4_2
     for(auto i = 0u; i < 17; i += 1) {
         anchor_set(i, 0);
     }
@@ -821,26 +842,22 @@ auto adv_start(const u32 interval_slots, const u8* const adv, const usize adv_le
     lost_ = Lost::none;
 
     // ADV_IND (0) and SCAN_RSP (4): AdvA + data
-    const auto al = adv_len > 31 ? 31 : adv_len;
-    const auto sl = scan_rsp_len > 31 ? 31 : scan_rsp_len;
-    adv_pdu[0]    = {.type = 0, .len = u8(6 + al), .data = {}};
-    __builtin_memcpy(adv_pdu[0].data, local_addr.data, 6);
-    __builtin_memcpy(adv_pdu[0].data + 6, adv, al);
-    adv_pdu[1] = {.type = 4, .len = u8(6 + sl), .data = {}};
-    __builtin_memcpy(adv_pdu[1].data, local_addr.data, 6);
-    __builtin_memcpy(adv_pdu[1].data + 6, scan_rsp, sl);
+    const auto set_pdu = [](AdvPdu& pdu, const u8 type, const u8* const data, const usize len) {
+        const auto l = len > 31 ? 31 : len;
+        pdu          = {.type = type, .len = u8(6 + l), .data = {}};
+        __builtin_memcpy(pdu.data, local_addr.data, 6);
+        __builtin_memcpy(pdu.data + 6, data, l);
+    };
+    set_pdu(adv_pdu[0], 0, adv, adv_len);
+    set_pdu(adv_pdu[1], 4, scan_rsp, scan_rsp_len);
 
-    // le_hw_advertising
+    // le_hw_advertising. from frame_init: the advertising access address and crc init, filter policy 0
+    // (FILTERCNTL bits 3-4 clear), OPTCNTL bit 4 clear (match the local address)
     auto& f = fp();
     set_prio(26);
-    f.crcword0 = 0x5555;
-    f.crcword1 = 0x55;
-    f.bdaddr0  = 0xbed6;
-    f.bdaddr1  = 0x8e89;
     set_winsize(50, 50);
     set_interval(interval_slots * 625);
-    f.filtercntl = f.filtercntl & ~0x18;   // filter policy 0
-    f.advidx     = u16(3 << 14 | 2 * 625); // 3 channels, 1.25 ms apart (ADV_IND)
+    f.advidx = u16(3 << 14 | 2 * 625); // 3 channels, 1.25 ms apart (ADV_IND)
     if(interval_slots > 10) {
         anchor_set(8, 0xc000); // the random advertising delay
     }
@@ -848,10 +865,9 @@ auto adv_start(const u32 interval_slots, const u8* const adv, const usize adv_le
     anchor_set(6, 0x4000 | 1 << 8 | 1 << 7 | 37);
     f.rxptr[0] = off(rx_data(0));
     f.rxptr[1] = off(rx_data(1));
-    set_adv_tx(adv_pdu[0], 0);
-    set_adv_tx(adv_pdu[1], 1);
-    f.optcntl = f.optcntl & ~0x10; // match the local address
-    set_hw_state(2, 0, 0);
+    set_adv_tx(0, 0);
+    set_adv_tx(1, 1);
+    set_hw_state(2, 0);
     state_ = State::advertising;
     hw_enable();
     f.format = f.format | 4;
@@ -938,7 +954,9 @@ auto send(const Pdu& pdu) -> bool {
     tx_queue.push();
     tx_process();
     hold_latency(2);
-    latency_manual_hold();
+    if(latency_on) {
+        set_latency_skip(false); // ble_latency_manualhold: no skipping from now on
+    }
     return true;
 }
 
@@ -955,59 +973,8 @@ auto tx_pending() -> usize {
     return tx_queue.size() + (tx_busy[0] ? 1 : 0) + (tx_busy[1] ? 1 : 0);
 }
 
-auto conn_update(const ConnParams& params, const u16 instant) -> bool {
-    auto lock = irq::Lock();
-    if(state_ != State::connected) {
-        return false;
-    }
-    if(!before_instant(evt_count, instant)) {
-        end_connection(Lost::instant);
-        return false;
-    }
-    // the receive window of the first event: the drift over the old interval and the window offset
-    constexpr auto master_sca = noxx::Array<u16, 8>{{500, 250, 150, 100, 75, 50, 30, 20}};
-    const auto     sca        = u32(master_sca[conn.hop_sca >> 5]) + 500;
-    const auto     drift      = 2 * (sca * 1250 * (u32(conn.interval) + params.win_offset) / 1'000'000) + 2;
-    pending.params            = params;
-    pending.widening_offset   = widening > drift ? widening + drift : 0;
-    pending.update_instant    = instant;
-    pending.update            = true;
-    anchor_set(5, instant);
-    set_prio(30);
-    if(!before_instant(evt_count, u16(instant - 1))) {
-        // the instant is the next event
-        pending.update = false;
-        apply_update();
-    }
-    return true;
-}
-
-auto channel_map_update(const u8 (&channels)[5], const u16 instant) -> bool {
-    auto lock = irq::Lock();
-    if(state_ != State::connected) {
-        return false;
-    }
-    if(!before_instant(evt_count, instant)) {
-        end_connection(Lost::instant);
-        return false;
-    }
-    __builtin_memcpy(pending.channels, channels, 5);
-    pending.chmap_instant = instant;
-    pending.chmap         = true;
-    anchor_set(5, instant);
-    set_prio(30);
-    if(!before_instant(evt_count, u16(instant - 1))) {
-        pending.chmap = false;
-        __builtin_memcpy(conn.channels, channels, 5);
-        set_channel_map(channels);
-    }
-    return true;
-}
-
 auto set_session_key(const u8 (&sk)[16], const u8 (&iv)[8]) -> void {
-    auto key = sec::Block();
-    __builtin_memcpy(key.data, sk, 16);
-    auto aes  = crypto::Aes128(key);
+    auto aes  = crypto::Aes128({sk});
     auto lock = irq::Lock();
     enc_aes.emplace(aes);
     __builtin_memcpy(enc_iv.data, iv, 8);

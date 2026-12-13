@@ -56,8 +56,9 @@ auto rx_pending() -> bool;
 auto lost() -> Lost;
 auto stats() -> Stats;
 
-// debugging: a trace of the events of the last connection (kind 'c' start, 'e' event, 'r' rx, 'b' bad rx,
-// 'u' update applied, 'm' map applied, 'l' latency: hold count and anchor 9, 'w' window widened: the widening added, 'x' mic failure: the rx counter)
+// debugging: the first 512 events since boot. kind 'c' connection start, 'e' event, 'r' rx, 'b' bad rx, 'u' update
+// applied, 'm' map applied, 'l' latency: hold count and anchor 9, 'w' window widened: the widening added, 'x' mic
+// failure: the rx counter
 struct Trace {
     u32  t;
     char kind;
@@ -65,6 +66,6 @@ struct Trace {
     u16  a;
     u16  b;
 };
-constexpr auto trace_size = u32(512);
-auto           trace_get(const Trace*& entries) -> u32;
+// the entries so far
+auto trace_get(const Trace*& entries) -> u32;
 } // namespace ble

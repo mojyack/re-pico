@@ -104,13 +104,6 @@ constexpr auto agc_table = noxx::Array<u64, 64>{{
     0x00000f20f8f1,
 }};
 
-constexpr auto txpwr_table = noxx::Array<u32, 10>{{0x73a2d1, 0x73a2d1, 0x73a2d1, 0x73a2d1, 0x73a2d1,
-                                                   0x73a2d1, 0x73a2d1, 0x73a2d1, 0x73a2d1, 0x73a2d1}};
-constexpr auto txset_table = noxx::Array<u32, 10>{{0xf006f2, 0xf00ef2, 0xf01ef2, 0xf03ef2, 0xf07ef2,
-                                                   0xf0fef2, 0xf1fef2, 0xf3fef2, 0xf7fef2, 0xfffef2}};
-// the sdk's bt_get_pwr_max_level for BT_NORMAL
-constexpr auto max_level = u8(9);
-
 // 2400.5 + i MHz / 24 MHz in 24 bit fixed point, rounded (bt_frac_pll_frac_48m / bt_frac_pll_int_48m)
 constexpr auto pll_ratio(const u32 i) -> u32 {
     return ((u64(4801 + 2 * i) << 23) + 12) / 24;
@@ -192,22 +185,30 @@ auto pll_compare() -> u32 {
 }
 
 auto midbank() -> u32 {
+    const auto compare_at = [](const u32 bank) {
+        set_bank(bank);
+        return pll_compare();
+    };
     auto cap_l = u32(0);
-    auto cap_h = u32(0);
-    auto cap_m = u32(0);
     for(auto cap = u32(7); cap < 120; cap += 16) {
-        for(auto i = 0; i < 3; i += 1) {
-            set_bank(i == 0 ? cap : i == 1 ? cap - 7
-                                           : cap + 8);
-            const auto r                      = pll_compare();
-            (i == 0 ? cap_m : i == 1 ? cap_l
-                                     : cap_h) = r;
-        }
+        const auto cap_m = compare_at(cap);
+        cap_l            = compare_at(cap - 7);
+        const auto cap_h = compare_at(cap + 8);
         if(cap_h != cap_m || cap_l != cap_m) {
             return cap;
         }
     }
     return cap_l; // as the sdk does
+}
+
+// the vco bank for a frequency in 1 MHz steps from 2280 MHz (u8: f - 2280 = (f + 24) mod 256)
+auto pll_bank(const u8 freq) -> u8 {
+    for(auto i = 1; i < 63; i += 1) {
+        if(bank_limit[i] > freq) {
+            return u8(bank_limit[63] + 1 - i);
+        }
+    }
+    return 0;
 }
 
 auto bank_scan(const u32 freq) -> u8 {
@@ -225,35 +226,21 @@ auto bank_scan(const u32 freq) -> u8 {
     auto prev_l = u32(0);
     for(auto i = 0; i < 63; i += 1) {
         set_bank(u32(bank_limit[63] - i));
+        // from the previous dat_l up to the first comparison 1 (or 240), dat_l: the last comparison 2
         auto dat   = prev_l;
         auto dat_l = prev_l;
-        auto dat_h = u32(0);
-        while(true) {
+        for(;; dat += 1) {
             set_freq(dat * 10 + 22800);
             const auto r = pll_compare();
-            if(r == 1) {
-                dat_h = dat;
-                break;
-            }
-            const auto next = dat + 1;
             if(r == 2) {
-                if(next > 240) {
-                    dat_h = 240;
-                    dat_l = 240;
-                    break;
-                }
                 dat_l = dat;
-                dat   = next;
-            } else {
-                if(next > 240) {
-                    dat_h = 240;
-                    break;
-                }
-                dat = next;
+            }
+            if(r == 1 || dat >= 240) {
+                break;
             }
         }
         bank_limit[i] = u8((prev_h + 3 + dat_l) >> 1);
-        prev_h        = dat_h;
+        prev_h        = dat;
         prev_l        = dat_l;
     }
 
@@ -330,27 +317,18 @@ auto s16_of(const u32 v) -> i32 {
     return i32(v << 8) >> 16;
 }
 
-// the power of the tone at the modem's tx loopback (mdm 0x1d0 / 0x1d4), after a restart of the measure
-auto tx_measure(const u32 wait) -> u32 {
-    mdm(0x1c0) = mdm(0x1c0) & ~0x2'0000u;
+// the power of the tone at the modem's loopback after a restart of the measure: tx (mdm 0x1d0 / 0x1d4) or rx
+// (mdm 0x1dc / 0x1e0)
+auto measure(const bool rx, const u32 wait) -> u32 {
+    const auto run  = rx ? 0x200'0000u : 0x2'0000u;
+    const auto stat = rx ? 0x1d8u : 0x1ccu; // the i and q results follow
+    mdm(0x1c0)      = mdm(0x1c0) & ~run;
     spin(wait);
-    mdm(0x1c0) = mdm(0x1c0) | 0x2'0000;
-    while(mdm(0x1cc) & 0x400'0000) {
+    mdm(0x1c0) = mdm(0x1c0) | run;
+    while(mdm(stat) & 0x400'0000) {
     }
-    const auto i = s16_of(mdm(0x1d0));
-    const auto q = s16_of(mdm(0x1d4));
-    return u32(i * i) + u32(q * q);
-}
-
-// the same on the rx side (mdm 0x1dc / 0x1e0)
-auto rx_measure(const u32 wait) -> u32 {
-    mdm(0x1c0) = mdm(0x1c0) & ~0x200'0000u;
-    spin(wait);
-    mdm(0x1c0) = mdm(0x1c0) | 0x200'0000;
-    while(mdm(0x1d8) & 0x400'0000) {
-    }
-    const auto i = s16_of(mdm(0x1dc));
-    const auto q = s16_of(mdm(0x1e0));
+    const auto i = s16_of(mdm(stat + 4));
+    const auto q = s16_of(mdm(stat + 8));
     return u32(i * i) + u32(q * q);
 }
 
@@ -388,13 +366,8 @@ auto trim_mdm_on() -> void {
     mset(0x7c, 4);
 }
 
-// the tx loopback for the tx trims: mdm 0x1c8 gets `con8` first
-auto tx_loop_on(const u32 con8) -> void {
-    mset(0x1c8, con8);
-    mset(0x1c8, 0x200'0000);
-}
-
-auto tx_dc_trim() -> void {
+// the measures off, the modem on
+auto trim_start() -> void {
     mdm(0x1c8) = 0;
     spin(2);
     mdm(0x1c4) = 0;
@@ -402,10 +375,17 @@ auto tx_dc_trim() -> void {
     mdm(0x1c0) = 0;
     spin(2);
     trim_mdm_on();
-    tx_loop_on(32);
-    spin(2);
-    spin(2);
-    mset(0x1c0, 32);
+}
+
+// the loopback: mdm 0x1c8 gets `con8` first
+auto loop_on(const u32 con8) -> void {
+    mset(0x1c8, con8);
+    mset(0x1c8, 0x200'0000);
+}
+
+// the tone of the tx trims, mdm 0x1c0 gets `con0` first
+auto tx_tone_on(const u32 con0) -> void {
+    mset(0x1c0, con0);
     mset(0x1c0, 0x100);
     mclr(0x1c0, 0x200);
     mset(0x1c0, 0xc00);
@@ -415,7 +395,23 @@ auto tx_dc_trim() -> void {
     mset(0x1c4, 128);
     mset(0x1c4, 64);
     mdm(0x24) = mdm(0x24) | 0x800;
-    tx_measure(5);
+}
+
+auto tx_trim_end() -> void {
+    trim_mdm_off();
+    mdm(0x1c0) = 0;
+    mdm(0x1c4) = 0;
+    mdm(0x1c8) = 0;
+    spin(2);
+    mdm(0x24) = mdm(0x24) & ~0x800u;
+}
+
+auto tx_dc_trim() -> void {
+    trim_start();
+    loop_on(32);
+    spin(4);
+    tx_tone_on(32);
+    measure(false, 5);
     // i, q, i, q from the top: offsets -40..39 in mdm 0x08 bits 0-9 (i) / 10-19 (q)
     auto best = i16(0);
     for(auto j = 3; j >= 0; j -= 1) {
@@ -430,7 +426,7 @@ auto tx_dc_trim() -> void {
                     mdm(0x08) = mdm(0x08) & ~0x3ffu;
                 }
             }
-            const auto p = tx_measure(5);
+            const auto p = measure(false, 5);
             if(p < min) {
                 min  = p;
                 best = i16(i);
@@ -445,44 +441,27 @@ auto tx_dc_trim() -> void {
             trim.tx_dc_q = best;
         }
     }
-    trim_mdm_off();
-    mdm(0x1c0) = 0;
-    mdm(0x1c4) = 0;
-    mdm(0x1c8) = 0;
-    spin(2);
-    mdm(0x24) = mdm(0x24) & ~0x800u;
+    tx_trim_end();
 }
 
 auto tx_iq_trim() -> void {
     txtrim_analog_init();
-    mdm(0x1c0) = 0;
-    mdm(0x1c4) = 0;
-    mdm(0x1c8) = 0;
-    trim_mdm_on();
-    tx_loop_on(21);
+    trim_start();
+    loop_on(21);
     touch(mdm(0x1c8));
     spin(2);
     touch(mdm(0x1c8));
     spin(2);
-    mset(0x1c0, 42);
-    mset(0x1c0, 0x100);
-    mclr(0x1c0, 0x200);
-    mset(0x1c0, 0xc00);
-    mset(0x1c0, 0x1'0000);
-    mset(0x1c0, 0x2'0000);
-    mset(0x1c0, 0x20'0000);
-    mset(0x1c4, 128);
-    mset(0x1c4, 64);
-    mdm(0x24) = mdm(0x24) | 0x800;
+    tx_tone_on(42);
     // gain: mdm 0x10 bits 0-7 = 30..89 with bits 8-15 = 0x40
     mdm(0x10) = mdm(0x10) & ~0xff00u;
     mdm(0x10) = mdm(0x10) | 0x4000;
-    tx_measure(2);
+    measure(false, 2);
     auto min  = ~u32(0);
     auto gain = u16(0);
     for(auto i = u32(30); i < 90; i += 1) {
         mdm(0x10)    = (mdm(0x10) & ~0xffu) | i;
-        const auto p = tx_measure(2);
+        const auto p = measure(false, 2);
         if(p < min) {
             min  = p;
             gain = u16(i);
@@ -496,7 +475,7 @@ auto tx_iq_trim() -> void {
     auto phase = i16(0);
     for(auto i = -30; i < 30; i += 1) {
         mdm(0x10)    = (mdm(0x10) & ~0xff'0000u) | (u32(i) & 0xff) << 16;
-        const auto p = tx_measure(2);
+        const auto p = measure(false, 2);
         if(p < min) {
             min   = p;
             phase = i16(i);
@@ -511,12 +490,7 @@ auto tx_iq_trim() -> void {
     mdm(0x10)        = (mdm(0x10) & ~0xffu) | (puk1 & 0xff);
     trim.tx_puk2     = 120;
     trim.tx_puk1     = i16(puk1);
-    trim_mdm_off();
-    mdm(0x1c0) = 0;
-    mdm(0x1c4) = 0;
-    mdm(0x1c8) = 0;
-    spin(2);
-    mdm(0x24) = mdm(0x24) & ~0x800u;
+    tx_trim_end();
 }
 
 // the rx adc's samples (mdm 0xb8 = the buffer, 0xb4 = the capture: bit 21 run, bit 0 the q channel)
@@ -540,10 +514,13 @@ auto rx_dc_trim() -> void {
     for(auto i = 0; i < 64; i += 1) {
         adc_buf[i] = 0;
     }
-    ana(1) = ana(1) & ~0xffu;
-    touch(ana(1));
-    ana(1) = ana(1) & ~0x1'fe00u;
-    touch(ana(1));
+    const auto clear_steps = [] {
+        ana(1) = ana(1) & ~0xffu;
+        touch(ana(1));
+        ana(1) = ana(1) & ~0x1'fe00u;
+        touch(ana(1));
+    };
+    clear_steps();
     ana(1) = ana(1) & ~0x4'0000u;
     ana(1) = ana(1) | 0x4'0000;
     for(auto i = 0; i < 3; i += 1) {
@@ -579,10 +556,7 @@ auto rx_dc_trim() -> void {
                 break;
             }
             if(tries > 5000) {
-                ana(1) = ana(1) & ~0xffu;
-                touch(ana(1));
-                ana(1) = ana(1) & ~0x1'fe00u;
-                touch(ana(1));
+                clear_steps();
                 break;
             }
         }
@@ -598,34 +572,27 @@ auto rx_dc_trim() -> void {
 
 auto rx_iq_trim() -> void {
     analog_part_init();
-    ana(6)     = ana(6) & ~0x1ff'c000u;
-    ana(6)     = ana(6) | 0x4000;
-    ana(5)     = ana(5) & ~0x180'0038u;
-    ana(5)     = ana(5) | 0x180'0000;
-    ana(2)     = ana(2) & ~0x7000u;
-    ana(1)     = ana(1) & ~0x3c0'0000u;
-    ana(3)     = ana(3) & ~0xffcu;
-    ana(2)     = ana(2) | 0x5000;
-    ana(1)     = ana(1) | 0x140'0000;
-    ana(3)     = ana(3) | 0xa01;
-    ana(1)     = ana(1) & ~0x4'0000u;
-    ana(1)     = ana(1) | 0x8'0000;
-    ana(2)     = ana(2) | 128;
-    ana(0)     = ana(0) | 0x4'0000;
-    ana(3)     = ana(3) | 0x32'0000;
-    ana(4)     = ana(4) | 8;
-    ana(5)     = ana(5) | 7;
-    ana(5)     = ana(5) | 0x840;
-    ana(6)     = ana(6) & ~0x2000u;
-    mdm(0x1c8) = 0;
-    spin(2);
-    mdm(0x1c4) = 0;
-    spin(2);
-    mdm(0x1c0) = 0;
-    spin(2);
-    trim_mdm_on();
-    mset(0x1c8, 32);
-    mset(0x1c8, 0x200'0000);
+    ana(6) = ana(6) & ~0x1ff'c000u;
+    ana(6) = ana(6) | 0x4000;
+    ana(5) = ana(5) & ~0x180'0038u;
+    ana(5) = ana(5) | 0x180'0000;
+    ana(2) = ana(2) & ~0x7000u;
+    ana(1) = ana(1) & ~0x3c0'0000u;
+    ana(3) = ana(3) & ~0xffcu;
+    ana(2) = ana(2) | 0x5000;
+    ana(1) = ana(1) | 0x140'0000;
+    ana(3) = ana(3) | 0xa01;
+    ana(1) = ana(1) & ~0x4'0000u;
+    ana(1) = ana(1) | 0x8'0000;
+    ana(2) = ana(2) | 128;
+    ana(0) = ana(0) | 0x4'0000;
+    ana(3) = ana(3) | 0x32'0000;
+    ana(4) = ana(4) | 8;
+    ana(5) = ana(5) | 7;
+    ana(5) = ana(5) | 0x840;
+    ana(6) = ana(6) & ~0x2000u;
+    trim_start();
+    loop_on(32);
     mset(0x1c8, 0x1'0000);
     mset(0x1c8, 0x10'0000);
     mset(0x1c0, 32);
@@ -645,17 +612,15 @@ auto rx_iq_trim() -> void {
     mdm(0x24) = mdm(0x24) | 0x800;
     mdm(0x10) = (mdm(0x10) & 0xff'ffff) | 0x8000'0000;
     mdm(0x14) = mdm(0x14) & ~0xff00u;
-    // gain: mdm 0x14 bits 0-7 = 100..139, the 6th measure of each
+    // gain: mdm 0x14 bits 0-7 = 100..139, the 5th measure of each
     auto min  = ~u32(0);
     auto gain = i16(0);
     for(auto i = u32(100); i < 140; i += 1) {
         mdm(0x14) = (mdm(0x14) & ~0xffu) | i;
+        auto p    = u32(0);
         for(auto j = 0; j < 5; j += 1) {
-            rx_measure(5);
+            p = measure(true, 5);
         }
-        const auto iv = s16_of(mdm(0x1dc));
-        const auto qv = s16_of(mdm(0x1e0));
-        const auto p  = u32(iv * iv) + u32(qv * qv);
         if(p < min) {
             min  = p;
             gain = i16(i);
@@ -672,7 +637,7 @@ auto rx_iq_trim() -> void {
         mdm(0x14) = (mdm(0x14) & ~0xff00u) | (u32(i) << 8 & 0xff00);
         auto sum  = u32(0);
         for(auto j = 0; j < 5; j += 1) {
-            sum += rx_measure(2);
+            sum += measure(true, 2);
         }
         const auto mean = u32(i32(sum) / 5);
         if(mean < min) {
@@ -786,14 +751,14 @@ auto ldo_trim() -> void {
     const auto saved10 = u32(ana(10));
     const auto saved18 = u32(ana(18));
     const auto vdc13   = p33::read(p33::reg::ana_con6);
-    for(auto& l : trim.ldo) {
-        l = 0;
-    }
-    trim.ldo_en = 0;
-    auto lock   = irq::Lock();
+    trim.ldo_en        = 0;
+    auto lock          = irq::Lock();
     ldo_select(0);
     const auto raw_vbg = adc::sample(adc::Pmu::Vbg, 5);
-    const auto in      = [](const u8 l, const u8 lo, const u8 hi) { return l >= lo && l <= hi; };
+    // ldo n is used if its level is in lo..hi
+    const auto check = [](const u32 n, const u8 lo, const u8 hi) {
+        trim.ldo_en |= trim.ldo[n] >= lo && trim.ldo[n] <= hi ? 1 << n : 0;
+    };
     const auto pll_ldo = [&](const u32 n, const u32 sel, const u32 above, const u32 base, const u8 lo, const u8 hi) {
         pll_trim_select(sel);
         const auto& f = ldo_fields[n];
@@ -801,7 +766,7 @@ auto ldo_trim() -> void {
             ana(10) = ana(10) & ~0x7fc'001cu;
             ana(10) = ana(10) | l << f.shift | base;
         });
-        trim.ldo_en |= in(trim.ldo[n], lo, hi) ? 1 << n : 0;
+        check(n, lo, hi);
     };
     pll_ldo(0, 2, 1050, 0x6a0'000c, 2, 6);
     pll_ldo(1, 3, 1050, 0x614'000c, 2, 6);
@@ -816,10 +781,16 @@ auto ldo_trim() -> void {
         ana(8) = ana(8) & 0x7fff'fff3;
         ana(8) = ana(8) | (l & 3) << 2 | (l >> 2) << 31;
     });
-    trim.ldo_en |= in(trim.ldo[4], 3, 7) ? 1 << 4 : 0;
+    check(4, 3, 7);
     ana(8) = saved8;
     ana(9) = saved9;
     // the rx adc's and its reference
+    const auto rx_adc_end = [&] {
+        ana(0)  = saved0;
+        ana(3)  = saved3;
+        ana(4)  = saved4;
+        ana(18) = saved18;
+    };
     const auto rx_adc = [](const u32 con18, const u32 keep3, const u32 con3, const u32 con4) {
         ana(0)  = ana(0) & 0xff00'3fc0;
         ana(18) = ana(18) & ~0x1f'8000u;
@@ -831,17 +802,11 @@ auto ldo_trim() -> void {
         ana(4)  = ana(4) | con4;
     };
     trim.ldo[5] = ldo_search(2, raw_vbg, 1100, 7, [&](const u32 l) { rx_adc(0x1d'8000, 0x3801'ffff, l << 24 | 0x4032'0000, 0x358); });
-    trim.ldo_en |= in(trim.ldo[5], 3, 7) ? 1 << 5 : 0;
-    ana(0)      = saved0;
-    ana(3)      = saved3;
-    ana(4)      = saved4;
-    ana(18)     = saved18;
+    check(5, 3, 7);
+    rx_adc_end();
     trim.ldo[6] = ldo_search(2, raw_vbg, 850, 3, [&](const u32 l) { rx_adc(0x19'8000, 0x3805'ffff, 0x4532'0000, (l << 9 & 0x600) | 88); });
     trim.ldo_en |= 1 << 6;
-    ana(0)  = saved0;
-    ana(3)  = saved3;
-    ana(4)  = saved4;
-    ana(18) = saved18;
+    rx_adc_end();
     // the mixer's, with vdc13 at 1.25 v
     trim.ldo[7] = ldo_search(2, raw_vbg, 980, 7, [](const u32 l) {
         p33::set_field(p33::reg::ana_con6, 0, 3, 4);
@@ -852,7 +817,7 @@ auto ldo_trim() -> void {
         ana(5) = 0x8a0'8801;
         ana(6) = (l << 10 & 0x1c00) | 224;
     });
-    trim.ldo_en |= in(trim.ldo[7], 3, 7) ? 1 << 7 : 0;
+    check(7, 3, 7);
     ana(0) = saved0;
     ana(5) = saved5;
     ana(6) = saved6;
@@ -881,12 +846,6 @@ auto trim_init(const Trim* const stored) -> void {
     apply_ldo_trim();
 }
 
-// clk_set_osc_cap: WLA_CON8 bits 11-14 / 15-18
-auto set_osc_cap(const u32 l, const u32 r) -> void {
-    ana(8) = ana(8) & ~0x7'f800u;
-    ana(8) = ana(8) | (l < 15 ? l : 15) << 11 | (r < 15 ? r : 15) << 15;
-}
-
 auto analog_init_all(const Trim* const stored) -> void {
     analog_init(false);
     mdm(0x50) = mdm(0x50) | 64;
@@ -905,27 +864,13 @@ auto analog_init_all(const Trim* const stored) -> void {
     trim_init(stored);
     analog_init(true);
     pll_config_init();
-    set_osc_cap(CONFIG_AC636N_OSC_CAP, CONFIG_AC636N_OSC_CAP);
+    // clk_set_osc_cap: the crystal's load capacitors, WLA_CON8 bits 11-14 / 15-18
+    static_assert(CONFIG_AC636N_OSC_CAP <= 15);
+    ana(8) = ana(8) & ~0x7'f800u;
+    ana(8) = ana(8) | CONFIG_AC636N_OSC_CAP << 11 | CONFIG_AC636N_OSC_CAP << 15;
     agc_init();
 }
 } // namespace
-
-auto pll_bank(const u8 freq) -> u8 {
-    for(auto i = 1; i < 63; i += 1) {
-        if(bank_limit[i] > freq) {
-            return u8(bank_limit[63] + 1 - i);
-        }
-    }
-    return 0;
-}
-
-auto tx_power(const u8 level) -> u32 {
-    return txpwr_table[level > max_level ? max_level : level];
-}
-
-auto tx_set(const u8 level) -> u32 {
-    return txset_table[level > max_level ? max_level : level];
-}
 
 auto init(const Trim* const stored) -> const Trim& {
     ana(1) = ana(1) | 1u << 30;

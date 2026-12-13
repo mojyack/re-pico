@@ -21,11 +21,4 @@ static_assert(sizeof(Trim) == 27);
 // (stored = nullptr). returns the trims in use, to be kept by the caller. tens of ms; the adc is used when
 // measuring (its band gap trim must be set before)
 auto init(const Trim* stored = nullptr) -> const Trim&;
-
-// the vco bank for a frequency in 1 MHz steps from 2280 MHz (u8: f - 2280 = (f + 24) mod 256)
-auto pll_bank(u8 freq) -> u8;
-
-// the tx power registers of the le descriptor for a level 0..9 (the sdk's TXPWR_table / TXSET_table)
-auto tx_power(u8 level) -> u32;
-auto tx_set(u8 level) -> u32;
 } // namespace bt_rf
