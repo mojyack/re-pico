@@ -1,25 +1,26 @@
+#include <noxx/algorithm.hpp>
+
 #include "config.hpp"
 #include "proto.hpp"
 
 namespace freex {
 auto Config::use_default() -> void {
     blob_default_keymap(keymap);
-    blob_default_settings(settings);
-    size   = u16(blob_build(keymap, &settings, active));
-    source = ConfigSource::Default;
+    settings = Settings();
+    size     = u16(blob_build(keymap, settings, active));
+    source   = ConfigSource::Default;
 }
 
 auto Config::init(const u32 sector_a, const u32 sector_b) -> void {
     store.init(sector_a, sector_b);
-    source       = ConfigSource::Default;
-    size         = 0;
-    const auto n = store.load(active.data, [](const noxx::Span<const u8> data) { return blob_parse(data, nullptr, nullptr, nullptr, nullptr); });
-    if(n != 0 && blob_parse({active.data, n}, &keymap, steps.data, &settings, nullptr)) {
-        size   = u16(n);
-        source = ConfigSource::Stored;
-    } else {
+    // blob_parse decodes only an accepted (valid) blob
+    const auto n = store.load(active.data, [this](const noxx::Span<const u8> data) { return blob_parse(data, &keymap, steps.data, &settings, nullptr); });
+    if(n == 0) {
         use_default();
+        return;
     }
+    size   = u16(n);
+    source = ConfigSource::Stored;
 }
 
 auto Config::cmd_read(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
@@ -31,7 +32,7 @@ auto Config::cmd_read(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8 {
     if(offset > size || out.buf.size < 2 || length > out.buf.size - 2) {
         return Status::BadParameter;
     }
-    const auto n = usize(size - offset < length ? size - offset : length);
+    const auto n = noxx::min<usize>(size - offset, length);
     out.append_obj<u16>(size);
     out.append_span({active.data + offset, n});
     return Status::Ok;

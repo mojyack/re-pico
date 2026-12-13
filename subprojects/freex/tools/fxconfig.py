@@ -89,7 +89,7 @@ def blob_crc(blob):
     return zlib.crc32(blob[12:], zlib.crc32(blob[:8]))
 
 
-def _name(table, names, v, what):
+def _name(table, v, what):
     if isinstance(v, str):
         if v in table:
             return table[v]
@@ -127,14 +127,13 @@ def _colour(v, path):
     if isinstance(v, str):
         if v in COLOURS:
             return COLOURS[v]
-        h = v[1:] if v.startswith('#') else v
+        h = v.removeprefix('#')
         if len(h) == 6:
             try:
                 return tuple(bytes.fromhex(h))
             except ValueError:
                 pass
-        raise ConfigError(f'{path}: colour "rrggbb", [r, g, b] or one of {", ".join(COLOURS)}, not {v!r}')
-    if isinstance(v, (list, tuple)) and len(v) == 3 and all(isinstance(c, int) and 0 <= c <= 255 for c in v):
+    elif isinstance(v, (list, tuple)) and len(v) == 3 and all(isinstance(c, int) and 0 <= c <= 255 for c in v):
         return tuple(v)
     raise ConfigError(f'{path}: colour "rrggbb", [r, g, b] or one of {", ".join(COLOURS)}, not {v!r}')
 
@@ -186,9 +185,9 @@ class Encoder:
         if t == 'none':
             p = b''
         elif t == 'key':
-            p = struct.pack('<BB', _name(USAGES, USAGE_NAMES, g('usage'), 'key'), _mods(g('mods')))
+            p = struct.pack('<BB', _name(USAGES, g('usage'), 'key'), _mods(g('mods')))
         elif t == 'consumer':
-            p = struct.pack('<H', _name(CONSUMER, CONSUMER_NAMES, g('usage'), 'consumer usage'))
+            p = struct.pack('<H', _name(CONSUMER, g('usage'), 'consumer usage'))
         elif t == 'mouse_button':
             p = struct.pack('<B', g('buttons', 1))
         elif t == 'mouse_move':
@@ -253,7 +252,7 @@ class Encoder:
                 for t in b:
                     if t not in TRIGGERS + ['hold_ms', 'double_ms', 'light']:
                         raise ConfigError(f'profiles[{p}].keys[{k}]: unknown field {t!r}')
-                for i, t in enumerate(TRIGGERS):
+                for t in TRIGGERS:
                     path = f'profiles[{p}].keys[{k}].{t}'
                     start = HEADER + len(body)
                     body += self.action(b.get(t), path)

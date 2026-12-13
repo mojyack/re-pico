@@ -78,12 +78,10 @@ struct BlobResult {
 // is decoded into them (steps: room for blob_max_steps) and keymap->steps points to steps. keymap and
 // steps go together; settings is independent. nothing is written unless the blob is valid.
 auto blob_parse(noxx::Span<const u8> blob, Keymap* keymap, MacroStep* steps, Settings* settings, BlobResult* result) -> bool;
-// encode keymap (and its step pool) and settings (null: all 0) in the current version. returns the size,
-// 0 if it does not fit in buf or the step pool is too large. the result is not validated (blob_parse
-// does that).
-auto blob_build(const Keymap& keymap, const Settings* settings, noxx::Span<u8> buf) -> usize;
-// the built-in keymap: k1 / k2 / k3 = a / b / c in every profile, no steps
+// encode keymap (and its step pool) and settings in the current version. returns the size, 0 if it does
+// not fit in buf or the step pool is too large. the result is not validated (blob_parse does that).
+auto blob_build(const Keymap& keymap, const Settings& settings, noxx::Span<u8> buf) -> usize;
+// the built-in keymap: k1 / k2 / k3 = a / b / c in every profile, no steps (the built-in settings:
+// Settings(), keycap lights off, idle timeout default)
 auto blob_default_keymap(Keymap& keymap) -> void;
-// the built-in settings: keycap lights off, idle timeout default
-auto blob_default_settings(Settings& settings) -> void;
 } // namespace freex

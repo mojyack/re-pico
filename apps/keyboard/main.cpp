@@ -428,7 +428,7 @@ auto action(const PlatformAction action, u8 /*arg*/) -> void {
     pending_action = action;
     pending_at     = now_ms() + (action == PlatformAction::EnterDownloadMode ? 400 : 100);
     if(action == PlatformAction::EnterDownloadMode) {
-        leds::download(LightsDownload::Requested);
+        leds::download();
     }
 }
 

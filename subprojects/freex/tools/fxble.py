@@ -5,7 +5,6 @@ The GATT side is apps/keyboard/bt.cpp of re-pico (the freex service, the HID rep
 The device must be paired (bonded) and connected: the firmware only accepts protocol writes on an
 encrypted link. Needs python dbus + gi (GLib). Used by fxctl.py --ble ADDRESS.
 """
-import struct
 import time
 
 import dbus
@@ -86,13 +85,11 @@ class BleLink:
 
 
 class BlePort:
-    """Same interface as fxctl.Port: request(command, payload) -> (status, data)"""
+    """A transport of fxctl.Link (write(data), read_exact(n, timeout)): the freex service's rx / tx"""
 
-    def __init__(self, address, crc16):
+    def __init__(self, address):
         self.link = BleLink(address)
-        self.crc16 = crc16
         self.rx = bytearray()
-        self.seq = 0
         tx = self.link.chars.get(VENDOR_TX)
         rx = self.link.chars.get(VENDOR_RX)
         if not tx or not rx:
@@ -101,27 +98,18 @@ class BlePort:
         self.link.subscribe(tx[0], lambda p, v: self.rx.extend(v))
         self.link.spin(0.3)
 
-    def request(self, command, payload=b'', timeout=4.0):
-        self.seq = (self.seq + 1) & 0xff or 1
-        body = struct.pack('<HBB', 2 + len(payload), command, self.seq) + payload
-        frame = body + struct.pack('<H', self.crc16(body))
+    def write(self, data):
         self.rx.clear()
         mtu = 180  # under the negotiated ATT MTU (247) - 3
-        for off in range(0, len(frame), mtu):
-            self.write_char.WriteValue(dbus.Array(frame[off:off + mtu], signature='y'), {'type': 'request'})
+        for off in range(0, len(data), mtu):
+            self.write_char.WriteValue(dbus.Array(data[off:off + mtu], signature='y'), {'type': 'request'})
+
+    def read_exact(self, n, timeout):
         end = time.monotonic() + timeout
-        while True:
-            if len(self.rx) >= 2:
-                length = self.rx[0] | self.rx[1] << 8
-                if len(self.rx) >= length + 4:
-                    break
+        while len(self.rx) < n:
             if time.monotonic() > end:
-                raise TimeoutError(f'timeout ({len(self.rx)} bytes)')
+                raise TimeoutError(f'timeout ({len(self.rx)} of {n} bytes)')
             self.link.spin(0.01)
-        frame = bytes(self.rx[:length + 4])
-        if self.crc16(frame[:-2]) != struct.unpack('<H', frame[-2:])[0]:
-            raise ValueError('response CRC mismatch')
-        cmd, seq, status = frame[2], frame[3], frame[4]
-        if seq != self.seq or cmd != command:
-            raise ValueError(f'response for command {cmd} seq {seq}, expected {command} seq {self.seq}')
-        return status, frame[5:-2]
+        data = bytes(self.rx[:n])
+        del self.rx[:n]
+        return data

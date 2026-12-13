@@ -58,8 +58,6 @@ struct Hid {
     u16                                 touch_x          = 0; // last contact position
     u16                                 touch_y          = 0;
     u8                                  pending          = 0; // bit n: report id n lost, state to send again
-    u32                                 dropped          = 0; // presses that found no free slot (more than 6 keys ...)
-    u32                                 lost             = 0; // reports the platform could not send
 
     // usage 0: modifiers only
     auto key(u8 usage, u8 modifiers, bool down) -> void;
@@ -80,15 +78,9 @@ struct Hid {
     // send the current state of every report type whose last report was lost; true if nothing is pending
     auto flush() -> bool;
 
-    // the current reports (also what the last platform::hid_send carried)
+  private:
     auto keyboard_report() const -> noxx::Array<u8, hid_keyboard_size>;
     auto consumer_report() const -> noxx::Array<u8, hid_consumer_size>;
-
-  private:
-    auto slot_press(noxx::Span<HidSlot> slots, u16 usage) -> bool;
-    auto modifier_mask() const -> u8;
-    auto button_mask() const -> u8;
-    auto abs_button_mask() const -> u8;
     auto send(u8 id, noxx::Span<const u8> report, bool state) -> void;
     auto send_keyboard() -> void;
     auto send_consumer() -> void;

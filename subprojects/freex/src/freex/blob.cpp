@@ -1,5 +1,6 @@
 #include <noxx/array.hpp>
 #include <noxx/endian.hpp>
+#include <noxx/platform.hpp>
 
 #include "blob.hpp"
 #include "crc.hpp"
@@ -18,11 +19,11 @@ auto fail(BlobResult& result, const u8 error, const usize offset) -> bool {
     return false;
 }
 
-// bytes from..11 of the action record must be 0
-auto zero_from(const u8* const a, const int from, const usize offset, BlobResult& result) -> bool {
-    for(auto i = from; i < blob_action_size; i += 1) {
-        if(a[i] != 0) {
-            return fail(result, BlobError::Reserved, offset + usize(i));
+// the unused bytes p[from, to) at blob offset `offset` must be 0
+auto zero(const u8* const p, const usize from, const usize to, const usize offset, BlobResult& result) -> bool {
+    for(auto i = from; i < to; i += 1) {
+        if(p[i] != 0) {
+            return fail(result, BlobError::Reserved, offset + i);
         }
     }
     return true;
@@ -36,7 +37,7 @@ auto coord_ok(const u8* const p) -> bool {
 auto parse_action(const u8* const a, const usize offset, const bool in_step, const u16 step_count, Action* const out, BlobResult& result) -> bool {
     auto act  = Action();
     act.type  = a[0];
-    auto used = 1; // bytes in use, the rest must be 0
+    auto used = usize(1); // bytes in use, the rest must be 0
     switch(a[0]) {
     case ActionType::None:
         break;
@@ -156,7 +157,7 @@ auto parse_action(const u8* const a, const usize offset, const bool in_step, con
     default:
         return fail(result, BlobError::Type, offset);
     }
-    if(!zero_from(a, used, offset, result)) {
+    if(!zero(a, used, blob_action_size, offset, result)) {
         return false;
     }
     if(out != nullptr) {
@@ -223,10 +224,8 @@ auto parse_settings(const u8* const blob, const Layout& l, const bool present, S
     if(present) {
         const auto g       = blob + l.globals;
         s.key_light_idle_s = noxx::load_le<u16>(g);
-        for(auto i = usize(2); i < blob_globals_size; i += 1) {
-            if(g[i] != 0) {
-                return fail(result, BlobError::Reserved, l.globals + i);
-            }
+        if(!zero(g, 2, blob_globals_size, l.globals, result)) {
+            return false;
         }
         auto off = l.lights;
         for(auto p = 0; p < engine_profiles; p += 1) {
@@ -281,10 +280,8 @@ auto parse_body(const u8* const blob, const Layout& l, const u16 step_count, Key
     return true;
 }
 
+// into a zeroed record
 auto build_action(u8* const a, const Action& act) -> void {
-    for(auto i = 0; i < blob_action_size; i += 1) {
-        a[i] = 0;
-    }
     a[0] = act.type;
     switch(act.type) {
     case ActionType::Key:
@@ -388,8 +385,8 @@ auto blob_parse(const noxx::Span<const u8> span, Keymap* const keymap, MacroStep
     return true;
 }
 
-auto blob_build(const Keymap& keymap, const Settings* const settings, const noxx::Span<u8> span) -> usize {
-    const auto steps = keymap.steps != nullptr ? keymap.step_count : u16(0);
+auto blob_build(const Keymap& keymap, const Settings& settings, const noxx::Span<u8> span) -> usize {
+    const auto steps = keymap.step_count;
     if(steps > blob_max_steps) {
         return 0;
     }
@@ -398,9 +395,7 @@ auto blob_build(const Keymap& keymap, const Settings* const settings, const noxx
         return 0;
     }
     const auto buf = span.data;
-    for(auto i = usize(0); i < l.size; i += 1) {
-        buf[i] = 0;
-    }
+    noxx::memset(buf, 0, l.size);
     noxx::store_le<u32>(buf, blob_magic);
     noxx::store_le<u16>(buf + 4, blob_version);
     noxx::store_le<u16>(buf + 6, u16(l.size));
@@ -420,29 +415,26 @@ auto blob_build(const Keymap& keymap, const Settings* const settings, const noxx
             off += 4;
         }
     }
-    if(settings != nullptr) {
-        noxx::store_le<u16>(buf + l.globals, settings->key_light_idle_s);
-        off = l.lights;
-        for(auto p = 0; p < engine_profiles; p += 1) {
-            for(auto k = 0; k < engine_keys; k += 1) {
-                const auto& c = settings->lights[p][k];
-                const auto  r = buf + off;
-                r[0]          = c.idle.r;
-                r[1]          = c.idle.g;
-                r[2]          = c.idle.b;
-                r[3]          = c.press.r;
-                r[4]          = c.press.g;
-                r[5]          = c.press.b;
-                noxx::store_le<u16>(r + 6, c.fade_ms);
-                off += blob_light_size;
-            }
+    noxx::store_le<u16>(buf + l.globals, settings.key_light_idle_s);
+    off = l.lights;
+    for(auto p = 0; p < engine_profiles; p += 1) {
+        for(auto k = 0; k < engine_keys; k += 1) {
+            const auto& c = settings.lights[p][k];
+            const auto  r = buf + off;
+            r[0]          = c.idle.r;
+            r[1]          = c.idle.g;
+            r[2]          = c.idle.b;
+            r[3]          = c.press.r;
+            r[4]          = c.press.g;
+            r[5]          = c.press.b;
+            noxx::store_le<u16>(r + 6, c.fade_ms);
+            off += blob_light_size;
         }
     }
     off = l.steps;
     for(auto i = u16(0); i < steps; i += 1) {
         const auto& s = keymap.steps[i];
         buf[off]      = s.op;
-        buf[off + 1]  = 0;
         noxx::store_le<u16>(buf + off + 2, s.delay_ms);
         build_action(buf + off + 4, s.action);
         off += blob_step_size;
@@ -461,9 +453,5 @@ auto blob_default_keymap(Keymap& keymap) -> void {
             a.u.key.usage = usages[k];
         }
     }
-}
-
-auto blob_default_settings(Settings& settings) -> void {
-    settings = Settings();
 }
 } // namespace freex

@@ -18,6 +18,7 @@ constexpr auto store_magic       = u32(0x54535846); // "FXST"
 struct Store {
     noxx::Array<u32, 2> addr     = {}; // sector addresses
     u8                  in_use   = 0;  // slot + 1 of the record in use, 0: none (zero-initialized as a global)
+    u8                  newest   = 0;  // slot + 1 of the intact record with the highest sequence, 0: none
     u32                 sequence = 0;  // of the record in use; the next save uses the highest seen + 1
     u32                 highest  = 0;  // highest sequence of any intact record
 
@@ -38,16 +39,15 @@ struct Store {
   private:
     // read and check the record of a slot into buf; returns the data size, -1 if not intact
     auto read_record(int slot, u8* buf, u32& sequence) -> int;
-    // newest intact slot first; count of intact slots
-    auto load_order(u8* buf, noxx::Array<int, 2>& order) -> int;
+    // check both records (buf: scratch), set newest / highest, clear in_use; returns the slot to try first
+    auto scan(u8* buf) -> int;
 };
 
 template <class Accept>
 auto Store::load(u8* const buf, Accept&& accept) -> usize {
-    auto       order = noxx::Array<int, 2>();
-    const auto count = load_order(buf, order);
-    for(auto i = 0; i < count; i += 1) {
-        const auto slot = order[i];
+    const auto first = scan(buf);
+    for(auto i = 0; i < 2; i += 1) {
+        const auto slot = first ^ i;
         auto       seq  = u32(0);
         const auto size = read_record(slot, buf, seq);
         if(size < 0 || !accept(noxx::Span<const u8>{buf, usize(size)})) {

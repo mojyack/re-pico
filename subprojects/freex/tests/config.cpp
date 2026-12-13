@@ -124,7 +124,6 @@ constexpr auto lights_off   = bindings_off + blob_bindings_size;
 constexpr auto steps_off    = lights_off + blob_lights_size;
 
 auto full_settings(Settings* const s) -> void {
-    blob_default_settings(*s);
     s->key_light_idle_s = 0x1234;
     s->lights[0][0]     = KeyLight{{1, 2, 3}, {4, 5, 6}, 700};
     s->lights[3][2]     = KeyLight{{0, 0, 0}, {255, 128, 0}, lights_key_fade_max_ms};
@@ -135,7 +134,7 @@ auto full_blob(u8* const buf) -> usize {
     auto s = Settings();
     full_keymap(&m);
     full_settings(&s);
-    const auto n = blob_build(m, &s, {buf, blob_max_size});
+    const auto n = blob_build(m, s, {buf, blob_max_size});
     assert(n == steps_off + 6 * blob_step_size);
     return n;
 }
@@ -210,11 +209,9 @@ auto test_blob() -> void {
     auto        st2  = Settings();
     auto        zero = Settings();
     blob_default_keymap(m);
-    blob_default_settings(st);
     memset((void*)&zero, 0, sizeof(zero));
-    auto n = blob_build(m, &st, {blob.data, blob.size()});
+    auto n = blob_build(m, st, {blob.data, blob.size()});
     assert(n == steps_off);
-    assert(blob_build(m, nullptr, {blob2.data, blob2.size()}) == n && memcmp(blob.data, blob2.data, n) == 0);
     auto        r     = BlobResult();
     static auto steps = noxx::Array<MacroStep, blob_max_steps>();
     memset((void*)&st2, 0x5a, sizeof(st2));
@@ -223,7 +220,7 @@ auto test_blob() -> void {
     assert(m2.keys[2][1].actions[Trigger::Press].type == ActionType::Key);
     assert(m2.keys[2][1].actions[Trigger::Press].u.key.usage == 0x05);
     assert(m2.step_count == 0);
-    assert(blob_build(m2, &st2, {blob2.data, blob2.size()}) == n && memcmp(blob.data, blob2.data, n) == 0);
+    assert(blob_build(m2, st2, {blob2.data, blob2.size()}) == n && memcmp(blob.data, blob2.data, n) == 0);
 
     // every action type: decoded values, byte-identical round trip
     n = full_blob(blob.data);
@@ -237,7 +234,7 @@ auto test_blob() -> void {
     assert(m2.keys[3][1].actions[Trigger::Press].u.macro.count == 5 && m2.keys[3][1].actions[Trigger::Press].u.macro.repeat == 9);
     assert(steps[2].op == MacroOp::Delay && steps[2].delay_ms == 1000);
     assert(steps[1].action.u.touch.y == 6);
-    assert(blob_build(m2, &st2, {blob2.data, blob2.size()}) == n && memcmp(blob.data, blob2.data, n) == 0);
+    assert(blob_build(m2, st2, {blob2.data, blob2.size()}) == n && memcmp(blob.data, blob2.data, n) == 0);
     // validation only; keymap only; settings only
     assert(blob_parse({blob.data, n}, nullptr, nullptr, nullptr, nullptr));
     assert(blob_parse({blob.data, n}, &m2, steps.data, nullptr, nullptr));
@@ -301,7 +298,7 @@ auto test_blob() -> void {
 
     // actions
     const auto a = action_off(2, 0, Trigger::Tap); // None
-    expect_error(n, a, ActionType::Count, BlobError::Type, a);
+    expect_error(n, a, ActionType::Macro + 1, BlobError::Type, a);
     expect_error(n, a + 11, 1, BlobError::Reserved, a + 11);
     const auto key = action_off(0, 0, Trigger::Press);
     expect_error(n, key + 3, 1, BlobError::Reserved, key + 3);
@@ -353,11 +350,11 @@ auto test_blob() -> void {
     blob_default_keymap(m);
     m.steps      = many.data;
     m.step_count = blob_max_steps;
-    n            = blob_build(m, nullptr, {blob.data, blob.size()});
+    n            = blob_build(m, Settings(), {blob.data, blob.size()});
     assert(n != 0 && n <= blob_max_size && n > blob_max_size - blob_step_size);
     assert(blob_parse({blob.data, n}, &m2, steps.data, nullptr, &r) && steps[blob_max_steps - 1].delay_ms == blob_max_steps - 1);
     m.step_count = blob_max_steps + 1;
-    assert(blob_build(m, nullptr, {blob.data, blob.size()}) == 0);
+    assert(blob_build(m, Settings(), {blob.data, blob.size()}) == 0);
 }
 
 // ---- store ----
@@ -632,7 +629,7 @@ auto dump_blobs(const char* const dir) -> void {
     auto        path = noxx::Array<char, 512>::uninit();
     static auto m    = Keymap();
     blob_default_keymap(m);
-    auto n = blob_build(m, nullptr, {blob.data, blob.size()});
+    auto n = blob_build(m, Settings(), {blob.data, blob.size()});
     snprintf(path.data, path.size(), "%s/default.bin", dir);
     auto f = fopen(path.data, "wb");
     assert(f != nullptr && fwrite(blob.data, 1, n, f) == n);

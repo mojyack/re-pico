@@ -1,3 +1,4 @@
+#include <noxx/algorithm.hpp>
 #include <noxx/assert.hpp>
 #include <noxx/endian.hpp>
 
@@ -16,8 +17,8 @@ auto verify(const u32 addr, const noxx::Span<const u8> data) -> bool {
     constexpr auto error_value = false;
 
     auto chunk = noxx::Array<u8, 64>();
-    for(auto off = usize(0); off < data.size(); off += 64) {
-        const auto n = data.size() - off < 64 ? data.size() - off : 64;
+    for(auto off = usize(0); off < data.size(); off += chunk.size()) {
+        const auto n = noxx::min(data.size() - off, chunk.size());
         ensure(platform::flash_read(addr + u32(off), {chunk.data, n}));
         ensure(noxx::memcmp(chunk.data, data.data + off, n) == 0, "verify");
     }
@@ -47,46 +48,29 @@ auto Store::read_record(const int slot, u8* const buf, u32& seq) -> int {
     return size;
 }
 
-auto Store::load_order(u8* const buf, noxx::Array<int, 2>& order) -> int {
-    in_use = 0;
-    // sequences of the intact records (the data is read again for the chosen one)
+auto Store::scan(u8* const buf) -> int {
     auto intact = noxx::Array<bool, 2>();
     auto seq    = noxx::Array<u32, 2>{0, 0};
     for(auto s = 0; s < 2; s += 1) {
         intact[s] = read_record(s, buf, seq[s]) >= 0;
     }
-    highest = intact[0] && (!intact[1] || newer(seq[0], seq[1])) ? seq[0] : intact[1] ? seq[1]
-                                                                                      : 0;
-    // newest first
-    order = {0, 1};
-    if(intact[1] && (!intact[0] || newer(seq[1], seq[0]))) {
-        order = {1, 0};
-    }
-    auto count = 0;
-    for(auto i = 0; i < 2; i += 1) {
-        if(intact[order[i]]) {
-            order[count] = order[i];
-            count += 1;
-        }
-    }
-    return count;
+    const auto first = intact[1] && (!intact[0] || newer(seq[1], seq[0])) ? 1 : 0;
+    in_use           = 0;
+    newest           = intact[first] ? u8(first + 1) : 0;
+    highest          = intact[first] ? seq[first] : 0;
+    return first;
 }
 
 auto Store::save(const noxx::Span<const u8> data) -> bool {
     constexpr auto error_value = false;
 
     ensure(data.size() <= store_max_data);
-    // not the sector in use; with none in use, slot 0 unless it holds the newest intact (but not
-    // accepted) record, which is kept
-    auto target = 0;
-    auto head   = noxx::Array<u8, store_header_size>();
-    if(active() >= 0) {
-        target = 1 - active();
-    } else if(platform::flash_read(addr[0], head) && noxx::load_le<u32>(head.data) == store_magic && noxx::load_le<u32>(head.data + 4) == highest && highest != 0) {
-        target = 1;
-    }
-    const auto seq  = highest + 1;
-    const auto base = addr[target];
+    // keep the record in use; with none in use, the newest intact (but not accepted) record
+    const auto keep   = in_use != 0 ? in_use : newest; // slot + 1, 0: none
+    const auto target = keep == 1 ? 1 : 0;
+    const auto seq    = highest + 1;
+    const auto base   = addr[target];
+    auto       head   = noxx::Array<u8, store_header_size>();
     noxx::store_le<u32>(head.data, store_magic);
     noxx::store_le<u32>(head.data + 4, seq);
     noxx::store_le<u16>(head.data + 8, u16(data.size()));
@@ -100,6 +84,7 @@ auto Store::save(const noxx::Span<const u8> data) -> bool {
     ensure(verify(base, head));
     ensure(verify(base + store_header_size, data));
     in_use   = u8(target + 1);
+    newest   = in_use;
     sequence = seq;
     highest  = seq;
     return true;
@@ -110,6 +95,7 @@ auto Store::erase() -> bool {
 
     const auto first = active() >= 0 ? 1 - active() : 0;
     in_use           = 0;
+    newest           = 0;
     ensure(platform::flash_erase(addr[first]));
     ensure(platform::flash_erase(addr[1 - first]));
     return true;

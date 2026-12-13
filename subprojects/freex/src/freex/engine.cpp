@@ -67,24 +67,23 @@ auto Engine::binding(const u8 key) const -> const KeyBinding& {
     return keymap->keys[profile][key];
 }
 
-// simple actions: one edge, no state of their own (also the macro steps)
-// returns false if the action type is not a simple one
-auto Engine::simple_edge(const Action& a, const bool down) -> bool {
+// simple actions: one edge, no state of their own (also the macro steps); other types do nothing
+auto Engine::simple_edge(const Action& a, const bool down) -> void {
     switch(a.type) {
     case ActionType::Key:
         hid->key(a.u.key.usage, a.u.key.modifiers, down);
-        return true;
+        break;
     case ActionType::Consumer:
         hid->consumer(a.u.consumer, down);
-        return true;
+        break;
     case ActionType::MouseButton:
         hid->buttons(a.u.buttons, down);
-        return true;
+        break;
     case ActionType::MouseMove:
         if(down) {
             hid->move(a.u.move.dx, a.u.move.dy, a.u.move.wheel, a.u.move.pan);
         }
-        return true;
+        break;
     case ActionType::Absolute:
         if(down) {
             hid->abs_move(a.u.absolute.x, a.u.absolute.y);
@@ -92,12 +91,10 @@ auto Engine::simple_edge(const Action& a, const bool down) -> bool {
         if(a.u.absolute.buttons != 0) {
             hid->abs_buttons(a.u.absolute.buttons, down);
         }
-        return true;
+        break;
     case ActionType::Touch:
         hid->touch(down, a.u.touch.x, a.u.touch.y);
-        return true;
-    default:
-        return false;
+        break;
     }
 }
 
@@ -126,7 +123,6 @@ auto Engine::player_start(const Action& a, const i8 key, const u8 trigger) -> Pl
             return &p;
         }
     }
-    dropped += 1;
     return nullptr;
 }
 
@@ -136,8 +132,7 @@ auto Engine::macro_step(Player& p, const MacroStep& s) -> void {
     case MacroOp::Down:
         if(holds(a)) {
             if(p.held_count == engine_player_held) {
-                dropped += 1;
-                return;
+                return; // dropped
             }
             p.held[p.held_count] = a;
             p.held_count += 1;
@@ -158,9 +153,8 @@ auto Engine::macro_step(Player& p, const MacroStep& s) -> void {
         }
         break;
     case MacroOp::Tap:
-        if(simple_edge(a, true)) {
-            simple_edge(a, false);
-        }
+        simple_edge(a, true);
+        simple_edge(a, false);
         break;
     case MacroOp::Delay:
         p.next_at = now + s.delay_ms;
@@ -178,8 +172,8 @@ auto Engine::macro_pass_end(Player& p) -> bool {
         p.passes -= 1;
         break;
     case MacroMode::WhileHeld:
-        if(p.released) {
-            return false;
+        if(p.key < 0) {
+            return false; // released
         }
         break;
     case MacroMode::Toggle:
@@ -194,12 +188,9 @@ auto Engine::macro_pass_end(Player& p) -> bool {
 }
 
 auto Engine::macro_run(Player& p) -> void {
-    const auto first = u32(p.action.u.macro.first);
-    const auto count = u32(p.action.u.macro.count);
-    if(keymap->steps == nullptr || first + count > keymap->step_count) {
-        player_stop(p);
-        return;
-    }
+    // inside the step pool (blob_parse)
+    const auto first = p.action.u.macro.first;
+    const auto count = p.action.u.macro.count;
     for(auto n = 0; n < engine_steps_per_tick; n += 1) {
         if(!reached(now, p.next_at)) {
             return;
@@ -267,8 +258,7 @@ auto Engine::macro_edge(const u8 key, const u8 trigger, const Action& a, const b
         // a while-held macro of this trigger finishes its pass and stops
         for(auto& p : players.data) {
             if(p.action.type == ActionType::Macro && p.key == i8(key) && p.trigger == trigger) {
-                p.released = true;
-                p.key      = -1;
+                p.key = -1;
             }
         }
         return;
@@ -291,26 +281,21 @@ auto Engine::macro_edge(const u8 key, const u8 trigger, const Action& a, const b
 // actions of the keys
 
 auto Engine::profile_edge(const u8 key, const Action& a, const bool down) -> void {
+    // the index is in range (blob_parse)
     switch(a.u.profile.op) {
     case ProfileOp::Next:
-        if(down) {
-            base_profile  = u8((profile + 1) % engine_profiles);
-            momentary_key = -1;
-            profile_switch(base_profile, key);
-        }
-        break;
     case ProfileOp::Set:
-        if(down && a.u.profile.index < engine_profiles) {
-            base_profile  = a.u.profile.index;
+        if(down) {
+            base_profile  = a.u.profile.op == ProfileOp::Next ? u8((profile + 1) % engine_profiles) : a.u.profile.index;
             momentary_key = -1;
             profile_switch(base_profile, key);
         }
         break;
     case ProfileOp::Momentary:
-        if(down && a.u.profile.index < engine_profiles) {
+        if(down) {
             momentary_key = i8(key);
             profile_switch(a.u.profile.index, key);
-        } else if(!down && momentary_key == key) {
+        } else if(momentary_key == key) {
             momentary_key = -1;
             profile_switch(base_profile, key);
         }
@@ -334,16 +319,11 @@ auto Engine::action_edge(const u8 key, const u8 trigger, const bool down) -> voi
         }
         break;
     case ActionType::Touch:
-        if(a.u.touch.mode == TouchMode::Tap) {
-            if(down) {
-                if(const auto p = player_start(a, -1, trigger); p != nullptr) {
-                    player_run(*p);
-                }
-            }
-        } else {
+        if(a.u.touch.mode != TouchMode::Tap) {
             simple_edge(a, down);
+            break;
         }
-        break;
+        [[fallthrough]];
     case ActionType::Swipe:
         if(down) {
             if(const auto p = player_start(a, -1, trigger); p != nullptr) {
@@ -467,9 +447,6 @@ auto Engine::release_all() -> void {
 }
 
 auto Engine::set_profile(const u8 next) -> void {
-    if(next >= engine_profiles) {
-        return;
-    }
     release_all();
     profile      = next;
     base_profile = next;

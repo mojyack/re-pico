@@ -95,7 +95,7 @@ auto test_hid() -> void {
     for(auto i = 0; i < 7; i += 1) {
         hid.key((u8)(0x04 + i), 0, true);
     }
-    assert(report_count == 6 && hid.dropped == 1);
+    assert(report_count == 6);
     hid.key(0x0a, 0, false);
     assert(report_count == 6);
     hid.release_all();
@@ -354,7 +354,7 @@ auto test_hid_more() -> void {
     hid.key(0x04, 0, true);
     fail_sends = 1;
     hid.key(0x04, 0, false);
-    assert(report_count == 1 && hid.pending == 1 << HidReport::Keyboard && hid.lost == 1);
+    assert(report_count == 1 && hid.pending == 1 << HidReport::Keyboard);
     assert(hid.flush());
     assert(report_count == 2 && hid.pending == 0);
     check_kbd(1, 0, 0, 0);
@@ -556,7 +556,9 @@ auto test_timed() -> void {
         engine.key(0, true, 5000 + (u32)i * 2);
         engine.key(0, false, 5001 + (u32)i * 2);
     }
-    assert(engine.dropped == 1);
+    for(const auto& p : engine.players.data) {
+        assert(p.action.type != ActionType::None);
+    }
     engine.release_all();
 
     // profile 1

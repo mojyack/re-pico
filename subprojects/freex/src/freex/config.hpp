@@ -10,10 +10,10 @@
 //   config_reset  -> both store sectors erased, the built-in default applied.
 // applying calls platform::config_changing() first (release every key: the keymap is rewritten in place).
 #pragma once
-#include "blob.hpp"
 #include <noxx/buf-reader.hpp>
 #include <noxx/buf-writer.hpp>
 
+#include "blob.hpp"
 #include "store.hpp"
 
 namespace freex {

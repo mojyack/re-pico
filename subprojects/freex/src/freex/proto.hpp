@@ -77,7 +77,6 @@ struct LedOp {
         Auto   = 1, // the firmware drives the leds (status display)
         Raw    = 2, // test: r, g, b per led in chain order (all of them), kept until Auto
         Shot   = 3, // test: u8 one-shot pattern (LightsShot of lights.hpp), back to Auto
-        Count,
     };
 };
 

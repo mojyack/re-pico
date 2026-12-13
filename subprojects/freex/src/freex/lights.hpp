@@ -54,14 +54,6 @@ struct LightsCharge {
     };
 };
 
-struct LightsDownload {
-    enum : u8 {
-        None,
-        Requested, // steady purple
-        Forced,    // purple blink
-    };
-};
-
 constexpr auto lights_default_brightness     = u8(0x60);
 constexpr auto lights_default_key_brightness = u8(161); // keycap lights (a brightness mode step; they look darker)
 constexpr auto lights_steps                  = 16;      // brightness mode steps
@@ -94,7 +86,7 @@ struct Lights {
     bool rest           = false;                         // usb rest: only download mode and one-shots, keycaps dark
     u8   battery_pct    = 0;                             // 0..100
     u8   charge         = LightsCharge::None;
-    u8   download       = LightsDownload::None;
+    bool download       = false; // entering the download mode: purple
     bool pairing_wait   = false;
     bool momentary      = false; // a momentary profile is held: the profile led at 1/4
     u8   profile        = 0;     // 0..3
@@ -141,10 +133,10 @@ struct Lights {
     // the keycap lights at now; cfg = the active profile's lights_keys records, idle_s = timeout (0:
     // default, lights_key_idle_never: never); returns true while any is lit
     auto keycaps(const KeyLight* cfg, u16 idle_s, u32 now, KeyFrame& out) -> bool;
-    // a colour (full scale 0..255 per channel) at intensity x (0..4096) and the brightness b
-    auto scale(Rgb colour, u32 x) const -> Rgb;
 
   private:
+    // a colour (full scale 0..255 per channel) at intensity x (0..4096) and the brightness b
+    auto scale(Rgb colour, u32 x) const -> Rgb;
     auto all(ModeFrame& mode, Rgb c, u32 x) const -> void;
     auto shot_frame(u32 t, ModeFrame& mode) -> bool;
 };

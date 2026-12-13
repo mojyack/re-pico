@@ -150,10 +150,10 @@ auto shot_release_in(const u32 ms, const u32 now) -> void {
     }
 }
 
-auto download(const u8 kind) -> void {
+auto download() -> void {
     // shown at once: the caller may not come back to the tick
     const auto now  = now_ms();
-    lights.download = kind;
+    lights.download = true;
     mode_frame(now);
     for(auto i = usize(0); i < key_leds; i += 1) {
         frame[key_led(i)] = {};

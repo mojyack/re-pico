@@ -137,7 +137,7 @@ auto powered() -> bool;
 // shot / release in ms (0: now)
 auto shot(u8 shot, u32 now) -> void;
 auto shot_release_in(u32 ms, u32 now) -> void;
-auto download(u8 kind) -> void;
+auto download() -> void;
 auto off() -> void;
 // Command::Led
 auto request(noxx::SpanReader& payload, noxx::SpanWriter& out) -> u8;

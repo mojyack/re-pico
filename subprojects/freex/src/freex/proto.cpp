@@ -1,5 +1,7 @@
-#include "proto.hpp"
+#include <noxx/algorithm.hpp>
+
 #include "crc.hpp"
+#include "proto.hpp"
 
 namespace freex {
 namespace {
@@ -8,11 +10,8 @@ constexpr auto tx_data_offset = 5;
 constexpr auto tx_data_max    = proto_max_payload - 1;
 } // namespace
 
-auto Proto::send_response(const u8 command, const u8 sequence, u8 status, usize size) -> void {
-    if(size > tx_data_max) {
-        status = Status::BadFrame;
-        size   = 0;
-    }
+// size: of the data at tx_data_offset (at most tx_data_max)
+auto Proto::send_response(const u8 command, const u8 sequence, const u8 status, const usize size) -> void {
     noxx::store_le<u16>(tx.data, u16(2 + 1 + size));
     tx[2]           = command;
     tx[3]           = sequence;
@@ -81,14 +80,12 @@ auto Proto::handle_request(const u8 command, const u8 sequence, noxx::SpanReader
         break;
     }
     // the only action parameter: enter_download_mode's optional method byte
-    auto arg       = u8(0);
-    auto param_bad = payload.buf.size != 0;
+    auto arg = u8(0);
     if(action == PlatformAction::EnterDownloadMode && payload.buf.size == 1) {
-        arg       = payload.buf.data[0];
-        param_bad = arg >= DownloadMethod::Count;
+        arg = *payload.read(1);
     }
     if(action != PlatformAction::None) {
-        if(param_bad) {
+        if(payload.buf.size != 0 || arg >= DownloadMethod::Count) {
             status = Status::BadParameter;
             action = PlatformAction::None;
         } else if(!platform::action_allowed(action)) {
@@ -138,8 +135,7 @@ auto Proto::feed(noxx::Span<const u8> data, const u32 now_ms) -> void {
     }
     last_rx_ms = now_ms;
     while(data.size() > 0) {
-        auto n = buf.size() - len;
-        n      = n < data.size() ? n : data.size();
+        const auto n = noxx::min(buf.size() - len, data.size());
         noxx::memcpy(buf.data + len, data.data, n);
         len += n;
         data = data.subspan(n);

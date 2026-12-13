@@ -1,3 +1,5 @@
+#include <noxx/algorithm.hpp>
+
 #include "hid.hpp"
 
 namespace freex {
@@ -56,11 +58,11 @@ auto count_edge(const noxx::Span<u8> counts, const u8 mask, const bool down) -> 
 }
 
 auto clamp_abs(const u16 v) -> u16 {
-    return v > hid_abs_max ? hid_abs_max : v;
+    return noxx::min(v, hid_abs_max);
 }
-} // namespace
 
-auto Hid::slot_press(const noxx::Span<HidSlot> slots, const u16 usage) -> bool {
+// returns true if the set of usages changed (a press beyond the slots is dropped)
+auto slot_press(const noxx::Span<HidSlot> slots, const u16 usage) -> bool {
     if(const auto slot = slot_find(slots, usage); slot != nullptr) {
         if(slot->count < 0xff) {
             slot->count += 1;
@@ -73,25 +75,13 @@ auto Hid::slot_press(const noxx::Span<HidSlot> slots, const u16 usage) -> bool {
             return true;
         }
     }
-    dropped += 1;
     return false;
 }
-
-auto Hid::modifier_mask() const -> u8 {
-    return count_mask(modifier_count);
-}
-
-auto Hid::button_mask() const -> u8 {
-    return count_mask(button_count);
-}
-
-auto Hid::abs_button_mask() const -> u8 {
-    return count_mask(abs_button_count);
-}
+} // namespace
 
 auto Hid::keyboard_report() const -> noxx::Array<u8, hid_keyboard_size> {
     auto out = noxx::Array<u8, hid_keyboard_size>();
-    out[0]   = modifier_mask();
+    out[0]   = count_mask(modifier_count);
     out[1]   = 0;
     for(auto i = 0; i < hid_keys; i += 1) {
         out[2 + i] = u8(keys[i].usage);
@@ -112,11 +102,8 @@ auto Hid::consumer_report() const -> noxx::Array<u8, hid_consumer_size> {
 auto Hid::send(const u8 id, const noxx::Span<const u8> report, const bool state) -> void {
     if(platform::hid_send(id, report)) {
         pending &= u8(~(1 << id));
-    } else {
-        lost += 1;
-        if(state) {
-            pending |= u8(1 << id);
-        }
+    } else if(state) {
+        pending |= u8(1 << id);
     }
 }
 
@@ -132,7 +119,7 @@ auto Hid::send_consumer() -> void {
 // button change is
 auto Hid::send_mouse(const i16 dx, const i16 dy, const i8 wheel, const i8 pan) -> void {
     const auto report = noxx::Array<u8, hid_mouse_size>{
-        button_mask(),
+        count_mask(button_count),
         u8(dx),
         u8(u16(dx) >> 8),
         u8(dy),
@@ -140,19 +127,14 @@ auto Hid::send_mouse(const i16 dx, const i16 dy, const i8 wheel, const i8 pan) -
         u8(wheel),
         u8(pan),
     };
-    const auto state = dx == 0 && dy == 0 && wheel == 0 && pan == 0;
-    if(!state && (pending & (1 << HidReport::Mouse))) {
-        // a lost button change is still pending: this report carries the buttons too
-        pending &= u8(~(1 << HidReport::Mouse));
-        send(HidReport::Mouse, report, true);
-        return;
-    }
+    // a lost button change still pending: this report carries the buttons too
+    const auto state = (dx == 0 && dy == 0 && wheel == 0 && pan == 0) || (pending & (1 << HidReport::Mouse));
     send(HidReport::Mouse, report, state);
 }
 
 auto Hid::send_absolute() -> void {
     const auto report = noxx::Array<u8, hid_absolute_size>{
-        abs_button_mask(),
+        count_mask(abs_button_count),
         u8(abs_x),
         u8(abs_x >> 8),
         u8(abs_y),
@@ -235,15 +217,17 @@ auto Hid::abs_buttons(const u8 mask, const bool down) -> void {
     }
 }
 
-auto Hid::touch(const bool down, const u16 x, const u16 y) -> void {
+auto Hid::touch(const bool down, u16 x, u16 y) -> void {
     if(down) {
         if(touch_count == 0xff) {
             return;
         }
         touch_count += 1;
-        const auto moved = clamp_abs(x) != touch_x || clamp_abs(y) != touch_y;
-        touch_x          = clamp_abs(x);
-        touch_y          = clamp_abs(y);
+        x                = clamp_abs(x);
+        y                = clamp_abs(y);
+        const auto moved = x != touch_x || y != touch_y;
+        touch_x          = x;
+        touch_y          = y;
         if(touch_count == 1 || moved) {
             send_touch();
         }
@@ -267,10 +251,10 @@ auto Hid::touch_move(u16 x, u16 y) -> void {
 }
 
 auto Hid::release_all() -> void {
-    const auto keyboard = modifier_mask() != 0 || keys[0].count != 0;
+    const auto keyboard = count_mask(modifier_count) != 0 || keys[0].count != 0;
     const auto consumer = consumers[0].count != 0;
-    const auto mouse    = button_mask() != 0;
-    const auto absolute = abs_button_mask() != 0;
+    const auto mouse    = count_mask(button_count) != 0;
+    const auto absolute = count_mask(abs_button_count) != 0;
     const auto touch    = touch_count != 0;
     modifier_count      = {};
     keys                = {};

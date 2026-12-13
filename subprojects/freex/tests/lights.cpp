@@ -20,21 +20,25 @@ auto lit_count() -> int {
     return lit(0) + lit(1) + lit(2) + lit(3);
 }
 
+// the colours at the brightness, through patterns that show them at full / quarter intensity
 auto test_scale() -> void {
     auto l = Lights();
-    auto c = l.scale(Rgb{255, 255, 255}, 4096);
-    assert(c.r == 0x60 && c.g == 0x60 && c.b == 0x60); // no limit on r + g + b (session 22)
-    c = l.scale(Rgb{0, 0, 255}, 4096);
-    assert(c.r == 0 && c.g == 0 && c.b == 0x60);
-    c = l.scale(Rgb{0, 0, 255}, 1024);
-    assert(c.b == 24);
+    l.start_shot(LightsShot::ConfigOk, 0);                                       // white
+    assert(l.frame(0, m) && m[0].r == 0x60 && m[0].g == 0x60 && m[0].b == 0x60); // no limit on r + g + b (session 22)
+    l.start_shot(LightsShot::Connected, 0);                                      // blue
+    assert(l.frame(0, m) && m[0].r == 0 && m[0].g == 0 && m[0].b == 0x60);
+    l.shot      = LightsShot::None;
+    l.momentary = true; // the profile led white at 1/4
+    assert(l.frame(0, m) && m[0].b == 24);
+    l.momentary  = false;
     l.brightness = 255;
-    c            = l.scale(Rgb{255, 0, 0}, 4096);
-    assert(c.r == 255);
-    c = l.scale(Rgb{255, 153, 0}, 4096);
-    assert(c.r == 255 && c.g == 153);
-    c = l.scale(Rgb{255, 255, 255}, 4096);
-    assert(c.r == 255 && c.g == 255 && c.b == 255);
+    l.start_shot(LightsShot::ConfigBad, 0); // red
+    assert(l.frame(0, m) && m[0].r == 255 && m[0].g == 0);
+    l.battery_pct = 40;
+    l.start_shot(LightsShot::Battery, 0); // two amber leds, the first full once filled
+    assert(l.frame(400, m) && m[0].r == 255 && m[0].g == 153);
+    l.start_shot(LightsShot::ConfigOk, 0);
+    assert(l.frame(0, m) && m[0].r == 255 && m[0].g == 255 && m[0].b == 255);
 }
 
 auto test_profile_and_priority() -> void {
@@ -66,10 +70,9 @@ auto test_profile_and_priority() -> void {
     l.set_hold(LightsHold::Pairing, 9000);
     assert(l.frame(9800, m) && lit_count() == 1 && m[0].b);
     l.set_hold(LightsHold::None, 9800);
-    l.download = LightsDownload::Forced;
+    l.download = true;
     assert(l.frame(10000, m) && lit_count() == 4 && m[0].r && m[0].b);
-    assert(!l.frame(10250, m));
-    l.download = LightsDownload::None;
+    l.download = false;
     // momentary: the profile LED at 1/4, above pairing wait
     l.momentary = true;
     l.profile   = 1;
@@ -166,9 +169,9 @@ auto test_rest() -> void {
     l.release_shot(2500);
     assert(l.frame(2700, m));
     assert(!l.frame(3300, m) && l.shot == LightsShot::None);
-    l.download = LightsDownload::Requested;
+    l.download = true;
     assert(l.frame(3300, m) && lit_count() == 4);
-    l.download     = LightsDownload::None;
+    l.download     = false;
     l.rest         = false;
     l.pairing_wait = false;
     assert(l.frame(4000, m) && lit_count() >= 2 && m[0].g); // charging again
@@ -252,9 +255,9 @@ auto test_keycaps() -> void {
     assert(k[1].b > 0 && k[1].b < 255);
     assert(!l.keycaps(cfg.data, 0, 1300300, k));
     l.shot     = LightsShot::None;
-    l.download = LightsDownload::Requested;
+    l.download = true;
     assert(!l.keycaps(cfg.data, 0, 1300300, k));
-    l.download = LightsDownload::None;
+    l.download = false;
     // rest (USB, DESIGN.md §11): dark at once
     l.note_activity(2000000);
     assert(l.keycaps(cfg.data, 0, 2000000 + 29000, k));

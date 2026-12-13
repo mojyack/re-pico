@@ -6,7 +6,7 @@
 //   the key that caused it; those keys stay silent until they are released.
 // - momentary profile: the profile while the key is held, back to the previous one at its release.
 // - timed actions (macro, touch tap, touch swipe) run in players, a small pool independent of the
-//   keys (engine_players). no free player: the action is dropped (counted).
+//   keys (engine_players). no free player: the action is dropped.
 //   - macro once: plays repeat times (0 = 1), whatever the key does;
 //   - macro while held: plays at least once, starts again while the trigger is still held, stops at
 //     the end of a pass after the release;
@@ -17,7 +17,8 @@
 // - macro steps live in the keymap's step pool; a step is an action (key, consumer, mouse button,
 //   mouse move (once), absolute, touch (contact)) with an op (down / up / tap) or a delay.
 //   other action types in a step are skipped.
-// - the keymap may only be replaced (or its step pool changed) after release_all().
+// - the keymap is a blob_parse result (profile indices and macro step ranges are not checked again); it
+//   may only be replaced (or its step pool changed) after release_all().
 #pragma once
 #include <noxx/array.hpp>
 
@@ -44,7 +45,6 @@ struct ActionType {
         Touch,       // contact at x, y: while held, or a tap of engine_touch_tap_ms
         Swipe,       // contact from x0, y0 to x1, y1; plays once
         Macro,       // steps of the keymap's pool
-        Count,
     };
 };
 
@@ -149,11 +149,10 @@ struct EngineKey {
 
 struct Player {
     Action                                  action     = {}; // type None: free
-    i8                                      key        = -1; // owner while held (while-held macro), -1: none
+    i8                                      key        = -1; // while-held macro: the owner until its trigger goes up, then -1
     u8                                      trigger    = 0;
-    bool                                    released   = false; // the owner's trigger went up
-    u16                                     step       = 0;     // macro: next step; swipe: moves done
-    u8                                      passes     = 0;     // macro once: passes left after this one
+    u16                                     step       = 0; // macro: next step; swipe: moves done
+    u8                                      passes     = 0; // macro once: passes left after this one
     u32                                     next_at    = 0;
     u8                                      held_count = 0;
     noxx::Array<Action, engine_player_held> held       = {};
@@ -168,7 +167,6 @@ struct Engine {
     u32                                 now           = 0;
     noxx::Array<EngineKey, engine_keys> keys          = {};
     noxx::Array<Player, engine_players> players       = {};
-    u32                                 dropped       = 0; // timed actions without a free player, macro downs beyond the held list
 
     auto init(Hid& hid, const Keymap& keymap) -> void;
     // debounced key edge of key (0 = k1)
@@ -177,13 +175,14 @@ struct Engine {
     auto tick(u32 now) -> void;
     // a tick is needed soon (pending trigger timeout, a repeating action or a player)
     auto busy() const -> bool;
-    // from outside (host slot change, config change): releases every key, stops every player; no callback
+    // from outside (host slot change, config change; profile < engine_profiles): releases every key, stops
+    // every player; no callback
     auto set_profile(u8 profile) -> void;
     auto release_all() -> void;
 
   private:
     auto binding(u8 key) const -> const KeyBinding&;
-    auto simple_edge(const Action& a, bool down) -> bool;
+    auto simple_edge(const Action& a, bool down) -> void;
     auto player_stop(Player& p) -> void;
     auto player_start(const Action& a, i8 key, u8 trigger) -> Player*;
     auto player_run(Player& p) -> void;

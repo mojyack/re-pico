@@ -100,7 +100,9 @@ class Port:
         attr[6][termios.VTIME] = 0
         termios.tcsetattr(self.fd, termios.TCSANOW, attr)
         termios.tcflush(self.fd, termios.TCIOFLUSH)
-        self.seq = 0
+
+    def write(self, data):
+        os.write(self.fd, data)
 
     def read_exact(self, n, timeout):
         buf = b''
@@ -114,14 +116,21 @@ class Port:
                 buf += os.read(self.fd, n - len(buf))
         return buf
 
-    def request(self, command, payload=b'', timeout=2.0):
+
+class Link:
+    """The protocol over a transport: Port or fxble.BlePort (write(data), read_exact(n, timeout))."""
+
+    def __init__(self, transport):
+        self.transport = transport
+        self.seq = 0
+
+    def request(self, command, payload=b'', timeout=4.0):
         self.seq = (self.seq + 1) & 0xff or 1
         body = struct.pack('<HBB', 2 + len(payload), command, self.seq) + payload
-        os.write(self.fd, body + struct.pack('<H', crc16(body)))
-        head = self.read_exact(2, timeout)
+        self.transport.write(body + struct.pack('<H', crc16(body)))
+        head = self.transport.read_exact(2, timeout)
         length, = struct.unpack('<H', head)
-        rest = self.read_exact(length + 2, timeout)
-        frame = head + rest
+        frame = head + self.transport.read_exact(length + 2, timeout)
         if crc16(frame[:-2]) != struct.unpack('<H', frame[-2:])[0]:
             raise ValueError('response CRC mismatch')
         cmd, seq, status = frame[2], frame[3], frame[4]
@@ -171,8 +180,7 @@ def show_info(data):
 
 def hid(port, report_id, data):
     status, _ = port.request(CMD_HID, bytes([report_id]) + data)
-    if status != 0:
-        sys.exit(f'error: {STATUS.get(status, status)}')
+    check(status)
 
 
 def touch_report(tip, x, y):
@@ -442,26 +450,12 @@ def main():
         if a.command == 'hidmon':
             hidmon(fxble.BleLink(a.ble))
             return
-        port = fxble.BlePort(a.ble, crc16)
+        port = Link(fxble.BlePort(a.ble))
     else:
-        port = Port(a.port or find_port())
-    if a.command == 'config':
-        config(port, a.args)
-        return
-    if a.command == 'power':
-        power(port, a.args)
-        return
-    if a.command == 'ble':
-        ble(port, a.args)
-        return
-    if a.command == 'led':
-        led(port, a.args)
-        return
-    if a.command == 'profile':
-        profile(port, a.args)
-        return
-    if a.command == 'body':
-        body(port, a.args)
+        port = Link(Port(a.port or find_port()))
+    handlers = {'config': config, 'power': power, 'ble': ble, 'led': led, 'profile': profile, 'body': body}
+    if a.command in handlers:
+        handlers[a.command](port, a.args)
         return
     if a.command in ('hid', 'key', 'abs', 'touch', 'swipe'):
         hid_test(port, a.command, a.args)
@@ -476,8 +470,7 @@ def main():
             sys.exit(f'download method: one of {", ".join(DOWNLOAD_METHODS)}')
         payload = bytes([DOWNLOAD_METHODS[a.args[0]]])
     status, data = port.request(cmd, payload)
-    if status != 0:
-        sys.exit(f'error: {STATUS.get(status, status)}')
+    check(status)
     if a.command == 'info':
         show_info(data)
     elif a.command == 'echo':

@@ -1,4 +1,5 @@
 // intensities are q12 (4096 = full)
+#include <noxx/algorithm.hpp>
 #include <noxx/array.hpp>
 
 #include "lights.hpp"
@@ -91,7 +92,7 @@ auto Lights::start_shot(const u8 kind, const u32 now) -> void {
     }
     shot          = kind;
     shot_start    = now;
-    shot_pct      = battery_pct > 100 ? 100 : battery_pct;
+    shot_pct      = noxx::min<u8>(battery_pct, 100);
     shot_released = false;
 }
 
@@ -133,23 +134,17 @@ auto Lights::bright_step(const int dir, const bool flash_at_end, const u32 now) 
         while(i < lights_steps && steps[i] <= b) {
             i += 1;
         }
-        if(i == lights_steps) {
-            if(flash_at_end) {
-                bright_edge = now | 1;
-            }
-            return false;
-        }
     } else {
         i = lights_steps - 1;
         while(i >= 0 && steps[i] >= b) {
             i -= 1;
         }
-        if(i < 0) {
-            if(flash_at_end) {
-                bright_edge = now | 1;
-            }
-            return false;
+    }
+    if(i < 0 || i == lights_steps) {
+        if(flash_at_end) {
+            bright_edge = now | 1;
         }
+        return false;
     }
     b = steps[i];
     if(i == 0 || i == lights_steps - 1) {
@@ -215,7 +210,7 @@ auto Lights::shot_frame(const u32 t, ModeFrame& mode) -> bool {
         if(t >= 300) {
             const auto u = t - 300;
             const auto y = (u < 100 ? one : fade_out(u - 100, 200)) * 7 / 10;
-            x            = x > y ? x : y;
+            x            = noxx::max(x, y);
         }
         mode[3] = scale(red, x);
         return true;
@@ -226,7 +221,7 @@ auto Lights::shot_frame(const u32 t, ModeFrame& mode) -> bool {
         auto out = one;
         if(shot_released) {
             const auto rel  = shot_release - shot_start;
-            const auto fade = (rel > 400 ? rel : 400) + 300;
+            const auto fade = noxx::max<u32>(rel, 400) + 300;
             if(t >= fade + 400) {
                 return false;
             }
@@ -258,10 +253,8 @@ auto Lights::frame(const u32 now, ModeFrame& mode) -> bool {
         pairing_on    = true;
         pairing_start = now;
     }
-    if(download != LightsDownload::None) {
-        if(download == LightsDownload::Requested || now % 500 < 250) {
-            all(mode, purple, one);
-        }
+    if(download) {
+        all(mode, purple, one);
     } else if(bright_mode) {
         const auto t = now - (bright_edge & ~1u);
         if(bright_edge != 0 && t >= 280) {
@@ -272,17 +265,13 @@ auto Lights::frame(const u32 now, ModeFrame& mode) -> bool {
             all(mode, white, one);
         }
     } else if(hold != LightsHold::None) {
-        auto n = (now - hold_start) / lights_hold_step_ms;
-        n      = n > 4 ? 4 : n;
+        const auto n = noxx::min<u32>((now - hold_start) / lights_hold_step_ms, 4);
         for(auto i = u32(0); i < n; i += 1) {
             mode[i] = scale(hold == LightsHold::Pairing ? blue : red, one);
         }
     } else if(shot != LightsShot::None && shot_frame(now - shot_start, mode)) {
         // shown
-    } else if(rest) {
-        shot = LightsShot::None;
-    } else {
-        shot = LightsShot::None;
+    } else if(shot = LightsShot::None; !rest) { // (a shot that is over is forgotten)
         if(profile_show && now - profile_start >= 6 * lights_profile_blink_ms) {
             profile_show = false;
         }
@@ -298,8 +287,8 @@ auto Lights::frame(const u32 now, ModeFrame& mode) -> bool {
                 all(mode, blue, one);
             }
         } else if(charge == LightsCharge::Charging) {
-            const auto pct = u32(battery_pct > 100 ? 100 : battery_pct);
-            const auto lit = pct / 25 > 4 ? 4 : pct / 25;
+            const auto pct = noxx::min<u32>(battery_pct, 100);
+            const auto lit = pct / 25;
             for(auto i = u32(0); i < lit; i += 1) {
                 mode[i] = scale(green, one);
             }
@@ -340,8 +329,7 @@ auto Lights::key(const u8 index, const bool down, const u32 now) -> void {
 auto Lights::keycaps(const KeyLight* const cfg, const u16 idle_s, const u32 now, KeyFrame& out) -> bool {
     out = {};
     // over all: dark in the download mode, fading with the power-off bar, dark after it
-    auto level = one;
-    if(download != LightsDownload::None || rest) {
+    if(download || rest) {
         return false;
     }
     if(bright_mode) {
@@ -355,6 +343,7 @@ auto Lights::keycaps(const KeyLight* const cfg, const u16 idle_s, const u32 now,
         }
         return true;
     }
+    auto level = one;
     if(shot == LightsShot::PowerOff || shot == LightsShot::BatteryEmpty) {
         level = fade_out(now - shot_start, lights_power_off_ms);
     }
@@ -367,7 +356,7 @@ auto Lights::keycaps(const KeyLight* const cfg, const u16 idle_s, const u32 now,
         const auto t       = now - activity;
         if(t >= idle_ms) {
             const auto x = fade_out(t - idle_ms, lights_key_idle_fade_ms);
-            level        = level < x ? level : x;
+            level        = noxx::min(level, x);
         }
     }
     auto lit = false;
