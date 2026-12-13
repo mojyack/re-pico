@@ -11,18 +11,29 @@
 
 namespace usb {
 namespace {
+constexpr auto ep0_size  = 64;
+constexpr auto bulk_size = 64;
+constexpr auto hid_size  = 64;
+
+constexpr auto endpoint(const u8 address, const u8 attributes, const u16 max_packet, const u8 interval) -> EndpointDescriptor {
+    return {
+        .bLength          = sizeof(EndpointDescriptor),
+        .bDescriptorType  = DescriptorType::Endpoint,
+        .bEndpointAddress = address,
+        .bmAttributes     = attributes,
+        .wMaxPacketSize   = max_packet,
+        .bInterval        = interval,
+    };
+}
+
 // endpoints, the same on every soc
 namespace ep {
-constexpr auto cdc_notify = u8(0x81);
-constexpr auto cdc_out    = u8(0x02);
-constexpr auto cdc_in     = u8(0x82);
-constexpr auto hid_in     = u8(0x83);
+using Attributes          = EndpointDescriptor::Attributes;
+constexpr auto cdc_notify = endpoint(0x81, Attributes::Interrupt, 8, 16);
+constexpr auto cdc_out    = endpoint(0x02, Attributes::Bulk, bulk_size, 0);
+constexpr auto cdc_in     = endpoint(0x82, Attributes::Bulk, bulk_size, 0);
+constexpr auto hid_in     = endpoint(0x83, Attributes::Interrupt, hid_size, 1);
 } // namespace ep
-
-constexpr auto ep0_size    = 64;
-constexpr auto bulk_size   = 64;
-constexpr auto notify_size = 8;
-constexpr auto hid_size    = 64;
 
 struct Interface {
     enum : u8 {
@@ -85,20 +96,6 @@ constexpr auto device_descriptor = DeviceDescriptor{
     .bNumConfigurations = 1,
 };
 
-constexpr auto endpoint(const u8 address, const u8 attributes, const u16 max_packet, const u8 interval) -> EndpointDescriptor {
-    return {
-        .bLength          = sizeof(EndpointDescriptor),
-        .bDescriptorType  = DescriptorType::Endpoint,
-        .bEndpointAddress = address,
-        .bmAttributes     = attributes,
-        .wMaxPacketSize   = max_packet,
-        .bInterval        = interval,
-    };
-}
-
-constexpr auto attr_bulk      = u8(2);
-constexpr auto attr_interrupt = u8(3);
-
 // not const: the length of the hid report descriptor comes from the app
 auto config_descriptor = FullConfig{
     .config = {
@@ -159,7 +156,7 @@ auto config_descriptor = FullConfig{
         .bMasterInterface   = Interface::CdcControl,
         .bSlaveInterface0   = Interface::CdcData,
     },
-    .cdc_notify = endpoint(ep::cdc_notify, attr_interrupt, notify_size, 16),
+    .cdc_notify = ep::cdc_notify,
     .cdc_data   = {
         .bLength            = sizeof(InterfaceDescriptor),
         .bDescriptorType    = DescriptorType::Interface,
@@ -171,8 +168,8 @@ auto config_descriptor = FullConfig{
         .bInterfaceProtocol = 0,
         .iInterface         = 0,
     },
-    .cdc_out = endpoint(ep::cdc_out, attr_bulk, bulk_size, 0),
-    .cdc_in  = endpoint(ep::cdc_in, attr_bulk, bulk_size, 0),
+    .cdc_out = ep::cdc_out,
+    .cdc_in  = ep::cdc_in,
 #endif
 #if CONFIG_USB_HID
     .hid = {
@@ -195,7 +192,7 @@ auto config_descriptor = FullConfig{
         .bReportDescriptorType = hid::DescriptorType::Report,
         .wDescriptorLength     = 0, // init()
     },
-    .hid_in = endpoint(ep::hid_in, attr_interrupt, hid_size, 1),
+    .hid_in = ep::hid_in,
 #endif
 };
 
@@ -232,15 +229,8 @@ auto push_event(const Event e) -> void {
 }
 
 // ep0
-enum class Ep0Out : u8 {
-    None,
-    LineCoding,
-    HidReport,
-};
-
-alignas(4) auto ep0_buf = noxx::Array<u8, ep0_size>();
-auto ep0_out            = Ep0Out::None;
-auto ep0_setup          = SetupPacket();
+auto ep0_buf   = noxx::Array<u8, ep0_size>();
+auto ep0_setup = SetupPacket();
 
 #if CONFIG_USB_CDC
 // cdc
@@ -273,7 +263,7 @@ auto rx_take() -> void {
     }
     rx_pending        = false;
     auto       packet = noxx::Array<u8, bulk_size>::uninit();
-    const auto len    = port::ep_read(ep::cdc_out, {packet.data, packet.size()});
+    const auto len    = port::ep_read(ep::cdc_out.bEndpointAddress, {packet.data, packet.size()});
     auto       head   = usize(rx_head);
     for(auto i = usize(0); i < len; i += 1) {
         rx_buf[head] = packet[i];
@@ -300,7 +290,7 @@ auto tx_kick() -> void {
     }
     // a transfer ends with a short packet: the host's cdc-acm reads in larger urbs and would keep a
     // full last packet until the next write
-    port::ep_write(ep::cdc_in, {packet.data, len});
+    port::ep_write(ep::cdc_in.bEndpointAddress, {packet.data, len});
     tx_busy      = true;
     tx_last_full = len == bulk_size;
 }
@@ -310,7 +300,12 @@ auto tx_kick() -> void {
 volatile auto hid_busy = false;
 #endif
 
-auto reset_functions() -> void {
+// bus reset, deinit or set_configuration: the endpoints are closed
+auto unconfigure() -> void {
+    if(configured != 0) {
+        configured = 0;
+        push_event(Event::Deconfigured);
+    }
 #if CONFIG_USB_CDC
     rx_pending   = false;
     tx_busy      = false;
@@ -322,32 +317,38 @@ auto reset_functions() -> void {
 }
 
 auto reply(const noxx::Span<const u8> data) -> void {
-    const auto len = noxx::min<usize>(data.size(), ep0_setup.wLength);
     if(ep0_setup.wLength == 0) {
         port::ep0_ack();
         return;
     }
+    const auto len = noxx::min<usize>(data.size(), ep0_setup.wLength);
     port::ep0_reply({data.data, len}, len < ep0_setup.wLength && len % ep0_size == 0);
 }
 
-auto receive(const Ep0Out out) -> void {
+// a 1-byte answer (get_status: 2 bytes, the second 0)
+auto reply_value(const u8 value, const usize len = 1) -> void {
+    ep0_buf[0] = value;
+    ep0_buf[1] = 0;
+    reply({ep0_buf.data, len});
+}
+
+// out data stage, ep0_received() handles it by ep0_setup.bRequest
+auto receive() -> void {
     if(ep0_setup.wLength == 0 || ep0_setup.wLength > ep0_size) {
         port::ep0_stall();
         return;
     }
-    ep0_out = out;
     port::ep0_receive({ep0_buf.data, ep0_setup.wLength});
 }
 
 auto get_descriptor() -> noxx::Span<const u8> {
-    const auto index = u8(ep0_setup.wValue & 0xff);
     switch(ep0_setup.wValue >> 8) {
     case DescriptorType::Device:
         return bytes(device_descriptor);
     case DescriptorType::Configuration:
         return bytes(config_descriptor);
     case DescriptorType::String:
-        switch(index) {
+        switch(ep0_setup.wValue & 0xff) {
         case String::Language:
             return bytes(string_language);
         case String::Manufacturer:
@@ -374,21 +375,17 @@ auto set_configuration(const u8 value) -> bool {
     if(value > 1) {
         return false;
     }
-    if(configured != 0) {
-        configured = 0;
-        push_event(Event::Deconfigured);
-    }
+    unconfigure();
     if(value == 0) {
         return true;
     }
-    reset_functions();
 #if CONFIG_USB_CDC
-    port::ep_open(ep::cdc_notify, port::EpType::Interrupt, notify_size);
-    port::ep_open(ep::cdc_out, port::EpType::Bulk, bulk_size);
-    port::ep_open(ep::cdc_in, port::EpType::Bulk, bulk_size);
+    port::ep_open(ep::cdc_notify);
+    port::ep_open(ep::cdc_out);
+    port::ep_open(ep::cdc_in);
 #endif
 #if CONFIG_USB_HID
-    port::ep_open(ep::hid_in, port::EpType::Interrupt, hid_size);
+    port::ep_open(ep::hid_in);
 #endif
     configured = value;
     push_event(Event::Configured);
@@ -425,17 +422,13 @@ auto standard_request() -> void {
         port::ep0_ack();
         break;
     case Request::GetConfiguration:
-        ep0_buf[0] = configured;
-        reply({ep0_buf.data, 1});
+        reply_value(configured);
         break;
     case Request::GetStatus:
-        ep0_buf[0] = 0;
-        ep0_buf[1] = 0;
-        reply({ep0_buf.data, 2});
+        reply_value(0, 2);
         break;
     case Request::GetInterface:
-        ep0_buf[0] = 0;
-        reply({ep0_buf.data, 1});
+        reply_value(0);
         break;
     case Request::SetInterface:
     case Request::ClearFeature:
@@ -454,7 +447,7 @@ auto class_request() -> void {
     if(interface == Interface::CdcControl) {
         switch(ep0_setup.bRequest) {
         case cdc::Request::SetLineCoding:
-            receive(Ep0Out::LineCoding);
+            receive();
             return;
         case cdc::Request::GetLineCoding:
             reply({line_coding.data, line_coding.size()});
@@ -474,18 +467,16 @@ auto class_request() -> void {
                 break;
             }
             reply({ep0_buf.data, len});
-        }
             return;
+        }
         case hid::Request::SetReport:
-            receive(Ep0Out::HidReport);
+            receive();
             return;
         case hid::Request::GetIdle:
-            ep0_buf[0] = 0;
-            reply({ep0_buf.data, 1});
+            reply_value(0);
             return;
         case hid::Request::GetProtocol:
-            ep0_buf[0] = 1; // report protocol
-            reply({ep0_buf.data, 1});
+            reply_value(1); // report protocol
             return;
         case hid::Request::SetIdle:
         case hid::Request::SetProtocol:
@@ -502,17 +493,11 @@ auto class_request() -> void {
 // called by the driver
 namespace core {
 auto bus_reset() -> void {
-    if(configured != 0) {
-        configured = 0;
-        push_event(Event::Deconfigured);
-    }
-    ep0_out = Ep0Out::None;
-    reset_functions();
+    unconfigure();
 }
 
 auto setup(const SetupPacket& packet) -> void {
     ep0_setup = packet;
-    ep0_out   = Ep0Out::None;
     switch(packet.bmRequestType & SetupPacket::RequestType::TypeMask) {
     case SetupPacket::RequestType::TypeStandard:
         standard_request();
@@ -531,19 +516,18 @@ auto setup(const SetupPacket& packet) -> void {
 }
 
 auto ep0_received(const usize length) -> void {
-    switch(noxx::exchange(ep0_out, Ep0Out::None)) {
+    // receive() is only called for these
+    switch(ep0_setup.bRequest) {
 #if CONFIG_USB_CDC
-    case Ep0Out::LineCoding:
+    case cdc::Request::SetLineCoding:
         noxx::memcpy(line_coding.data, ep0_buf.data, noxx::min(length, line_coding.size()));
         break;
 #endif
 #if CONFIG_USB_HID
-    case Ep0Out::HidReport:
+    case hid::Request::SetReport:
         hid::set_report(u8(ep0_setup.wValue >> 8), u8(ep0_setup.wValue & 0xff), {ep0_buf.data, length});
         break;
 #endif
-    default:
-        break;
     }
     port::ep0_ack();
 }
@@ -551,14 +535,14 @@ auto ep0_received(const usize length) -> void {
 auto tx_done(const u8 address) -> void {
     switch(address) {
 #if CONFIG_USB_CDC
-    case ep::cdc_in:
+    case ep::cdc_in.bEndpointAddress:
         tx_busy = false;
         tx_kick();
         write_event.notify();
         break;
 #endif
 #if CONFIG_USB_HID
-    case ep::hid_in:
+    case ep::hid_in.bEndpointAddress:
         hid_busy = false;
         hid::send_event.notify();
         break;
@@ -569,7 +553,7 @@ auto tx_done(const u8 address) -> void {
 auto rx_ready(const u8 address) -> void {
     switch(address) {
 #if CONFIG_USB_CDC
-    case ep::cdc_out:
+    case ep::cdc_out.bEndpointAddress:
         rx_take();
         break;
 #endif
@@ -595,12 +579,7 @@ auto init() -> void {
 
 auto deinit() -> void {
     port::deinit();
-    // configured and the functions as after a bus reset (a later init() starts over)
-    core::bus_reset();
-}
-
-auto disconnect() -> void {
-    port::disconnect();
+    unconfigure();
 }
 
 auto current_config() -> u8 {
@@ -628,13 +607,11 @@ auto read(noxx::Span<u8> buf) -> usize {
         n += 1;
     }
     rx_tail = tail;
+    port::lock();
     if(rx_pending) {
-        port::lock();
-        if(rx_pending && configured != 0) {
-            rx_take();
-        }
-        port::unlock();
+        rx_take();
     }
+    port::unlock();
     return n;
 }
 
@@ -672,9 +649,9 @@ auto send(const noxx::Span<const u8> report) -> bool {
         return false;
     }
     port::lock();
-    const auto ok = configured != 0 && !hid_busy;
+    const auto ok = send_available();
     if(ok) {
-        port::ep_write(ep::hid_in, report);
+        port::ep_write(ep::hid_in.bEndpointAddress, report);
         hid_busy = true;
     }
     port::unlock();

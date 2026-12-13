@@ -6,16 +6,10 @@
 #include "desc.hpp"
 
 namespace usb::port {
-enum class EpType : u8 {
-    Bulk,
-    Interrupt,
-};
-
-// implemented by the soc driver.
+// implemented by the soc driver (it also implements usb::disconnect() of hal/usb.hpp).
 // the core calls these from the driver's interrupt (through the core:: callbacks below) or with lock() held.
 auto init() -> void; // controller on, attached
 auto deinit() -> void;
-auto disconnect() -> void;
 // mask the usb interrupt (not nested)
 auto lock() -> void;
 auto unlock() -> void;
@@ -33,7 +27,8 @@ auto set_address(u8 address) -> void;
 
 // endpoints 1..4 (in: 0x80 | n), up to 64 bytes per packet. out endpoints receive one packet, then nak
 // until ep_read() takes it.
-auto ep_open(u8 address, EpType type, u16 max_packet) -> void;
+// the endpoint of a descriptor (address, bulk or interrupt)
+auto ep_open(const EndpointDescriptor& desc) -> void;
 // one packet (may be empty) on an idle in endpoint, core::tx_done() when it is sent
 auto ep_write(u8 address, noxx::Span<const u8> data) -> void;
 // the packet that core::rx_ready() announced, the endpoint receives again

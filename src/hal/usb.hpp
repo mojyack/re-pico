@@ -53,7 +53,7 @@ inline auto send_event = CondEvent<send_available>();
 
 // provided by the app.
 auto report_descriptor() -> noxx::Span<const u8>;
-// get_report request (ReportType of usb/hid.hpp), in the usb interrupt. returns the length, 0 to stall
+// get_report request (type: 1 input, 2 output, 3 feature), in the usb interrupt. returns the length, 0 to stall
 auto get_report(u8 type, u8 id, noxx::Span<u8> buf) -> usize;
 // set_report request (e.g. the keyboard leds), in the usb interrupt
 auto set_report(u8 type, u8 id, noxx::Span<const u8> data) -> void;

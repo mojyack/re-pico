@@ -1,4 +1,5 @@
 // usb device controller, under the core of src/usb/device.cpp
+#include <hal/usb.hpp>
 #include <intrinsics.hpp>
 #include <noxx/array.hpp>
 #include <noxx/macros/join.hpp>
@@ -99,10 +100,6 @@ auto deinit() -> void {
     M0PLUS_REGS.nvic_clear_enable = 1 << usbctrl_irq;
 }
 
-auto disconnect() -> void {
-    USBCTRL_REGS_CLEAR.sie_ctrl = hw::usbctrl::SieCtrl::PullupEn;
-}
-
 auto lock() -> void {
     __disable_irq();
 }
@@ -147,13 +144,13 @@ auto set_address(const u8 address) -> void {
     dev_addr = address;
 }
 
-auto ep_open(const u8 address, const EpType type, const u16 /*max_packet*/) -> void {
+auto ep_open(const EndpointDescriptor& desc) -> void {
     constexpr auto epx_data_base = __builtin_offsetof(hw::usbctrl::DPRAM, epx_data);
 
-    const auto n    = address & 0x0f;
-    const auto in   = (address & 0x80) != 0;
+    const auto n    = desc.bEndpointAddress & 0x0f;
+    const auto in   = (desc.bEndpointAddress & 0x80) != 0;
     const auto ctrl = COMBINE(hw::usbctrl::EpCtrl, ::Enable, ::InterruptPerBuffer) |
-                      (type == EpType::Bulk ? hw::usbctrl::EpCtrl::BufferType.Bulk : hw::usbctrl::EpCtrl::BufferType.Interrupt) |
+                      (desc.bmAttributes == EndpointDescriptor::Attributes::Bulk ? hw::usbctrl::EpCtrl::BufferType.Bulk : hw::usbctrl::EpCtrl::BufferType.Interrupt) |
                       hw::usbctrl::EpCtrl::BufferOffset(epx_data_base + ep_offset(n, in));
     if(in) {
         in_data1[n]                     = false;
@@ -180,6 +177,10 @@ auto ep_read(const u8 address, const noxx::Span<u8> buf) -> usize {
     return len;
 }
 } // namespace usb::port
+
+auto usb::disconnect() -> void {
+    USBCTRL_REGS_CLEAR.sie_ctrl = hw::usbctrl::SieCtrl::PullupEn;
+}
 
 auto usb_control_irq_handler() -> void {
     using namespace usb::port;

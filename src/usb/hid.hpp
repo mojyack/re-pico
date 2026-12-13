@@ -29,12 +29,4 @@ struct Request {
         SetProtocol = 0x0b,
     };
 };
-
-struct ReportType {
-    enum : u8 {
-        Input   = 1,
-        Output  = 2,
-        Feature = 3,
-    };
-};
 } // namespace usb::hid

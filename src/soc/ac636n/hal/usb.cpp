@@ -240,12 +240,6 @@ auto deinit() -> void {
     sie_close();
 }
 
-auto disconnect() -> void {
-    const auto lock = irq::Lock();
-    core_write(musb::power, 0);
-    USB_IO_REGS.con0 = USB_IO_REGS.con0 & ~hw::usb_io::con0::dp_pu;
-}
-
 auto lock() -> void {
     irq::disable();
 }
@@ -284,13 +278,13 @@ auto set_address(const u8 address) -> void {
 }
 
 // usb_g_ep_config (single buffered) + usb_enable_ep
-auto ep_open(const u8 address, const EpType /*type*/, const u16 /*max_packet*/) -> void {
-    const auto n = u32(address & 0x0f);
+auto ep_open(const EndpointDescriptor& desc) -> void {
+    const auto n = u32(desc.bEndpointAddress & 0x0f);
     if(n == 0 || n > max_ep) {
         return;
     }
     core_write(musb::index, u8(n));
-    if(address & 0x80) {
+    if(desc.bEndpointAddress & 0x80) {
         ep_tadr(n) = u32(tx_dma[n - 1].data);
         core_write(musb::tx_maxp, 0xff); // as the sdk (1023 truncated)
         core_write(musb::csr0, u8(musb::tx_csr_bits::clr_data_tog | musb::tx_csr_bits::flush_fifo));
@@ -335,6 +329,14 @@ auto ep_read(const u8 address, const noxx::Span<u8> buf) -> usize {
     return len;
 }
 } // namespace usb::port
+
+namespace usb {
+auto disconnect() -> void {
+    const auto lock = irq::Lock();
+    port::core_write(port::musb::power, 0);
+    USB_IO_REGS.con0 = USB_IO_REGS.con0 & ~hw::usb_io::con0::dp_pu;
+}
+} // namespace usb
 
 #if CONFIG_USB_SERIAL
 namespace usb {

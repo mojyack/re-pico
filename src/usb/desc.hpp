@@ -11,7 +11,6 @@ struct DescriptorType {
         Endpoint      = 5,
         IAD           = 11,
         CS_Interface  = 0x24,
-        CS_Endpoint   = 0x25,
     };
 };
 
@@ -67,10 +66,17 @@ struct InterfaceAssociationDescriptor {
 } __attribute__((packed));
 
 struct EndpointDescriptor {
+    struct Attributes {
+        enum : u8 {
+            Bulk      = 2,
+            Interrupt = 3,
+        };
+    };
+
     u8  bLength;
     u8  bDescriptorType; // DescriptorType
     u8  bEndpointAddress;
-    u8  bmAttributes;
+    u8  bmAttributes; // Attributes
     u16 wMaxPacketSize;
     u8  bInterval;
 } __attribute__((packed));
@@ -78,13 +84,6 @@ struct EndpointDescriptor {
 struct SetupPacket {
     struct RequestType {
         enum : u8 {
-            HostToDevice         = 0x00,
-            DeviceToHost         = 0x80,
-            HostToInterface      = 0x01,
-            HostToClassInterface = 0x21,
-            DeviceToInterface    = 0x81,
-            // fields
-            DirMask            = 0x80,
             TypeMask           = 0x60,
             TypeStandard       = 0x00,
             TypeClass          = 0x20,
@@ -100,12 +99,10 @@ struct SetupPacket {
             SetFeature       = 0x03,
             SetAddress       = 0x05,
             GetDescriptor    = 0x06,
-            SetDescriptor    = 0x07,
             GetConfiguration = 0x08,
             SetConfiguration = 0x09,
             GetInterface     = 0x0A,
             SetInterface     = 0x0B,
-            SynchFrame       = 0x0C,
         };
     };
 
