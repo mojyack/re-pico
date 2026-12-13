@@ -21,7 +21,7 @@ namespace noxx::fmt {
 template <comptime::String params>
 auto format_segment(String& result, const net::MacAddrRef var) -> bool {
     constexpr auto error_value = false;
-    static_assert(params.size() == 0, "format patameters not supported");
+    static_assert(params.size() == 0, "format parameters not supported");
     for(auto i = 0uz; i < net::MacAddr::size(); i += 1) {
         ensure(format_segment<comptime::String("02x")>(result, var[i]));
         ensure(result.append(':'));

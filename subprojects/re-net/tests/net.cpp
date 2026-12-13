@@ -1,5 +1,5 @@
-// phase n1/n2 protocol tests: checksum, arp reply/resolve, icmp echo, ping
-// flow, udp rx/tx, dhcp lease acquisition. the datapath is coroutine-based, so
+// protocol tests: checksum, arp reply/resolve, icmp echo, ping flow, udp rx/tx,
+// dhcp lease acquisition, tcp. the datapath is coroutine-based, so
 // each test is an Async driven to completion on a throwaway Runner; a capturing
 // NetIf collects every tx frame so the test can inspect the wire.
 #include <stdio.h>
@@ -97,6 +97,45 @@ auto put_eth(u8* const p, const net::MacAddr dst, const net::MacAddr src, const 
     eth.ethertype = noxx::byteswap(type);
 }
 
+// write the ipv4 header in front of an l4 segment of l4_len bytes at
+// out + 14 + 20; returns the total frame length
+auto put_ipv4(u8* const out, const u8 proto, const net::IPv4Addr src, const net::IPv4Addr dst, const usize l4_len) -> usize {
+    auto& ip       = *(net::ipv4::Header*)(out + 14);
+    ip             = net::ipv4::Header{};
+    ip.version_ihl = 0x45;
+    ip.total_len   = noxx::byteswap(u16(sizeof(net::ipv4::Header) + l4_len));
+    ip.ttl         = 64;
+    ip.proto       = proto;
+    ip.src         = src;
+    ip.dst         = dst;
+    ip.checksum    = noxx::byteswap(net::ipv4::checksum({(const u8*)&ip, sizeof(ip)}));
+    return 14 + sizeof(net::ipv4::Header) + l4_len;
+}
+
+auto build_arp(const u16 op, const net::MacAddr sender_mac, const net::IPv4Addr sender_ip, const net::MacAddr target_mac, const net::IPv4Addr target_ip) -> net::arp::Packet {
+    return net::arp::Packet{
+        .hw_type    = noxx::byteswap(u16(1)),
+        .proto_type = noxx::byteswap(u16(net::EtherType::IPv4)),
+        .hw_len     = 6,
+        .proto_len  = 4,
+        .op         = noxx::byteswap(op),
+        .sender_mac = sender_mac,
+        .sender_ip  = sender_ip,
+        .target_mac = target_mac,
+        .target_ip  = target_ip,
+    };
+}
+
+// the resolved arp entry for ip, null if unknown or pending
+auto arp_resolved(net::Stack& stack, const net::IPv4Addr ip) -> const net::arp::Entry* {
+    for(const auto& entry : stack.arp_entries.data) {
+        if(entry.state == net::arp::State::Resolved && entry.ip == ip) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
 auto test_checksum() -> bool {
     constexpr auto error_value = false;
 
@@ -125,7 +164,7 @@ auto test_arp_reply() -> coop::Async<bool> {
     // who-has our_ip, tell peer_ip
     auto frame = noxx::Array<u8, 42>();
     put_eth(frame.data, {0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, peer_mac, net::EtherType::Arp);
-    const auto body = net::arp::build_request(peer_mac, peer_ip, our_ip);
+    const auto body = build_arp(net::arp::Op::Request, peer_mac, peer_ip, {}, our_ip);
     noxx::memcpy(frame.data + 14, &body, sizeof(body));
     co_await inject(netif, frame);
 
@@ -144,8 +183,8 @@ auto test_arp_reply() -> coop::Async<bool> {
     co_ensure(ap.target_ip == peer_ip);
 
     // and the sender got learned
-    co_unwrap(mac, net::arp::lookup(stack.arp, peer_ip));
-    co_ensure(mac == peer_mac);
+    const auto entry = arp_resolved(stack, peer_ip);
+    co_ensure(entry != nullptr && entry->mac == peer_mac);
     co_return true;
 }
 
@@ -165,16 +204,7 @@ auto build_echo(u8* const out, const net::MacAddr src_mac, const net::IPv4Addr s
     }
     icmp.checksum = noxx::byteswap(net::ipv4::checksum({(const u8*)&icmp, icmp_len}));
 
-    auto& ip       = *(net::ipv4::Header*)(out + 14);
-    ip             = net::ipv4::Header{};
-    ip.version_ihl = 0x45;
-    ip.total_len   = noxx::byteswap(u16(sizeof(net::ipv4::Header) + icmp_len));
-    ip.ttl         = 64;
-    ip.proto       = net::ipv4::Proto::Icmp;
-    ip.src         = src_ip;
-    ip.dst         = dst_ip;
-    ip.checksum    = noxx::byteswap(net::ipv4::checksum({(const u8*)&ip, sizeof(ip)}));
-    return 14 + sizeof(net::ipv4::Header) + icmp_len;
+    return put_ipv4(out, net::ipv4::Proto::Icmp, src_ip, dst_ip, icmp_len);
 }
 
 auto test_icmp_echo_reply() -> coop::Async<bool> {
@@ -241,10 +271,7 @@ auto test_ping_flow() -> coop::Async<bool> {
     // arp reply flushes the pending echo request
     auto af = noxx::Array<u8, 42>();
     put_eth(af.data, our_mac, peer_mac, net::EtherType::Arp);
-    auto ab = net::arp::build_request(peer_mac, peer_ip, our_ip);
-    ab.op   = noxx::byteswap(u16(net::arp::Op::Reply));
-    noxx::memcpy(ab.target_mac.data, our_mac.data, 6);
-    ab.target_ip = our_ip;
+    const auto ab = build_arp(net::arp::Op::Reply, peer_mac, peer_ip, our_mac, our_ip);
     noxx::memcpy(af.data + 14, &ab, sizeof(ab));
     co_await inject(netif, af);
 
@@ -296,7 +323,7 @@ auto test_arp_retry() -> coop::Async<bool> {
     // one more tick gives up and drops the entry
     now += net::arp::retry_interval_ms;
     co_await stack.tick(now);
-    co_ensure(!net::arp::lookup(stack.arp, peer_ip));
+    co_ensure(arp_resolved(stack, peer_ip) == nullptr);
     co_return true;
 }
 // build an ethernet+ipv4+udp frame into out; returns total length. a zero udp
@@ -311,18 +338,9 @@ auto build_udp(u8* const out, const net::MacAddr src_mac, const net::IPv4Addr sr
     udp.len            = noxx::byteswap(u16(udp_len));
     udp.checksum       = 0;
     noxx::memcpy((u8*)&udp + sizeof(udp), payload.data, payload.size());
-    udp.checksum = noxx::byteswap(net::udp::checksum(src_ip, dst_ip, {(const u8*)&udp, udp_len}));
+    udp.checksum = noxx::byteswap(net::ipv4::l4_checksum(src_ip, dst_ip, net::ipv4::Proto::Udp, {(const u8*)&udp, udp_len}));
 
-    auto& ip       = *(net::ipv4::Header*)(out + 14);
-    ip             = net::ipv4::Header{};
-    ip.version_ihl = 0x45;
-    ip.total_len   = noxx::byteswap(u16(sizeof(net::ipv4::Header) + udp_len));
-    ip.ttl         = 64;
-    ip.proto       = net::ipv4::Proto::Udp;
-    ip.src         = src_ip;
-    ip.dst         = dst_ip;
-    ip.checksum    = noxx::byteswap(net::ipv4::checksum({(const u8*)&ip, sizeof(ip)}));
-    return 14 + sizeof(net::ipv4::Header) + udp_len;
+    return put_ipv4(out, net::ipv4::Proto::Udp, src_ip, dst_ip, udp_len);
 }
 
 auto udp_rx_src      = net::IPv4Addr();
@@ -389,7 +407,7 @@ auto test_udp() -> coop::Async<bool> {
     co_ensure(noxx::byteswap(udp.dst_port) == 12345);
     const auto udp_len = usize(noxx::byteswap(udp.len));
     co_ensure(udp_len == sizeof(udp) + payload.size());
-    co_ensure(net::udp::checksum(ip.src, ip.dst, {(const u8*)&udp, udp_len}) == 0); // valid udp checksum
+    co_ensure(net::ipv4::l4_checksum(ip.src, ip.dst, net::ipv4::Proto::Udp, {(const u8*)&udp, udp_len}) == 0); // valid udp checksum
     co_ensure(noxx::memcmp((const u8*)&udp + sizeof(udp), payload.data, payload.size()) == 0);
 
     net::udp::unbind(stack, socket);
@@ -473,7 +491,7 @@ auto check_dhcp_tx(net::AutoPacket& packet, const u8 want_type) -> noxx::Optiona
     ensure(noxx::byteswap(udp.src_port) == net::dhcp::client_port);
     ensure(noxx::byteswap(udp.dst_port) == net::dhcp::server_port);
     const auto udp_len = usize(noxx::byteswap(udp.len));
-    ensure(net::udp::checksum(ip.src, ip.dst, {(const u8*)&udp, udp_len}) == 0);
+    ensure(net::ipv4::l4_checksum(ip.src, ip.dst, net::ipv4::Proto::Udp, {(const u8*)&udp, udp_len}) == 0);
     const auto& dhcp = *(const net::dhcp::Header*)((const u8*)&udp + sizeof(udp));
     ensure(dhcp.op == net::dhcp::Op::BootRequest);
     ensure(noxx::memcmp(dhcp.chaddr, our_mac.data, 6) == 0);
@@ -552,18 +570,9 @@ auto build_tcp(u8* const out, const u16 src_port, const u16 dst_port, const u32 
     tcp.flags          = flags;
     tcp.window         = noxx::byteswap(wnd);
     noxx::memcpy((u8*)&tcp + sizeof(tcp), payload.data, payload.size());
-    tcp.checksum = noxx::byteswap(net::tcp::checksum(peer_ip, our_ip, {(const u8*)&tcp, tcp_len}));
+    tcp.checksum = noxx::byteswap(net::ipv4::l4_checksum(peer_ip, our_ip, net::ipv4::Proto::Tcp, {(const u8*)&tcp, tcp_len}));
 
-    auto& ip       = *(net::ipv4::Header*)(out + 14);
-    ip             = net::ipv4::Header{};
-    ip.version_ihl = 0x45;
-    ip.total_len   = noxx::byteswap(u16(sizeof(net::ipv4::Header) + tcp_len));
-    ip.ttl         = 64;
-    ip.proto       = net::ipv4::Proto::Tcp;
-    ip.src         = peer_ip;
-    ip.dst         = our_ip;
-    ip.checksum    = noxx::byteswap(net::ipv4::checksum({(const u8*)&ip, sizeof(ip)}));
-    return 14 + sizeof(net::ipv4::Header) + tcp_len;
+    return put_ipv4(out, net::ipv4::Proto::Tcp, peer_ip, our_ip, tcp_len);
 }
 
 // pop one captured frame and validate the ip/tcp layers; returns the tcp
@@ -580,7 +589,7 @@ auto check_tcp_tx(net::AutoPacket& packet) -> const net::tcp::Header* {
     ensure(ip.dst == peer_ip);
     const auto tcp_len = usize(noxx::byteswap(ip.total_len)) - sizeof(ip);
     const auto tcp     = (const net::tcp::Header*)(packet->data() + 14 + sizeof(ip));
-    ensure(net::tcp::checksum(ip.src, ip.dst, {(const u8*)tcp, tcp_len}) == 0);
+    ensure(net::ipv4::l4_checksum(ip.src, ip.dst, net::ipv4::Proto::Tcp, {(const u8*)tcp, tcp_len}) == 0);
     return tcp;
 }
 
@@ -722,7 +731,7 @@ auto test_tcp_client() -> coop::Async<bool> {
     co_await stack.tick(net::tcp::time_wait_ms + 1);
     co_ensure(conn.state == net::tcp::State::Closed);
     auto bound = false;
-    for(const auto& slot : stack.tcp.conns.data) {
+    for(const auto& slot : stack.tcp_conns.data) {
         bound = bound || slot == &conn;
     }
     co_ensure(!bound, "time-wait slot not reaped");

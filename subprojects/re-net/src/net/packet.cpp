@@ -67,9 +67,6 @@ auto packet_alloc(const usize headroom) -> Packet* {
 }
 
 auto packet_free(Packet* const packet) -> void {
-    if(packet == nullptr) {
-        return;
-    }
     packet->next = freelist;
     freelist     = packet;
     available += 1;

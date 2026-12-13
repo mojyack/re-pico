@@ -1,17 +1,20 @@
 // user datagram protocol (rfc 768)
 #pragma once
 #include <coop/promise.hpp>
-#include <net/ip.hpp>
-#include <net/packet.hpp>
 #include <noxx/array.hpp>
 #include <noxx/int.hpp>
 #include <noxx/span.hpp>
+
+#include "ip.hpp"
+#include "packet.hpp"
 
 namespace net {
 struct Stack;
 } // namespace net
 
 namespace net::udp {
+constexpr auto table_size = usize(4); // bound sockets
+
 // udp header; multi-byte scalars are big-endian
 struct Header {
     u16 src_port;
@@ -27,14 +30,6 @@ struct Socket {
 
     auto (*on_rx)(Stack& stack, Socket& self, IPv4Addr src, u16 src_port, noxx::Span<const u8> data) -> void = nullptr;
 };
-
-struct Table {
-    noxx::Array<Socket*, 4> sockets = {}; // max 4 sockets
-};
-
-// ones-complement checksum over the ipv4 pseudo-header and the udp segment
-// (host order return); a valid received segment sums to zero
-auto checksum(IPv4Addr src, IPv4Addr dst, noxx::Span<const u8> segment) -> u16;
 
 // register/unregister a socket; bind fails on a duplicate port or a full table
 auto bind(Stack& stack, Socket& socket) -> bool;

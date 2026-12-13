@@ -1,9 +1,10 @@
 #pragma once
 #include <coop/promise.hpp>
 #include <coop/single-event.hpp>
-#include <net/ip.hpp>
-#include <net/udp.hpp>
 #include <noxx/int.hpp>
+
+#include "ip.hpp"
+#include "udp.hpp"
 
 // dhcp client (rfc 2131)
 namespace net {
@@ -39,11 +40,8 @@ struct MessageType {
         Discover = 1,
         Offer    = 2,
         Request  = 3,
-        Decline  = 4,
         Ack      = 5,
         Nak      = 6,
-        Release  = 7,
-        Inform   = 8,
     };
 };
 
@@ -58,7 +56,6 @@ struct Option {
         MessageType  = 53,
         ServerId     = 54,
         ParamReqList = 55,
-        RenewalTime  = 58,
         End          = 255,
     };
 };

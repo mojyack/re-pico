@@ -1,6 +1,7 @@
 #include <coop/platform.hpp>
 #include <coop/single-event.hpp>
 #include <coop/timer.hpp>
+#include <noxx/buf-reader.hpp>
 #include <noxx/endian.hpp>
 
 #include "dhcp.hpp"
@@ -59,12 +60,12 @@ auto send_message(Client& client, Stack& stack, const u8 type) -> coop::Async<bo
     co_return co_await udp::send(stack, dst, client_port, server_port, noxx::move(packet));
 }
 
-// extract the message type and lease parameters from a boot-reply's options
-auto parse_reply(const Header& header, const noxx::Span<const u8> options, u8& type, Lease& lease) -> bool {
-    constexpr auto error_value = false;
+// extract the lease parameters from a boot-reply's options; returns the message
+// type, 0 if malformed
+auto parse_reply(const Header& header, const noxx::Span<const u8> options, Lease& lease) -> u8 {
+    constexpr auto error_value = 0;
 
-    type        = 0;
-    lease       = Lease();
+    auto type   = u8(0);
     lease.addr  = header.yiaddr;
     auto reader = noxx::SpanReader(options);
     while(true) {
@@ -96,14 +97,13 @@ auto parse_reply(const Header& header, const noxx::Span<const u8> options, u8& t
             break;
         case Option::LeaseTime:
             ensure(len == 4);
-            lease.lease_s = u32(body[0]) << 24 | u32(body[1]) << 16 | u32(body[2]) << 8 | u32(body[3]);
+            lease.lease_s = noxx::load_be<u32>(body.data);
             break;
         default:
             break;
         }
     }
-    ensure(type != 0, "no message type option");
-    return true;
+    return type;
 }
 
 auto on_socket_rx(Stack& stack, udp::Socket& socket, const IPv4Addr /*src*/, const u16 /*src_port*/, const noxx::Span<const u8> data) -> void {
@@ -118,15 +118,12 @@ auto on_socket_rx(Stack& stack, udp::Socket& socket, const IPv4Addr /*src*/, con
     if(noxx::memcmp(header.chaddr, stack.netif->get_mac_addr().data, MacAddr::size()) != 0) {
         return; // for someone else
     }
-    auto type  = u8(0);
-    auto lease = Lease();
-    if(!parse_reply(header, {data.data + sizeof(Header), data.size() - sizeof(Header)}, type, lease)) {
-        return;
-    }
+    auto       lease = Lease();
+    const auto type  = parse_reply(header, {data.data + sizeof(Header), data.size() - sizeof(Header)}, lease);
     // only messages that advance the current state wake the task
     switch(client.state) {
     case State::Selecting:
-        if(type != MessageType::Offer || lease.server_id == IPv4Addr{}) {
+        if(type != MessageType::Offer || lease.server_id == ipv4_any) {
             return;
         }
         break;
@@ -149,8 +146,7 @@ auto transact(Client& client, Stack& stack, const u8 type) -> coop::Async<bool> 
     constexpr auto error_value = false;
 
     for(auto i = u32(0); i < max_tries; i += 1) {
-        client.reply_type = 0;
-        client.reply      = coop::SingleEvent(); // drop any stale notification
+        client.reply = coop::SingleEvent(); // drop any stale notification
         co_ensure(co_await send_message(client, stack, type));
         if(co_await coop::wait_for_event(client.reply, reply_timeout_ms * 1000)) {
             co_return true;

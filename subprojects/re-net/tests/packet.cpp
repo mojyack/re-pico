@@ -2,6 +2,7 @@
 
 #include <coop/promise.hpp>
 #include <coop/runner.hpp>
+#include <net/ethernet.hpp>
 #include <net/stack.hpp>
 
 #include <noxx/assert.hpp>
@@ -98,7 +99,7 @@ auto test_stack_rx() -> coop::Async<bool> {
     stack.init(netif);
     co_ensure(netif.stack == &stack);
 
-    // rx is inline now: co_await netif.rx demuxes each frame and frees it. these
+    // rx is inline: co_await netif.rx demuxes each frame and frees it. these
     // carry no valid ethertype, so they are dropped and return to the pool
     const auto before = net::packet_pool_avail();
     for(auto i = usize(0); i < 3; i += 1) {
@@ -111,9 +112,9 @@ auto test_stack_rx() -> coop::Async<bool> {
 
     // tx path: refused while link is down, forwarded when up
     tx_count = 0;
-    co_ensure(!co_await stack.send(net::AutoPacket(net::packet_alloc())));
+    co_ensure(!co_await stack.eth_send(test_mac, 0, net::AutoPacket(net::packet_alloc(sizeof(net::EthernetHeader)))));
     netif.up = true;
-    co_ensure(co_await stack.send(net::AutoPacket(net::packet_alloc())));
+    co_ensure(co_await stack.eth_send(test_mac, 0, net::AutoPacket(net::packet_alloc(sizeof(net::EthernetHeader)))));
     co_ensure(tx_count == 1);
     co_return true;
 }

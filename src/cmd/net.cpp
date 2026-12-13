@@ -117,7 +117,7 @@ auto net_cmd(const Args elms) -> coop::Async<bool> {
             co_ensure(co_await net::arp::request(netstack, ip));
             co_await con.print("arp request sent\n");
         } else {
-            for(auto& e : netstack.arp.entries.data) {
+            for(auto& e : netstack.arp_entries.data) {
                 if(e.state == net::arp::State::Free) {
                     continue;
                 }

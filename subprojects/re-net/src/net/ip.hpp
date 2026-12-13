@@ -1,11 +1,12 @@
 #pragma once
 #include <coop/promise.hpp>
-#include <net/mac-addr.hpp>
-#include <net/packet.hpp>
 #include <noxx/array.hpp>
 #include <noxx/optional.hpp>
 #include <noxx/span.hpp>
 #include <noxx/string-view.hpp>
+
+#include "mac-addr.hpp"
+#include "packet.hpp"
 
 #include <noxx/bytes-alias.hpp>
 
@@ -75,7 +76,7 @@ namespace noxx::fmt {
 template <comptime::String params>
 auto format_segment(String& result, const net::IPv4AddrRef var) -> bool {
     constexpr auto error_value = false;
-    static_assert(params.size() == 0, "format patameters not supported");
+    static_assert(params.size() == 0, "format parameters not supported");
     for(auto i = 0uz; i < net::IPv4Addr::size(); i += 1) {
         ensure(format_segment<comptime::String("d")>(result, var[i]));
         ensure(result.append('.'));

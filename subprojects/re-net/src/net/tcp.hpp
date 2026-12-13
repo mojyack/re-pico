@@ -4,12 +4,13 @@
 #pragma once
 #include <coop/promise.hpp>
 #include <coop/single-event.hpp>
-#include <net/ip.hpp>
-#include <net/packet.hpp>
 #include <noxx/array.hpp>
 #include <noxx/int.hpp>
 #include <noxx/optional.hpp>
 #include <noxx/span.hpp>
+
+#include "ip.hpp"
+#include "packet.hpp"
 
 namespace net {
 struct Stack;
@@ -47,7 +48,6 @@ struct Flags {
         Rst = 0x04,
         Psh = 0x08,
         Ack = 0x10,
-        Urg = 0x20,
     };
 };
 
@@ -115,18 +115,10 @@ struct Conn {
     auto abort(Stack& stack) -> coop::Async<void>;
 };
 
-struct Table {
-    noxx::Array<Conn*, table_size> conns = {};
-};
-
-// ones-complement checksum over the ipv4 pseudo-header and the tcp segment
-// (host order return); a valid received segment sums to zero
-auto checksum(IPv4Addr src, IPv4Addr dst, noxx::Span<const u8> segment) -> u16;
-
 // handle a received tcp segment (ip header already consumed); dst is the ip
 // destination, needed for the checksum pseudo-header
 auto input(Stack& stack, IPv4Addr src, IPv4Addr dst, AutoPacket packet) -> coop::Async<void>;
 
 // reap expired time-wait connections
-auto tick(Stack& stack, u64 now_ms) -> void;
+auto tick(Stack& stack) -> void;
 } // namespace net::tcp

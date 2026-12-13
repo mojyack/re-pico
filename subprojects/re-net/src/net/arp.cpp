@@ -12,11 +12,10 @@ namespace net::arp {
 namespace {
 constexpr auto hw_type_ethernet = u16(1);
 
-constexpr auto broadcast   = MacAddr{0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
-constexpr auto all_ones_ip = IPv4Addr{0xff, 0xff, 0xff, 0xff};
+constexpr auto broadcast = MacAddr{0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
-auto find(Table& table, const IPv4Addr ip) -> Entry* {
-    for(auto& entry : table.entries.data) {
+auto find(Stack& stack, const IPv4Addr ip) -> Entry* {
+    for(auto& entry : stack.arp_entries.data) {
         if(entry.state != State::Free && entry.ip == ip) {
             return &entry;
         }
@@ -25,9 +24,9 @@ auto find(Table& table, const IPv4Addr ip) -> Entry* {
 }
 
 // a free slot, or the least-recently-used one evicted
-auto alloc(Table& table) -> Entry* {
+auto alloc(Stack& stack) -> Entry* {
     auto victim = (Entry*)nullptr;
-    for(auto& entry : table.entries.data) {
+    for(auto& entry : stack.arp_entries.data) {
         if(entry.state == State::Free) {
             return &entry;
         }
@@ -60,38 +59,20 @@ auto send(Stack& stack, const u16 op, MacAddrRef eth_dst, MacAddrRef arp_target_
     co_ensure(PacketWriter(*packet).append_obj(body));
     co_return co_await stack.eth_send(eth_dst, EtherType::Arp, noxx::move(packet));
 }
-
 } // namespace
 
 auto request(Stack& stack, const IPv4Addr target_ip) -> coop::Async<bool> {
     co_return co_await send(stack, Op::Request, broadcast, MacAddr{}, target_ip);
 }
 
-auto build_request(const MacAddrRef sender_mac, const IPv4Addr sender_ip, const IPv4Addr target_ip) -> Packet {
-    auto ret = Packet{
-        .hw_type    = noxx::byteswap(hw_type_ethernet),
-        .proto_type = noxx::byteswap(EtherType::IPv4),
-        .hw_len     = MacAddr::size(),
-        .proto_len  = sizeof(IPv4Addr),
-        .op         = noxx::byteswap(u16(Op::Request)),
-        .sender_ip  = sender_ip,
-        .target_ip  = target_ip,
-    };
-    noxx::memcpy(ret.sender_mac.data, sender_mac.data, sender_mac.size());
-    noxx::memset(ret.target_mac.data, 0, sender_mac.size());
-    return ret;
-}
-
 auto cache(Stack& stack, const IPv4Addr ip, const MacAddrRef mac) -> coop::Async<void> {
-    auto& table = stack.arp;
-    auto  entry = find(table, ip);
+    auto entry = find(stack, ip);
     if(entry == nullptr) {
-        entry     = alloc(table);
+        entry     = alloc(stack);
         entry->ip = ip;
     }
     noxx::memcpy(entry->mac.data, mac.data, MacAddr::size());
     entry->state        = State::Resolved;
-    entry->retries      = 0;
     entry->deadline_ms  = stack.now_ms + resolved_ttl_ms;
     entry->last_used_ms = stack.now_ms;
     // flush a packet that was waiting on this resolution
@@ -100,22 +81,13 @@ auto cache(Stack& stack, const IPv4Addr ip, const MacAddrRef mac) -> coop::Async
     }
 }
 
-auto lookup(Table& table, const IPv4Addr ip) -> noxx::Optional<MacAddr> {
-    constexpr auto error_value = noxx::nullopt;
-
-    const auto entry = find(table, ip);
-    ensure(entry != nullptr && entry->state == State::Resolved);
-    return noxx::Array(entry->mac);
-}
-
 auto resolve_and_send(Stack& stack, const IPv4Addr next_hop, AutoPacket packet) -> coop::Async<bool> {
     // limited broadcast needs no resolution
-    if(next_hop == all_ones_ip) {
+    if(next_hop == ipv4_broadcast) {
         co_return co_await stack.eth_send(broadcast, EtherType::IPv4, noxx::move(packet));
     }
 
-    auto& table = stack.arp;
-    if(const auto entry = find(table, next_hop); entry != nullptr) {
+    if(const auto entry = find(stack, next_hop); entry != nullptr) {
         entry->last_used_ms = stack.now_ms;
         if(entry->state == State::Resolved) {
             co_return co_await stack.eth_send(entry->mac, EtherType::IPv4, noxx::move(packet));
@@ -125,8 +97,7 @@ auto resolve_and_send(Stack& stack, const IPv4Addr next_hop, AutoPacket packet) 
         co_return true;
     }
 
-    auto& entry        = *alloc(table);
-    entry              = Entry{};
+    auto& entry        = *alloc(stack);
     entry.ip           = next_hop;
     entry.state        = State::Pending;
     entry.retries      = 1;
@@ -153,23 +124,23 @@ auto input(Stack& stack, AutoPacket packet) -> coop::Async<void> {
     }
 }
 
-auto tick(Stack& stack, const u64 now_ms) -> coop::Async<void> {
-    for(auto& entry : stack.arp.entries.data) {
+auto tick(Stack& stack) -> coop::Async<void> {
+    for(auto& entry : stack.arp_entries.data) {
         switch(entry.state) {
         case State::Free:
             break;
         case State::Resolved:
-            if(now_ms >= entry.deadline_ms) {
+            if(stack.now_ms >= entry.deadline_ms) {
                 entry = Entry{};
             }
             break;
         case State::Pending:
-            if(now_ms >= entry.deadline_ms) {
+            if(stack.now_ms >= entry.deadline_ms) {
                 if(entry.retries >= max_retries) {
                     entry = Entry{}; // give up; drops the held packet
                 } else {
                     entry.retries += 1;
-                    entry.deadline_ms = now_ms + retry_interval_ms;
+                    entry.deadline_ms = stack.now_ms + retry_interval_ms;
                     co_await request(stack, entry.ip);
                 }
             }

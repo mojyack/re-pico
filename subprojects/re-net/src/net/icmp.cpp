@@ -41,17 +41,13 @@ auto send_echo(Stack& stack, const IPv4Addr dst, const u16 id, const u16 seq, co
     auto       packet   = AutoPacket(packet_alloc(headroom));
     co_ensure(packet.get() != nullptr);
 
-    if(payload_len > 0) {
-        const auto data = packet->append(payload_len);
-        co_ensure(data != nullptr, "payload too large");
-        for(auto i = usize(0); i < payload_len; i += 1) {
-            data[i] = u8(i);
-        }
+    const auto data = packet->append(payload_len);
+    co_ensure(data != nullptr, "payload too large");
+    for(auto i = usize(0); i < payload_len; i += 1) {
+        data[i] = u8(i);
     }
 
-    const auto raw = packet->prepend(sizeof(EchoHeader));
-    co_ensure(raw != nullptr);
-    auto& header    = *(EchoHeader*)raw;
+    auto& header    = *(EchoHeader*)packet->prepend(sizeof(EchoHeader));
     header.type     = Type::EchoRequest;
     header.code     = 0;
     header.checksum = 0;

@@ -1,6 +1,6 @@
 // the driver contract: one ethernet-like interface as seen by the stack
 #pragma once
-#include <coop/generator.hpp>
+#include <coop/promise.hpp>
 
 #include "mac-addr.hpp"
 #include "packet.hpp"

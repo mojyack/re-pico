@@ -36,9 +36,7 @@ constexpr auto default_ttl = u8(64);
 constexpr auto flag_df     = u16(0x4000);
 
 auto ident = u16(0); // monotonic ipv4 id counter
-} // namespace
 
-namespace {
 // unfolded ones-complement word sum; an odd trailing byte is zero-padded
 auto sum_words(u32 sum, const noxx::Span<const u8> data) -> u32 {
     for(auto i = usize(0); i < data.size(); i += 2) {
@@ -54,6 +52,16 @@ auto fold(u32 sum) -> u16 {
         sum = (sum & 0xffff) + (sum >> 16);
     }
     return u16(~sum);
+}
+
+// true if ip is on our local subnet
+auto on_link(const Stack& stack, const IPv4Addr ip) -> bool {
+    for(auto i = usize(0); i < IPv4Addr::size(); i += 1) {
+        if((ip[i] & stack.netmask[i]) != (stack.addr[i] & stack.netmask[i])) {
+            return false;
+        }
+    }
+    return true;
 }
 } // namespace
 
@@ -156,7 +164,7 @@ auto output(Stack& stack, const IPv4Addr dst, const u8 proto, AutoPacket packet)
     header.dst         = dst;
     header.checksum    = noxx::byteswap(checksum({raw, sizeof(Header)}));
 
-    const auto next_hop = stack.on_link(dst) ? dst : stack.gateway;
+    const auto next_hop = on_link(stack, dst) ? dst : stack.gateway;
     co_return co_await arp::resolve_and_send(stack, next_hop, noxx::move(packet));
 }
 } // namespace net::ipv4

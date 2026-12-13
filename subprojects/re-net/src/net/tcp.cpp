@@ -25,7 +25,7 @@ auto bind(Stack& stack, Conn& conn) -> bool {
     constexpr auto error_value = false;
 
     auto free = (Conn**)nullptr;
-    for(auto& slot : stack.tcp.conns.data) {
+    for(auto& slot : stack.tcp_conns.data) {
         if(slot == nullptr) {
             free = free != nullptr ? free : &slot;
             continue;
@@ -35,14 +35,6 @@ auto bind(Stack& stack, Conn& conn) -> bool {
     ensure(free != nullptr, "connection table full");
     *free = &conn;
     return true;
-}
-
-auto unbind(Stack& stack, Conn& conn) -> void {
-    for(auto& slot : stack.tcp.conns.data) {
-        if(slot == &conn) {
-            slot = nullptr;
-        }
-    }
 }
 
 // clear per-connection state for a (re)open; a conn object is reusable
@@ -62,9 +54,13 @@ auto reinit(Conn& conn) -> void {
     conn.expire_ms     = 0;
 }
 
-// drop the connection and wake both directions
+// unbind the connection and wake both directions
 auto reset(Stack& stack, Conn& conn) -> void {
-    unbind(stack, conn);
+    for(auto& slot : stack.tcp_conns.data) {
+        if(slot == &conn) {
+            slot = nullptr;
+        }
+    }
     conn.state = State::Closed;
     conn.tx_event.notify();
     conn.rx_event.notify();
@@ -131,11 +127,10 @@ auto send_segment(Stack& stack, Conn& conn, const u8 flags, const u32 seq, const
     if(opt_len != 0) {
         raw[sizeof(Header) + 0] = Option::Mss;
         raw[sizeof(Header) + 1] = 4;
-        raw[sizeof(Header) + 2] = u8(rx_mss >> 8);
-        raw[sizeof(Header) + 3] = u8(rx_mss & 0xff);
+        noxx::store_be(raw + sizeof(Header) + 2, rx_mss);
     }
     noxx::memcpy(raw + sizeof(Header) + opt_len, data.data, data.size());
-    header.checksum = noxx::byteswap(checksum(stack.addr, conn.remote_addr, {raw, packet->len}));
+    header.checksum = noxx::byteswap(ipv4::l4_checksum(stack.addr, conn.remote_addr, ipv4::Proto::Tcp, {raw, packet->len}));
 
     co_return co_await ipv4::output(stack, conn.remote_addr, ipv4::Proto::Tcp, noxx::move(packet));
 }
@@ -151,15 +146,12 @@ auto send_rst(Stack& stack, const IPv4Addr dst, const Header& offender, const us
     if(packet.get() == nullptr) {
         co_return;
     }
-    const auto raw = packet->append(sizeof(Header));
-    if(raw == nullptr) {
-        co_return;
-    }
-    auto& header    = *(Header*)raw;
-    header          = Header{};
-    header.src_port = offender.dst_port;
-    header.dst_port = offender.src_port;
-    header.data_off = u8(sizeof(Header) / 4 << 4);
+    const auto raw    = packet->append(sizeof(Header));
+    auto&      header = *(Header*)raw;
+    header            = Header{};
+    header.src_port   = offender.dst_port;
+    header.dst_port   = offender.src_port;
+    header.data_off   = u8(sizeof(Header) / 4 << 4);
     if((offender.flags & Flags::Ack) != 0) {
         header.seq   = offender.ack;
         header.flags = Flags::Rst;
@@ -168,13 +160,13 @@ auto send_rst(Stack& stack, const IPv4Addr dst, const Header& offender, const us
         header.ack      = noxx::byteswap(u32(noxx::byteswap(offender.seq) + data_len + ctrl));
         header.flags    = Flags::Rst | Flags::Ack;
     }
-    header.checksum = noxx::byteswap(checksum(stack.addr, dst, {raw, packet->len}));
+    header.checksum = noxx::byteswap(ipv4::l4_checksum(stack.addr, dst, ipv4::Proto::Tcp, {raw, packet->len}));
     co_await ipv4::output(stack, dst, ipv4::Proto::Tcp, noxx::move(packet));
 }
 
-// extract the mss option from a syn's option block; 0 if absent
-auto parse_mss(const noxx::Span<const u8> options) -> u16 {
-    constexpr auto error_value = 0;
+// the peer's mss from a syn's option block, capped to ours; default_mss if absent
+auto negotiate_mss(const noxx::Span<const u8> options) -> u16 {
+    constexpr auto error_value = default_mss;
 
     auto i = usize(0);
     while(i < options.size()) {
@@ -190,16 +182,13 @@ auto parse_mss(const noxx::Span<const u8> options) -> u16 {
         const auto len = usize(options[i + 1]);
         ensure(len >= 2 && i + len <= options.size());
         if(kind == Option::Mss && len == 4) {
-            return u16(options[i + 2]) << 8 | options[i + 3];
+            const auto mss = noxx::load_be<u16>(&options[i + 2]);
+            ensure(mss != 0);
+            return noxx::min(mss, rx_mss);
         }
         i += len;
     }
-    return 0;
-}
-
-auto negotiate_mss(const noxx::Span<const u8> options) -> u16 {
-    const auto mss = parse_mss(options);
-    return mss != 0 ? noxx::min(mss, rx_mss) : default_mss;
+    return default_mss;
 }
 
 auto next_ephemeral_port() -> u16 {
@@ -208,10 +197,6 @@ auto next_ephemeral_port() -> u16 {
     return counter;
 }
 } // namespace
-
-auto checksum(const IPv4Addr src, const IPv4Addr dst, const noxx::Span<const u8> segment) -> u16 {
-    return ipv4::l4_checksum(src, dst, ipv4::Proto::Tcp, segment);
-}
 
 auto input(Stack& stack, const IPv4Addr src, const IPv4Addr dst, AutoPacket packet) -> coop::Async<void> {
     if(packet->len < sizeof(Header)) {
@@ -222,7 +207,7 @@ auto input(Stack& stack, const IPv4Addr src, const IPv4Addr dst, AutoPacket pack
     if(off < sizeof(Header) || packet->len < off) {
         co_return;
     }
-    if(checksum(src, dst, {packet->data(), packet->len}) != 0) {
+    if(ipv4::l4_checksum(src, dst, ipv4::Proto::Tcp, {packet->data(), packet->len}) != 0) {
         co_return; // corrupt
     }
     const auto seq      = noxx::byteswap(header.seq);
@@ -237,7 +222,7 @@ auto input(Stack& stack, const IPv4Addr src, const IPv4Addr dst, AutoPacket pack
     // demux: an exact four-tuple match first, then a listener on the port
     auto conn     = (Conn*)nullptr;
     auto listener = (Conn*)nullptr;
-    for(auto& slot : stack.tcp.conns.data) {
+    for(auto& slot : stack.tcp_conns.data) {
         if(slot == nullptr || slot->local_port != dst_port) {
             continue;
         }
@@ -330,14 +315,15 @@ auto input(Stack& stack, const IPv4Addr src, const IPv4Addr dst, AutoPacket pack
     }
 
     // ack processing
+    const auto ack_ok = seq_le(conn->snd_una, ack) && seq_le(ack, conn->snd_nxt);
     if(conn->state == State::SynReceived) {
-        if(!(seq_le(conn->snd_una, ack) && seq_le(ack, conn->snd_nxt))) {
+        if(!ack_ok) {
             co_await send_rst(stack, src, header, data.size());
             co_return;
         }
         conn->state = State::Established;
     }
-    if(seq_le(ack, conn->snd_nxt) && seq_le(conn->snd_una, ack)) {
+    if(ack_ok) {
         conn->snd_una = ack;
         conn->snd_wnd = wnd;
         if(conn->snd_una == conn->snd_nxt) {
@@ -350,8 +336,7 @@ auto input(Stack& stack, const IPv4Addr src, const IPv4Addr dst, AutoPacket pack
                 time_wait(stack, *conn);
                 break;
             case State::LastAck:
-                unbind(stack, *conn);
-                conn->state = State::Closed;
+                reset(stack, *conn);
                 break;
             default:
                 break;
@@ -404,11 +389,10 @@ auto input(Stack& stack, const IPv4Addr src, const IPv4Addr dst, AutoPacket pack
     }
 }
 
-auto tick(Stack& stack, const u64 now_ms) -> void {
-    for(auto& slot : stack.tcp.conns.data) {
-        if(slot != nullptr && slot->state == State::TimeWait && now_ms >= slot->expire_ms) {
-            slot->state = State::Closed;
-            slot        = nullptr;
+auto tick(Stack& stack) -> void {
+    for(auto& slot : stack.tcp_conns.data) {
+        if(slot != nullptr && slot->state == State::TimeWait && stack.now_ms >= slot->expire_ms) {
+            reset(stack, *slot);
         }
     }
 }
@@ -418,9 +402,7 @@ auto Conn::listen(Stack& stack, const u16 port) -> bool {
 
     ensure(state == State::Closed, "connection in use");
     reinit(*this);
-    local_port  = port;
-    remote_port = 0;
-    remote_addr = {};
+    local_port = port;
     ensure(bind(stack, *this));
     state = State::Listen;
     return true;
@@ -461,8 +443,7 @@ auto Conn::connect(Stack& stack, const IPv4Addr addr, const u16 port) -> coop::A
             co_return false; // refused
         }
     }
-    unbind(stack, *this);
-    state = State::Closed;
+    reset(stack, *this);
     co_return false; // no response
 }
 
@@ -542,8 +523,7 @@ auto Conn::close(Stack& stack) -> coop::Async<void> {
         break;
     case State::Listen:
     case State::SynSent:
-        unbind(stack, *this);
-        state = State::Closed;
+        reset(stack, *this);
         co_return;
     default:
         co_return; // closed or already closing

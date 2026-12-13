@@ -1,9 +1,10 @@
 #pragma once
 #include <coop/promise.hpp>
-#include <net/ip.hpp>
-#include <net/packet.hpp>
 #include <noxx/int.hpp>
 #include <noxx/span.hpp>
+
+#include "ip.hpp"
+#include "packet.hpp"
 
 // internet control message protocol (rfc 792); echo only
 namespace net {
