@@ -9,14 +9,13 @@ namespace ble::host::detail {
 extern Config config;
 
 auto now_ms() -> u32;
-auto l2cap_send(u16 cid, const u8* data, usize len) -> bool;
+auto smp_send(noxx::Span<const u8> data) -> bool;
 
 template <noxx::comptime::String str, class... Args>
 auto log(const Args&... args) -> void {
     if constexpr(CONFIG_BLE_LOG) {
-        auto s = noxx::format<str>(args...);
-        if(s && s->append('\0')) {
-            noxx::console_out(s->data());
+        if(const auto s = noxx::format<str>(args...)) {
+            noxx::console_out(s->data()); // noxx::String keeps a terminating 0
         }
     }
 }

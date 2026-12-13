@@ -7,8 +7,9 @@ namespace ble::smp {
 // a new connection
 auto reset() -> void;
 // one slice (~16 doublings) of the p-256 work: the key pair of the next pairing, the dhkey of the running
-// one. true: more to do (busy())
-auto work() -> bool;
+// one
+auto work() -> void;
+// more work to do
 auto busy() -> bool;
 // a frame on the smp channel
 auto handle(const u8* data, usize len) -> void;

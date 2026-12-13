@@ -1,5 +1,6 @@
 // src/ble/host.cpp over a fake link: att mtu exchange, discovery with 16 and 128-bit uuids, long reads,
-// stream writes in fragmented l2cap frames, notifications, the pairing gate
+// stream writes in fragmented l2cap frames, notifications, the pairing gate, a pairing (smp.cpp) against a
+// central made of the same security functions
 #include <stdio.h>
 #include <string.h>
 
@@ -7,6 +8,8 @@
 #include <hal/time.hpp>
 
 #include "../src/ble/host.hpp"
+#include "../src/ble/sec.hpp"
+#include "../src/crypto/p256.hpp"
 #include "util.hpp"
 
 // the fake link: pdus from the "central" in rx, ours collected in tx
@@ -30,9 +33,6 @@ auto recv(Pdu& pdu) -> bool {
     pdu = rx[rx_pos];
     rx_pos += 1;
     return true;
-}
-auto conn_params() -> ConnParams {
-    return {};
 }
 auto peer(u8 (&addr)[6]) -> u8 {
     memset(addr, 0x11, 6);
@@ -82,12 +82,12 @@ auto now() -> u64 {
 namespace {
 using ble::host::Attr;
 
-// a central's l2cap frame on the att channel in pdus of 27 bytes
-auto central_att(const noxx::Span<const u8> sdu) -> void {
+// a central's l2cap frame (att channel unless given) in pdus of 27 bytes
+auto central(const noxx::Span<const u8> sdu, const u8 cid = 4) -> void {
     auto frame = noxx::Array<u8, 300>();
     frame[0]   = u8(sdu.size());
     frame[1]   = u8(sdu.size() >> 8);
-    frame[2]   = 4;
+    frame[2]   = cid;
     memcpy(frame.data + 4, sdu.data, sdu.size());
     const auto total = sdu.size() + 4;
     for(auto off = usize(0); off < total; off += 27) {
@@ -127,8 +127,8 @@ auto collect() -> void {
     tx_n = 0;
 }
 
-auto request(const noxx::Span<const u8> req) -> noxx::Span<const u8> {
-    central_att(req);
+auto request(const noxx::Span<const u8> req, const u8 cid = 4) -> noxx::Span<const u8> {
+    central(req, cid);
     ble::host::poll();
     collect();
     return count == 0 ? noxx::Span<const u8>{nullptr, 0} : noxx::Span<const u8>{responses[count - 1].data, lens[count - 1]};
@@ -169,6 +169,8 @@ const auto attrs = noxx::to_array<Attr>({
     {0x2a4b, long_value.data, 300, 0},                              // 8
 });
 
+auto bonds            = 0;
+auto bonded           = ble::host::Bond();
 auto stream_bytes     = usize(0);
 auto encrypted_paired = -1;
 auto stream_ok        = true;
@@ -182,6 +184,92 @@ auto on_data(const u16 handle, const u8* const data, const usize len) -> void {
 }
 } // namespace
 
+// a just works pairing as the central (keys msb first as in sec.hpp, pdus lsb first), then the encryption
+// with its ltk and the central's identity
+auto reversed(const u8* const src, u8* const dst, const usize n) -> void {
+    for(auto i = usize(0); i < n; i += 1) {
+        dst[i] = src[n - 1 - i];
+    }
+}
+
+auto smp(const noxx::Span<const u8> pdu) -> noxx::Span<const u8> {
+    return request(pdu, 6);
+}
+
+auto pairing() -> bool {
+    using ble::sec::Block;
+    allow            = true;
+    auto       ok    = check("pairing response", test::matches(smp(noxx::to_array<u8>({0x01, 0x03, 0x00, 0x09, 0x10, 0x02, 0x00})),
+                                                               "02 03 00 09 10 02 00"));
+    const auto a     = crypto::Bn256::from_be_bytes(noxx::Array<u8, 32>{{1, 2, 3, 4, 5, 6, 7, 8}}.data);
+    const auto pa    = crypto::p256::mul(crypto::p256::generator, a);
+    auto       pka_x = noxx::Array<u8, 32>();
+    auto       pka_y = noxx::Array<u8, 32>();
+    pa.x.to_be_bytes(pka_x.data);
+    pa.y.to_be_bytes(pka_y.data);
+    auto pdu = noxx::Array<u8, 65>();
+    pdu[0]   = 0x0c;
+    reversed(pka_x.data, pdu.data + 1, 32);
+    reversed(pka_y.data, pdu.data + 33, 32);
+    smp(pdu);
+    // our public key, then our confirm
+    ok &= check("public key and confirm", count == 2 && lens[0] == 65 && responses[0][0] == 0x0c && lens[1] == 17 &&
+                                              responses[1][0] == 0x03);
+    auto pkb_x = noxx::Array<u8, 32>();
+    auto pkb_y = noxx::Array<u8, 32>();
+    auto cb    = Block();
+    reversed(responses[0].data + 1, pkb_x.data, 32);
+    reversed(responses[0].data + 33, pkb_y.data, 32);
+    reversed(responses[1].data + 1, cb.data, 16);
+    const auto dh    = crypto::p256::mul({crypto::Bn256::from_be_bytes(pkb_x.data), crypto::Bn256::from_be_bytes(pkb_y.data)}, a);
+    auto       dhkey = noxx::Array<u8, 32>();
+    dh.x.to_be_bytes(dhkey.data);
+    // the nonces
+    const auto na = Block{{0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xab, 0xac, 0xad, 0xae, 0xaf}};
+    auto       nb = Block();
+    pdu[0]        = 0x04;
+    reversed(na.data, pdu.data + 1, 16);
+    const auto r = smp({pdu.data, 17});
+    ok &= check("random", r.size() == 17 && r[0] == 0x04);
+    reversed(r.data + 1, nb.data, 16);
+    ok &= check("  confirm matches", ble::sec::f4(pkb_x.data, pka_x.data, nb, 0) == cb);
+    // the checks
+    const auto a1      = noxx::to_array<u8>({0, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11});
+    const auto a2      = noxx::to_array<u8>({0, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22});
+    const auto iocap   = noxx::to_array<u8>({0x09, 0x00, 0x03});
+    auto       mac_key = Block();
+    auto       ltk     = Block();
+    ble::sec::f5(dhkey.data, na, nb, a1.data, a2.data, mac_key, ltk);
+    const auto ea     = ble::sec::f6(mac_key, na, nb, Block(), iocap.data, a1.data, a2.data);
+    const auto eb     = ble::sec::f6(mac_key, nb, na, Block(), iocap.data, a2.data, a1.data);
+    auto       eb_got = Block();
+    pdu[0]            = 0x0d;
+    reversed(ea.data, pdu.data + 1, 16);
+    const auto c = smp({pdu.data, 17});
+    ok &= check("dhkey check", c.size() == 17 && c[0] == 0x0d);
+    reversed(c.data + 1, eb_got.data, 16);
+    ok &= check("  matches", eb_got == eb);
+    // LL_ENC_REQ without rand and ediv takes the pairing's ltk, LL_START_ENC_RSP
+    encrypted_paired = -1;
+    rx[rx_n]         = {.llid = 3, .len = 23, .data = {0x03}};
+    rx[rx_n + 1]     = {.llid = 3, .len = 1, .data = {0x06}};
+    rx_n += 2;
+    ble::host::poll();
+    tx_n = 0;
+    ok &= check("encrypted with the pairing's key", encrypted_paired == 1 && bonds == 0);
+    // the central's identity
+    auto irk = noxx::Array<u8, 17>();
+    irk[0]   = 0x08;
+    for(auto i = 1; i < 17; i += 1) {
+        irk[i] = u8(i);
+    }
+    smp(irk);
+    smp(noxx::to_array<u8>({0x09, 0x01, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6}));
+    ok &= check("bonded", bonds == 1 && memcmp(bonded.ltk, ltk.data, 16) == 0 && bonded.irk[0] == 16 &&
+                              bonded.irk[15] == 1 && bonded.addr_type == 1 && bonded.addr[0] == 0xc1);
+    return ok;
+}
+
 auto main() -> int {
     for(auto i = usize(0); i < long_value.size(); i += 1) {
         long_value[i] = u8(i);
@@ -192,7 +280,7 @@ auto main() -> int {
         .get_ltk       = [](u64, u16, u8(&ltk)[16]) {
             memset(ltk, 0x33, 16);
             return true; },
-        .on_bond       = nullptr,
+        .on_bond       = [](const ble::host::Bond& b) { bonds += 1; bonded = b; },
         .on_data       = on_data,
         .allow_pairing = [] { return allow; },
         .on_encrypted  = [](const bool paired) { encrypted_paired = paired ? 1 : 0; },
@@ -267,5 +355,6 @@ auto main() -> int {
     }
     request({write.data, 103});
     ok &= check("stream writes in fragments", stream_ok && stream_bytes == 344);
+    ok &= pairing();
     return ok ? 0 : 1;
 }

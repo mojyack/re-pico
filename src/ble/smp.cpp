@@ -1,5 +1,6 @@
 #include <hal/rng.hpp>
 #include <noxx/array.hpp>
+#include <noxx/math.hpp>
 
 #include "../crypto/p256.hpp"
 #include "internal.hpp"
@@ -11,8 +12,6 @@ namespace ble::smp {
 namespace {
 using namespace host::detail;
 using sec::Block;
-
-constexpr auto cid = u16(6);
 
 struct Op {
     enum : u8 {
@@ -78,10 +77,10 @@ auto iocap_a  = noxx::Array<u8, 3>(); // auth, oob, io of the central's request
 auto iocap_b  = noxx::Array<u8, 3>();
 auto key_dist = u8(0); // what the central distributes
 auto received = u8(0); // of key_dist
-// p-256: our private key, our public key and the central's (x then y, msb first), the shared x
+// p-256: our private key, our public key (msb first), the shared x
 auto priv  = crypto::Bn256();
-auto pkb   = noxx::Array<u8, 64>();
-auto pka   = noxx::Array<u8, 64>();
+auto pkb_x = noxx::Array<u8, 32>();
+auto pkb_y = noxx::Array<u8, 32>();
 auto dhkey = noxx::Array<u8, 32>();
 // the scalar multiplications run in slices from work(): the key pair of the next pairing ahead of it, the
 // dhkey after our public key and confirm are out (it is needed at the central's dhkey check)
@@ -104,10 +103,6 @@ auto a1        = noxx::Array<u8, 7>(); // the central's address type then addres
 auto a2        = noxx::Array<u8, 7>();
 auto bond      = host::Bond();
 
-auto send(const u8* const data, const usize len) -> void {
-    l2cap_send(cid, data, len);
-}
-
 // the pairing is over: no dhkey to compute
 auto end_pairing() -> void {
     step = Step::idle;
@@ -120,13 +115,8 @@ auto end_pairing() -> void {
 
 auto fail(const u8 reason) -> void {
     log<"{} smp: failed {02x}\n">(now_ms(), reason);
-    const auto pdu = noxx::to_array<u8>({Op::PairingFailed, reason});
-    send(pdu.data, pdu.size());
+    smp_send(noxx::to_array<u8>({Op::PairingFailed, reason}));
     end_pairing();
-}
-
-auto random(u8* const out, const usize n) -> void {
-    rng::fill({out, n});
 }
 
 auto address(u8 (&out)[7], const u8 type, const u8 (&addr)[6]) -> void {
@@ -134,20 +124,21 @@ auto address(u8 (&out)[7], const u8 type, const u8 (&addr)[6]) -> void {
     reversed(addr, out + 1, 6);
 }
 
-auto start_key() -> void {
-    while(true) {
-        auto r = noxx::Array<u8, 32>::uninit();
-        random(r.data, r.size());
-        priv = crypto::Bn256::from_be_bytes(r.data);
-        if(crypto::p256::scalar_valid(priv)) {
-            break;
-        }
-    }
-    mul.start_base(priv);
-    job     = Job::key;
+auto start_job(const Job j) -> void {
+    job     = j;
     job_t0  = now_ms();
     job_ms  = 0;
     job_max = 0;
+}
+
+auto start_key() -> void {
+    do {
+        auto r = noxx::Array<u8, 32>::uninit();
+        rng::fill(r);
+        priv = crypto::Bn256::from_be_bytes(r.data);
+    } while(!crypto::p256::scalar_valid(priv));
+    mul.start_base(priv);
+    start_job(Job::key);
 }
 
 auto slice() -> void {
@@ -155,22 +146,22 @@ auto slice() -> void {
     const auto done = mul.step();
     const auto ms   = now_ms() - t0;
     job_ms += ms;
-    job_max = ms > job_max ? ms : job_max;
+    job_max = noxx::max(ms, job_max);
     if(!done) {
         return;
     }
     const auto& q = mul.result();
     if(job == Job::key) {
-        q.x.to_be_bytes(pkb.data);
-        q.y.to_be_bytes(pkb.data + 32);
+        q.x.to_be_bytes(pkb_x.data);
+        q.y.to_be_bytes(pkb_y.data);
         key_ready = true;
-        log<"{} smp: key pair in {} ms ({} ms of work, slices up to {} ms)\n">(now_ms(), now_ms() - job_t0, job_ms, job_max);
     } else {
         dhkey_bad = q.inf;
         q.x.to_be_bytes(dhkey.data);
         priv = crypto::Bn256(); // used up
-        log<"{} smp: dhkey in {} ms ({} ms of work, slices up to {} ms)\n">(now_ms(), now_ms() - job_t0, job_ms, job_max);
     }
+    log<"{} smp: {} in {} ms ({} ms of work, slices up to {} ms)\n">(now_ms(), job == Job::key ? "key pair" : "dhkey",
+                                                                     now_ms() - job_t0, job_ms, job_max);
     mul.clear();
     job = Job::none;
 }
@@ -211,8 +202,7 @@ auto on_request(const u8* const d, const usize len) -> void {
     iocap_b[0]        = auth_b;
     iocap_b[1]        = 0;
     iocap_b[2]        = io_no_input_no_output;
-    const auto rsp    = noxx::to_array<u8>({Op::PairingResponse, io_no_input_no_output, 0, auth_b, 16, key_dist, 0});
-    send(rsp.data, rsp.size());
+    smp_send(noxx::to_array<u8>({Op::PairingResponse, io_no_input_no_output, 0, auth_b, 16, key_dist, 0}));
     auto addr = noxx::Array<u8, 6>::uninit();
     auto type = peer(addr.data);
     address(a1.data, type, addr.data);
@@ -229,10 +219,12 @@ auto on_public_key(const u8* const d, const usize len) -> void {
         fail(Reason::InvalidParams);
         return;
     }
-    reversed(d, pka.data, 32);
-    reversed(d + 32, pka.data + 32, 32);
-    const auto q =
-        crypto::p256::Point{crypto::Bn256::from_be_bytes(pka.data), crypto::Bn256::from_be_bytes(pka.data + 32)};
+    // the central's public key
+    auto pka_x = noxx::Array<u8, 32>::uninit();
+    auto pka_y = noxx::Array<u8, 32>::uninit();
+    reversed(d, pka_x.data, 32);
+    reversed(d + 32, pka_y.data, 32);
+    const auto q = crypto::p256::Point{crypto::Bn256::from_be_bytes(pka_x.data), crypto::Bn256::from_be_bytes(pka_y.data)};
     if(!crypto::p256::is_on_curve(q)) {
         fail(Reason::DhkeyCheckFailed);
         return;
@@ -245,26 +237,19 @@ auto on_public_key(const u8* const d, const usize len) -> void {
     key_ready = false;
     auto pdu  = noxx::Array<u8, 65>::uninit();
     pdu[0]    = Op::PublicKey;
-    reversed(pkb.data, pdu.data + 1, 32);
-    reversed(pkb.data + 32, pdu.data + 33, 32);
-    send(pdu.data, pdu.size());
+    reversed(pkb_x.data, pdu.data + 1, 32);
+    reversed(pkb_y.data, pdu.data + 33, 32);
+    smp_send(pdu);
     // just works: cb = f4(pkbx, pkax, nb, 0)
-    random(nb.data, 16);
-    auto pkbx = noxx::Array<u8, 32>::uninit();
-    auto pkax = noxx::Array<u8, 32>::uninit();
-    __builtin_memcpy(pkbx.data, pkb.data, 32);
-    __builtin_memcpy(pkax.data, pka.data, 32);
-    const auto cb      = sec::f4(pkbx.data, pkax.data, nb, 0);
+    rng::fill(nb);
+    const auto cb      = sec::f4(pkb_x.data, pka_x.data, nb, 0);
     auto       confirm = noxx::Array<u8, 17>::uninit();
     confirm[0]         = Op::PairingConfirm;
     reversed(cb.data, confirm.data + 1, 16);
-    send(confirm.data, confirm.size());
+    smp_send(confirm);
     mul.start(q, priv);
-    job     = Job::dhkey;
-    job_t0  = now_ms();
-    job_ms  = 0;
-    job_max = 0;
-    step    = Step::random;
+    start_job(Job::dhkey);
+    step = Step::random;
 }
 
 auto on_random(const u8* const d, const usize len) -> void {
@@ -276,7 +261,7 @@ auto on_random(const u8* const d, const usize len) -> void {
     auto pdu = noxx::Array<u8, 17>::uninit();
     pdu[0]   = Op::PairingRandom;
     reversed(nb.data, pdu.data + 1, 16);
-    send(pdu.data, pdu.size());
+    smp_send(pdu);
     step = Step::check;
 }
 
@@ -306,7 +291,7 @@ auto on_check(const u8* const d, const usize len) -> void {
     auto       pdu = noxx::Array<u8, 17>::uninit();
     pdu[0]         = Op::DhkeyCheck;
     reversed(eb.data, pdu.data + 1, 16);
-    send(pdu.data, pdu.size());
+    smp_send(pdu);
     __builtin_memcpy(bond.ltk, ltk.data, 16);
     step = Step::encrypt;
 }
@@ -341,14 +326,13 @@ auto reset() -> void {
     end_pairing();
 }
 
-auto work() -> bool {
+auto work() -> void {
     if(job == Job::none && !key_ready) {
         start_key();
     }
     if(job != Job::none) {
         slice();
     }
-    return busy();
 }
 
 auto busy() -> bool {
@@ -371,38 +355,16 @@ auto handle(const u8* const data, const usize len) -> void {
         on_request(d, n);
         return;
     }
-    switch(step) {
-    case Step::public_key:
-        if(op == Op::PublicKey) {
-            on_public_key(d, n);
-            return;
-        }
-        break;
-    case Step::random:
-        if(op == Op::PairingRandom) {
-            on_random(d, n);
-            return;
-        }
-        break;
-    case Step::check:
-        if(op == Op::DhkeyCheck) {
-            on_check(d, n);
-            return;
-        }
-        break;
-    case Step::keys:
-        if(op == Op::IdentityInfo || op == Op::IdentityAddress) {
-            on_identity(op, d, n);
-            return;
-        }
-        break;
-    default:
-        break;
-    }
-    if(step == Step::idle) {
-        fail(Reason::NotSupported);
+    if(step == Step::public_key && op == Op::PublicKey) {
+        on_public_key(d, n);
+    } else if(step == Step::random && op == Op::PairingRandom) {
+        on_random(d, n);
+    } else if(step == Step::check && op == Op::DhkeyCheck) {
+        on_check(d, n);
+    } else if(step == Step::keys && (op == Op::IdentityInfo || op == Op::IdentityAddress)) {
+        on_identity(op, d, n);
     } else {
-        fail(Reason::Unspecified);
+        fail(step == Step::idle ? Reason::NotSupported : Reason::Unspecified);
     }
 }
 
@@ -415,8 +377,7 @@ auto pairing_ltk(u8 (&out)[16]) -> bool {
 }
 
 auto security_request() -> bool {
-    const auto pdu = noxx::to_array<u8>({Op::SecurityRequest, Auth::Bonding | Auth::Sc});
-    return l2cap_send(cid, pdu.data, pdu.size());
+    return smp_send(noxx::to_array<u8>({Op::SecurityRequest, Auth::Bonding | Auth::Sc}));
 }
 
 auto encrypted() -> bool {
@@ -424,7 +385,7 @@ auto encrypted() -> bool {
         return false;
     }
     // we distribute no keys; the central's identity follows
-    if(key_dist & key_id) {
+    if(key_dist != 0) {
         step = Step::keys;
     } else {
         finish();

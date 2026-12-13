@@ -28,7 +28,6 @@ auto ccm_mic(const crypto::Aes128& aes, const u8 (&nonce)[13], const u8 aad, con
     x[15] = u8(len);
     aes.encrypt_block(x, x);
     // b1: the additional data's length (1) and the byte, zero padded
-    x[0] ^= 0;
     x[1] ^= 1;
     x[2] ^= aad;
     aes.encrypt_block(x, x);
