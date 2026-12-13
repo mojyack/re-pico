@@ -25,13 +25,13 @@ auto aes_cmac(const Aes128& aes, const noxx::Span<const u8> data, const Aes128::
     auto subkey = Aes128::Block();
     aes.encrypt_block(subkey, subkey);
     gf128_dbl(subkey); // k1
-    const auto full_last = data.valid() && data.size() % block == 0;
+    const auto full_last = data.size() != 0 && data.size() % block == 0;
     if(!full_last) {
         gf128_dbl(subkey); // k2
     }
 
     auto       x        = Aes128::Block();
-    const auto num_prev = data.size() == 0 ? usize(0) : (data.size() + block - 1) / block - 1;
+    const auto num_prev = data.size() / block - (full_last ? 1 : 0);
     for(auto i = usize(0); i < num_prev; i += 1) {
         for(auto j = usize(0); j < block; j += 1) {
             x[j] ^= data[i * block + j];

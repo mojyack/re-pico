@@ -11,6 +11,117 @@ constexpr auto error_value = false;
 namespace p256 = crypto::p256;
 using crypto::Bn256;
 
+// generic montgomery arithmetic modulo an odd 256-bit prime (values in the montgomery domain): the reference for
+// crypto::p256::field
+struct Field {
+    Bn256 m;     // modulus
+    u32   n0;    // -m^-1 mod 2^32
+    Bn256 rr;    // 2^512 mod m (to_mont factor)
+    Bn256 one_m; // 2^256 mod m (montgomery 1)
+
+    static constexpr auto make(const Bn256& modulus) -> Field {
+        auto f = Field();
+        f.m    = modulus;
+        // newton iteration for m0^-1 mod 2^32 (m odd => x=m0 is correct mod 8)
+        auto x = modulus.w[0];
+        for(auto i = 0; i < 5; i += 1) {
+            x *= 2 - modulus.w[0] * x;
+        }
+        f.n0 = u32(0) - x;
+        // 2^256 mod m and 2^512 mod m by repeated modular doubling of 1
+        auto t = Bn256::from_u32(1);
+        for(auto i = 0; i < 256; i += 1) {
+            t = crypto::bn_mod_add(t, t, modulus);
+        }
+        f.one_m = t;
+        for(auto i = 0; i < 256; i += 1) {
+            t = crypto::bn_mod_add(t, t, modulus);
+        }
+        f.rr = t;
+        return f;
+    }
+
+    // montgomery multiplication (CIOS): a * b * 2^-256 mod m
+    constexpr auto mul(const Bn256& a, const Bn256& b) const -> Bn256 {
+        auto t = noxx::Array<u32, 10>();
+        for(auto i = usize(0); i < 8; i += 1) {
+            // t += a * b[i]
+            auto carry = u64(0);
+            for(auto j = usize(0); j < 8; j += 1) {
+                const auto v = u64(a.w[j]) * b.w[i] + t[j] + carry;
+                t[j]         = u32(v);
+                carry        = v >> 32;
+            }
+            auto v = u64(t[8]) + carry;
+            t[8]   = u32(v);
+            t[9]   = u32(v >> 32);
+            // t += m * (t[0] * n0 mod 2^32), then t >>= 32
+            const auto mfac = t[0] * n0;
+            carry           = (u64(mfac) * m.w[0] + t[0]) >> 32;
+            for(auto j = usize(1); j < 8; j += 1) {
+                const auto v2 = u64(mfac) * m.w[j] + t[j] + carry;
+                t[j - 1]      = u32(v2);
+                carry         = v2 >> 32;
+            }
+            v    = u64(t[8]) + carry;
+            t[7] = u32(v);
+            t[8] = t[9] + u32(v >> 32);
+        }
+        auto r = Bn256();
+        for(auto i = usize(0); i < 8; i += 1) {
+            r.w[i] = t[i];
+        }
+        auto       s      = Bn256();
+        const auto borrow = crypto::bn_sub(s, r, m);
+        crypto::bn_cond_assign(r, s, u32(0) - (t[8] | (borrow ^ 1)));
+        return r;
+    }
+
+    constexpr auto sqr(const Bn256& a) const -> Bn256 {
+        return mul(a, a);
+    }
+
+    constexpr auto add(const Bn256& a, const Bn256& b) const -> Bn256 {
+        return crypto::bn_mod_add(a, b, m);
+    }
+
+    constexpr auto sub(const Bn256& a, const Bn256& b) const -> Bn256 {
+        auto       r      = Bn256();
+        const auto borrow = crypto::bn_sub(r, a, b);
+        auto       s      = Bn256();
+        crypto::bn_add(s, r, m);
+        crypto::bn_cond_assign(r, s, u32(0) - borrow);
+        return r;
+    }
+
+    constexpr auto to_mont(const Bn256& a) const -> Bn256 {
+        return mul(a, rr);
+    }
+
+    constexpr auto from_mont(const Bn256& a) const -> Bn256 {
+        return mul(a, Bn256::from_u32(1));
+    }
+
+    // a^e mod m; a in montgomery domain, e a plain integer.
+    // square-and-always-multiply so the multiply pattern does not depend on e.
+    constexpr auto exp(const Bn256& a, const Bn256& e) const -> Bn256 {
+        auto r = one_m;
+        for(auto i = usize(256); i > 0; i -= 1) {
+            r            = sqr(r);
+            const auto t = mul(r, a);
+            crypto::bn_cond_assign(r, t, u32(0) - e.bit(i - 1));
+        }
+        return r;
+    }
+
+    // a^-1 mod m via fermat (m must be prime)
+    constexpr auto inv(const Bn256& a) const -> Bn256 {
+        auto e = Bn256();
+        crypto::bn_sub(e, m, Bn256::from_u32(2));
+        return exp(a, e);
+    }
+};
+
 auto bn(const char* const hex) -> Bn256 {
     auto bytes = noxx::Array<u8, 32>();
     if(test::from_hex(hex, bytes) != bytes.size()) {
@@ -29,10 +140,10 @@ auto bn_matches(const Bn256& v, const char* const hex) -> bool {
 
 auto bn_basics() -> bool {
     const auto a = bn("6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296");
-    ensure(a == p256::gen_x);
+    ensure(a == p256::generator.x);
     ensure(bn_matches(a, "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296"));
     // montgomery roundtrip and multiplication identity
-    constexpr auto fp = crypto::Field::make(p256::prime);
+    constexpr auto fp = Field::make(p256::prime);
     const auto     am = fp.to_mont(a);
     ensure(fp.from_mont(am) == a);
     ensure(fp.mul(am, fp.one_m) == am);
@@ -82,24 +193,6 @@ auto ecdh_rfc5903() -> bool {
     return true;
 }
 
-auto field_helpers() -> bool {
-    // gy^2 is a qr and its roots are +-gy
-    constexpr auto fp = crypto::Field::make(p256::prime);
-    const auto     y2 = fp.from_mont(fp.sqr(fp.to_mont(p256::gen_y)));
-    ensure(p256::is_quadratic_residue(y2));
-    unwrap(root, p256::sqrt(y2));
-    auto neg = Bn256();
-    crypto::bn_sub(neg, p256::prime, root);
-    ensure(root == p256::gen_y || neg == p256::gen_y);
-
-    // p == 3 mod 4, so -1 is a non-residue
-    auto minus1 = Bn256();
-    crypto::bn_sub(minus1, p256::prime, Bn256::from_u32(1));
-    ensure(!p256::is_quadratic_residue(minus1));
-    ensure(!p256::sqrt(minus1));
-    return true;
-}
-
 auto scalar_helpers() -> bool {
     // (order - 1) + 2 == 1 mod order
     auto nm1 = Bn256();
@@ -138,7 +231,7 @@ auto rnd_below(const Bn256& m) -> Bn256 {
     }
 }
 
-constexpr auto fm = crypto::Field::make(p256::prime);
+constexpr auto fm = Field::make(p256::prime);
 
 // the field against the generic montgomery one
 auto field_ops() -> bool {
@@ -146,7 +239,7 @@ auto field_ops() -> bool {
     crypto::bn_sub(pm1, p256::prime, Bn256::from_u32(1));
     auto pm2 = Bn256();
     crypto::bn_sub(pm2, p256::prime, Bn256::from_u32(2));
-    const auto edges = noxx::to_array<Bn256>({Bn256(), Bn256::from_u32(1), Bn256::from_u32(2), pm1, pm2, p256::gen_x, p256::gen_y,
+    const auto edges = noxx::to_array<Bn256>({Bn256(), Bn256::from_u32(1), Bn256::from_u32(2), pm1, pm2, p256::generator.x, p256::generator.y,
                                               Bn256{{0, 0, 0, 0, 0, 0, 0, 0x80000000}}, Bn256{{0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0, 0xffffffff}}});
     auto       check = [&](const Bn256& a, const Bn256& b) -> bool {
         // the same montgomery domain (r = 2^256)
@@ -157,9 +250,6 @@ auto field_ops() -> bool {
         ensure(crypto::p256::field::sub(a, b) == fm.sub(a, b));
         ensure(crypto::p256::field::to_mont(a) == fm.to_mont(a));
         ensure(crypto::p256::field::from_mont(a) == fm.from_mont(a));
-        if(!a.is_zero()) {
-            ensure(crypto::p256::field::mul(a, p256::field_inv(a)) == crypto::p256::field::one);
-        }
         return true;
     };
     for(auto i = usize(0); i < edges.size(); i += 1) {
@@ -209,6 +299,14 @@ auto ref_mul(const p256::Point& p, const Bn256& k) -> p256::Point {
     return r;
 }
 
+auto mul_base(const Bn256& k) -> p256::Point {
+    auto m = p256::Mul();
+    m.start_base(k);
+    while(!m.step()) {
+    }
+    return m.result();
+}
+
 auto scalar_mul() -> bool {
     // the comb table
     for(auto i = 1; i < 16; i += 1) {
@@ -231,7 +329,7 @@ auto scalar_mul() -> bool {
     const auto other = p256::mul(p256::generator, Bn256::from_u32(0x12345));
     auto       check = [&](const Bn256& k) -> bool {
         const auto rg = ref_mul(p256::generator, k);
-        ensure(p256::mul_base(k) == rg);
+        ensure(mul_base(k) == rg);
         ensure(p256::mul(p256::generator, k) == rg);
         ensure(p256::mul(other, k) == ref_mul(other, k));
         return true;
@@ -242,8 +340,8 @@ auto scalar_mul() -> bool {
     for(auto i = 0; i < 24; i += 1) {
         ensure(check(rnd_below(p256::order)));
     }
-    ensure(p256::mul_base(Bn256()).inf);
-    ensure(p256::mul_base(p256::order).inf);
+    ensure(mul_base(Bn256()).inf);
+    ensure(mul_base(p256::order).inf);
     ensure(p256::mul(other, Bn256()).inf);
     ensure(p256::mul(other, p256::order).inf);
 
@@ -252,19 +350,16 @@ auto scalar_mul() -> bool {
     static auto m = p256::Mul();
     auto        n = 0;
     m.start(other, k);
-    ensure(m.busy());
     while(!m.step()) {
         n += 1;
     }
-    ensure(n + 1 == 18 && m.done() && m.result() == ref_mul(other, k));
+    ensure(n + 1 == 18 && m.result() == ref_mul(other, k));
     n = 0;
     m.start_base(k);
     while(!m.step()) {
         n += 1;
     }
     ensure(n + 1 == 5 && m.result() == ref_mul(p256::generator, k));
-    m.clear();
-    ensure(!m.busy() && !m.done());
     return true;
 }
 } // namespace
@@ -274,7 +369,6 @@ auto main() -> int {
     ensure(bn_basics());
     ensure(curve_basics());
     ensure(ecdh_rfc5903());
-    ensure(field_helpers());
     ensure(scalar_helpers());
     ensure(field_ops());
     ensure(scalar_mul());

@@ -10,7 +10,7 @@ constexpr auto ipad       = u8(0x36);
 constexpr auto opad       = u8(0x5c);
 } // namespace
 
-auto HmacSha256::reset(const noxx::Span<const u8> key) -> void {
+HmacSha256::HmacSha256(const noxx::Span<const u8> key) {
     auto key_block = Sha256::Block();
     if(key.size() > block_size) {
         auto digest = Sha256::Digest();
@@ -19,7 +19,6 @@ auto HmacSha256::reset(const noxx::Span<const u8> key) -> void {
     } else {
         noxx::memcpy(key_block.data, key.data, key.size());
     }
-    inner.reset();
     auto inner_pad = Sha256::Block();
     for(auto i = usize(0); i < block_size; i += 1) {
         inner_pad[i] = key_block[i] ^ ipad;

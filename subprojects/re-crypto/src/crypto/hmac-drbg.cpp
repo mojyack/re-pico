@@ -1,3 +1,4 @@
+#include <noxx/algorithm.hpp>
 #include <noxx/platform.hpp>
 
 #include "hmac-drbg.hpp"
@@ -26,8 +27,7 @@ auto HmacDrbg::instantiate(const noxx::Span<const u8> seed) -> void {
 auto HmacDrbg::generate(const noxx::Span<u8> out) -> void {
     for(auto i = usize(0); i < out.size(); i += value.size()) {
         hmac_sha256(key, value, value);
-        const auto n = out.size() - i < value.size() ? out.size() - i : value.size();
-        noxx::memcpy(out.data + i, value.data, n);
+        noxx::memcpy(out.data + i, value.data, noxx::min(out.size() - i, value.size()));
     }
     update({});
 }

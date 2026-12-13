@@ -4,70 +4,39 @@
 
 namespace crypto::p256 {
 namespace {
-// the field in the montgomery domain (p256-field.hpp)
-struct Fp {
-    static constexpr auto one = field::one;
-
-    auto mul(const Bn256& a, const Bn256& b) const -> Bn256 {
-        return field::mul(a, b);
+auto sqr_n(Bn256 a, const int n) -> Bn256 {
+    for(auto i = 0; i < n; i += 1) {
+        a = field::sqr(a);
     }
+    return a;
+}
 
-    auto sqr(const Bn256& a) const -> Bn256 {
-        return field::sqr(a);
+// a^e, square-and-always-multiply so the multiply pattern does not depend on e
+auto exp(const Bn256& a, const Bn256& e) -> Bn256 {
+    auto r = field::one;
+    for(auto i = usize(256); i > 0; i -= 1) {
+        r            = field::sqr(r);
+        const auto t = field::mul(r, a);
+        bn_cond_assign(r, t, u32(0) - e.bit(i - 1));
     }
+    return r;
+}
 
-    auto to_mont(const Bn256& a) const -> Bn256 {
-        return field::to_mont(a);
-    }
-
-    auto from_mont(const Bn256& a) const -> Bn256 {
-        return field::from_mont(a);
-    }
-
-    auto sqr_n(Bn256 a, const int n) const -> Bn256 {
-        for(auto i = 0; i < n; i += 1) {
-            a = sqr(a);
-        }
-        return a;
-    }
-
-    auto add(const Bn256& a, const Bn256& b) const -> Bn256 {
-        return field::add(a, b);
-    }
-
-    auto sub(const Bn256& a, const Bn256& b) const -> Bn256 {
-        return field::sub(a, b);
-    }
-
-    // a^e, square-and-always-multiply so the multiply pattern does not depend on e
-    auto exp(const Bn256& a, const Bn256& e) const -> Bn256 {
-        auto r = one;
-        for(auto i = usize(256); i > 0; i -= 1) {
-            r            = sqr(r);
-            const auto t = mul(r, a);
-            bn_cond_assign(r, t, u32(0) - e.bit(i - 1));
-        }
-        return r;
-    }
-
-    // a^(p - 2): p - 2 = ffffffff 00000001 00000000 00000000 00000000 ffffffff ffffffff fffffffd
-    auto inv(const Bn256& a) const -> Bn256 {
-        const auto x2  = mul(sqr(a), a);           // 2^2 - 1
-        const auto x3  = mul(sqr(x2), a);          // 2^3 - 1
-        const auto x6  = mul(sqr_n(x3, 3), x3);    // 2^6 - 1
-        const auto x12 = mul(sqr_n(x6, 6), x6);    // 2^12 - 1
-        const auto x15 = mul(sqr_n(x12, 3), x3);   // 2^15 - 1
-        const auto x30 = mul(sqr_n(x15, 15), x15); // 2^30 - 1
-        const auto x32 = mul(sqr_n(x30, 2), x2);   // 2^32 - 1
-        auto       t   = mul(sqr_n(x32, 32), a);   // ffffffff 00000001
-        t              = mul(sqr_n(t, 128), x32);  // 00000000 00000000 00000000 ffffffff
-        t              = mul(sqr_n(t, 32), x32);   // ffffffff
-        t              = mul(sqr_n(t, 30), x30);   // fffffffd: 30 ones
-        return mul(sqr_n(t, 2), a);                // 01
-    }
-};
-
-constexpr auto fp = Fp();
+// a^(p - 2): p - 2 = ffffffff 00000001 00000000 00000000 00000000 ffffffff ffffffff fffffffd
+auto inv(const Bn256& a) -> Bn256 {
+    const auto x2  = field::mul(field::sqr(a), a);    // 2^2 - 1
+    const auto x3  = field::mul(field::sqr(x2), a);   // 2^3 - 1
+    const auto x6  = field::mul(sqr_n(x3, 3), x3);    // 2^6 - 1
+    const auto x12 = field::mul(sqr_n(x6, 6), x6);    // 2^12 - 1
+    const auto x15 = field::mul(sqr_n(x12, 3), x3);   // 2^15 - 1
+    const auto x30 = field::mul(sqr_n(x15, 15), x15); // 2^30 - 1
+    const auto x32 = field::mul(sqr_n(x30, 2), x2);   // 2^32 - 1
+    auto       t   = field::mul(sqr_n(x32, 32), a);   // ffffffff 00000001
+    t              = field::mul(sqr_n(t, 128), x32);  // 00000000 00000000 00000000 ffffffff
+    t              = field::mul(sqr_n(t, 32), x32);   // ffffffff
+    t              = field::mul(sqr_n(t, 30), x30);   // fffffffd: 30 ones
+    return field::mul(sqr_n(t, 2), a);                // 01
+}
 
 auto is_inf(const JPoint& p) -> bool {
     return p.z.is_zero();
@@ -83,36 +52,36 @@ auto to_jacobian(const Point& p) -> JPoint {
     if(p.inf) {
         return JPoint();
     }
-    return JPoint{fp.to_mont(p.x), fp.to_mont(p.y), Fp::one};
+    return JPoint{field::to_mont(p.x), field::to_mont(p.y), field::one};
 }
 
 auto to_affine(const JPoint& p) -> Point {
     if(is_inf(p)) {
         return infinity;
     }
-    const auto zi  = fp.inv(p.z);
-    const auto zi2 = fp.sqr(zi);
+    const auto zi  = inv(p.z);
+    const auto zi2 = field::sqr(zi);
     return Point{
-        .x = fp.from_mont(fp.mul(p.x, zi2)),
-        .y = fp.from_mont(fp.mul(p.y, fp.mul(zi2, zi))),
+        .x = field::from_mont(field::mul(p.x, zi2)),
+        .y = field::from_mont(field::mul(p.y, field::mul(zi2, zi))),
     };
 }
 
 // dbl-2001-b for a = -3
 auto jdbl(const JPoint& p) -> JPoint {
-    const auto delta = fp.sqr(p.z);
-    const auto gamma = fp.sqr(p.y);
-    const auto beta  = fp.mul(p.x, gamma);
-    const auto t0    = fp.mul(fp.sub(p.x, delta), fp.add(p.x, delta));
-    const auto alpha = fp.add(fp.add(t0, t0), t0);
-    const auto beta4 = fp.add(fp.add(beta, beta), fp.add(beta, beta));
-    const auto x3    = fp.sub(fp.sqr(alpha), fp.add(beta4, beta4));
-    const auto yz    = fp.add(p.y, p.z);
-    const auto z3    = fp.sub(fp.sub(fp.sqr(yz), gamma), delta);
-    const auto g2    = fp.sqr(gamma);
-    const auto g4    = fp.add(g2, g2);
-    const auto g8    = fp.add(g4, g4);
-    const auto y3    = fp.sub(fp.mul(alpha, fp.sub(beta4, x3)), fp.add(g8, g8));
+    const auto delta = field::sqr(p.z);
+    const auto gamma = field::sqr(p.y);
+    const auto beta  = field::mul(p.x, gamma);
+    const auto t0    = field::mul(field::sub(p.x, delta), field::add(p.x, delta));
+    const auto alpha = field::add(field::add(t0, t0), t0);
+    const auto beta4 = field::add(field::add(beta, beta), field::add(beta, beta));
+    const auto x3    = field::sub(field::sqr(alpha), field::add(beta4, beta4));
+    const auto yz    = field::add(p.y, p.z);
+    const auto z3    = field::sub(field::sub(field::sqr(yz), gamma), delta);
+    const auto g2    = field::sqr(gamma);
+    const auto g4    = field::add(g2, g2);
+    const auto g8    = field::add(g4, g4);
+    const auto y3    = field::sub(field::mul(alpha, field::sub(beta4, x3)), field::add(g8, g8));
     return JPoint{x3, y3, z3};
 }
 
@@ -124,53 +93,53 @@ auto jadd(const JPoint& a, const JPoint& b) -> JPoint {
     if(is_inf(b)) {
         return a;
     }
-    const auto z1z1 = fp.sqr(a.z);
-    const auto z2z2 = fp.sqr(b.z);
-    const auto u1   = fp.mul(a.x, z2z2);
-    const auto u2   = fp.mul(b.x, z1z1);
-    const auto s1   = fp.mul(fp.mul(a.y, b.z), z2z2);
-    const auto s2   = fp.mul(fp.mul(b.y, a.z), z1z1);
-    const auto h    = fp.sub(u2, u1);
-    const auto rr   = fp.sub(s2, s1);
+    const auto z1z1 = field::sqr(a.z);
+    const auto z2z2 = field::sqr(b.z);
+    const auto u1   = field::mul(a.x, z2z2);
+    const auto u2   = field::mul(b.x, z1z1);
+    const auto s1   = field::mul(field::mul(a.y, b.z), z2z2);
+    const auto s2   = field::mul(field::mul(b.y, a.z), z1z1);
+    const auto h    = field::sub(u2, u1);
+    const auto rr   = field::sub(s2, s1);
     if(h.is_zero()) {
         // same x: either the same point (double) or opposites (infinity)
         return rr.is_zero() ? jdbl(a) : JPoint();
     }
-    const auto h2 = fp.add(h, h);
-    const auto i  = fp.sqr(h2);
-    const auto j  = fp.mul(h, i);
-    const auto r2 = fp.add(rr, rr);
-    const auto v  = fp.mul(u1, i);
-    const auto x3 = fp.sub(fp.sub(fp.sqr(r2), j), fp.add(v, v));
-    const auto sj = fp.mul(s1, j);
-    const auto y3 = fp.sub(fp.mul(r2, fp.sub(v, x3)), fp.add(sj, sj));
-    const auto zs = fp.sub(fp.sub(fp.sqr(fp.add(a.z, b.z)), z1z1), z2z2);
-    const auto z3 = fp.mul(zs, h);
+    const auto h2 = field::add(h, h);
+    const auto i  = field::sqr(h2);
+    const auto j  = field::mul(h, i);
+    const auto r2 = field::add(rr, rr);
+    const auto v  = field::mul(u1, i);
+    const auto x3 = field::sub(field::sub(field::sqr(r2), j), field::add(v, v));
+    const auto sj = field::mul(s1, j);
+    const auto y3 = field::sub(field::mul(r2, field::sub(v, x3)), field::add(sj, sj));
+    const auto zs = field::sub(field::sub(field::sqr(field::add(a.z, b.z)), z1z1), z2z2);
+    const auto z3 = field::mul(zs, h);
     return JPoint{x3, y3, z3};
 }
 
 // madd-2007-bl: a + (bx, by, 1)
 auto jadd_affine(const JPoint& a, const Bn256& bx, const Bn256& by) -> JPoint {
     if(is_inf(a)) {
-        return JPoint{bx, by, Fp::one};
+        return JPoint{bx, by, field::one};
     }
-    const auto z1z1 = fp.sqr(a.z);
-    const auto u2   = fp.mul(bx, z1z1);
-    const auto s2   = fp.mul(by, fp.mul(a.z, z1z1));
-    const auto h    = fp.sub(u2, a.x);
-    const auto sy   = fp.sub(s2, a.y);
+    const auto z1z1 = field::sqr(a.z);
+    const auto u2   = field::mul(bx, z1z1);
+    const auto s2   = field::mul(by, field::mul(a.z, z1z1));
+    const auto h    = field::sub(u2, a.x);
+    const auto sy   = field::sub(s2, a.y);
     if(h.is_zero()) {
         return sy.is_zero() ? jdbl(a) : JPoint();
     }
-    const auto hh = fp.sqr(h);
-    const auto i  = fp.add(fp.add(hh, hh), fp.add(hh, hh));
-    const auto j  = fp.mul(h, i);
-    const auto r  = fp.add(sy, sy);
-    const auto v  = fp.mul(a.x, i);
-    const auto x3 = fp.sub(fp.sub(fp.sqr(r), j), fp.add(v, v));
-    const auto yj = fp.mul(a.y, j);
-    const auto y3 = fp.sub(fp.mul(r, fp.sub(v, x3)), fp.add(yj, yj));
-    const auto z3 = fp.sub(fp.sub(fp.sqr(fp.add(a.z, h)), z1z1), hh);
+    const auto hh = field::sqr(h);
+    const auto i  = field::add(field::add(hh, hh), field::add(hh, hh));
+    const auto j  = field::mul(h, i);
+    const auto r  = field::add(sy, sy);
+    const auto v  = field::mul(a.x, i);
+    const auto x3 = field::sub(field::sub(field::sqr(r), j), field::add(v, v));
+    const auto yj = field::mul(a.y, j);
+    const auto y3 = field::sub(field::mul(r, field::sub(v, x3)), field::add(yj, yj));
+    const auto z3 = field::sub(field::sub(field::sqr(field::add(a.z, h)), z1z1), hh);
     return JPoint{x3, y3, z3};
 }
 
@@ -181,22 +150,26 @@ auto mask_ne(const u32 a, const u32 b) -> u32 {
 }
 
 constexpr auto slice = 16; // doublings per Mul::step()
-} // namespace
 
-auto field_inv(const Bn256& a) -> Bn256 {
-    return fp.inv(a);
-}
+// (p - 1) / 2 and (p + 1) / 4
+constexpr auto qr_exp   = bn_rshift1(prime);
+constexpr auto sqrt_exp = [] {
+    auto r = Bn256();
+    bn_add(r, bn_rshift1(bn_rshift1(prime)), Bn256::from_u32(1));
+    return r;
+}();
+} // namespace
 
 auto is_on_curve(const Point& p) -> bool {
     if(p.inf || bn_cmp(p.x, prime) >= 0 || bn_cmp(p.y, prime) >= 0) {
         return false;
     }
-    const auto x   = fp.to_mont(p.x);
-    const auto y   = fp.to_mont(p.y);
-    const auto x3  = fp.mul(fp.sqr(x), x);
-    const auto x3v = fp.sub(x3, fp.add(fp.add(x, x), x)); // x^3 - 3x
-    const auto rhs = fp.add(x3v, fp.to_mont(coeff_b));
-    return fp.sqr(y) == rhs;
+    const auto x   = field::to_mont(p.x);
+    const auto y   = field::to_mont(p.y);
+    const auto x3  = field::mul(field::sqr(x), x);
+    const auto x3v = field::sub(x3, field::add(field::add(x, x), x)); // x^3 - 3x
+    const auto rhs = field::add(x3v, field::to_mont(coeff_b));
+    return field::sqr(y) == rhs;
 }
 
 auto add(const Point& a, const Point& b) -> Point {
@@ -266,7 +239,6 @@ auto Mul::step() -> bool {
         out   = to_affine(acc);
         phase = Phase::done;
         break;
-    case Phase::idle:
     case Phase::done:
         break;
     }
@@ -277,20 +249,12 @@ auto Mul::clear() -> void {
     __builtin_memset(table, 0, sizeof(table));
     acc   = JPoint();
     k     = Bn256();
-    phase = Phase::idle;
+    phase = Phase::done;
 }
 
 auto mul(const Point& p, const Bn256& scalar) -> Point {
     auto m = Mul();
     m.start(p, scalar);
-    while(!m.step()) {
-    }
-    return m.result();
-}
-
-auto mul_base(const Bn256& scalar) -> Point {
-    auto m = Mul();
-    m.start_base(scalar);
     while(!m.step()) {
     }
     return m.result();
@@ -305,64 +269,40 @@ auto negate(const Point& p) -> Point {
     return r;
 }
 
-auto is_quadratic_residue(const Bn256& a) -> bool {
-    // legendre symbol: a^((p-1)/2) == 1
-    auto pm1 = Bn256();
-    bn_sub(pm1, prime, Bn256::from_u32(1));
-    return fp.exp(fp.to_mont(a), bn_rshift1(pm1)) == Fp::one;
-}
-
-auto sqrt(const Bn256& a) -> noxx::Optional<Bn256> {
-    // p == 3 mod 4, so sqrt(a) = a^((p+1)/4) when a is a QR
-    auto pp1 = Bn256();
-    bn_add(pp1, prime, Bn256::from_u32(1));
-    const auto e  = bn_rshift1(bn_rshift1(pp1));
-    const auto am = fp.to_mont(a);
-    const auto s  = fp.exp(am, e);
-    if(fp.sqr(s) != am) {
-        return noxx::nullopt;
-    }
-    return fp.from_mont(s);
-}
-
 auto sswu(const Bn256& u) -> Point {
     // all arithmetic in the montgomery domain; a = -3, z = -10
-    const auto a  = fp.sub(Bn256(), fp.to_mont(Bn256::from_u32(3)));
-    const auto b  = fp.to_mont(coeff_b);
-    const auto z  = fp.sub(Bn256(), fp.to_mont(Bn256::from_u32(10)));
-    const auto um = fp.to_mont(u);
+    const auto a  = field::sub(Bn256(), field::to_mont(Bn256::from_u32(3)));
+    const auto b  = field::to_mont(coeff_b);
+    const auto z  = field::sub(Bn256(), field::to_mont(Bn256::from_u32(10)));
+    const auto um = field::to_mont(u);
 
     // m = z^2*u^4 + z*u^2 = t1 + t1^2 where t1 = z*u^2
-    const auto u2 = fp.sqr(um);
-    const auto t1 = fp.mul(z, u2);
-    const auto m  = fp.add(t1, fp.sqr(t1));
+    const auto u2 = field::sqr(um);
+    const auto t1 = field::mul(z, u2);
+    const auto m  = field::add(t1, field::sqr(t1));
 
     // t = 1/m (or 0 when m == 0)
     const auto m_is_zero = m.is_zero();
-    const auto t         = m_is_zero ? Bn256() : fp.inv(m);
+    const auto t         = m_is_zero ? Bn256() : inv(m);
 
     // x1 = CSEL(m==0, b/(z*a), (-b/a)*(1+t))
-    const auto x1a = fp.mul(b, fp.inv(fp.mul(z, a)));
-    const auto x1b = fp.mul(fp.mul(fp.sub(Bn256(), b), fp.inv(a)), fp.add(Fp::one, t));
+    const auto x1a = field::mul(b, inv(field::mul(z, a)));
+    const auto x1b = field::mul(field::mul(field::sub(Bn256(), b), inv(a)), field::add(field::one, t));
     const auto x1  = m_is_zero ? x1a : x1b;
 
-    const auto gx1 = fp.add(fp.add(fp.mul(fp.sqr(x1), x1), fp.mul(a, x1)), b);
-    const auto x2  = fp.mul(fp.mul(z, u2), x1);
-    const auto gx2 = fp.add(fp.add(fp.mul(fp.sqr(x2), x2), fp.mul(a, x2)), b);
+    const auto gx1 = field::add(field::add(field::mul(field::sqr(x1), x1), field::mul(a, x1)), b);
+    const auto x2  = field::mul(field::mul(z, u2), x1);
+    const auto gx2 = field::add(field::add(field::mul(field::sqr(x2), x2), field::mul(a, x2)), b);
 
     // gx1 is a QR iff gx1^((p-1)/2) is 0 or 1
-    auto pm1 = Bn256();
-    bn_sub(pm1, prime, Bn256::from_u32(1));
-    const auto legendre  = fp.exp(gx1, bn_rshift1(pm1));
-    const auto gx1_is_qr = legendre.is_zero() || legendre == Fp::one;
+    const auto legendre  = exp(gx1, qr_exp);
+    const auto gx1_is_qr = legendre.is_zero() || legendre == field::one;
 
-    const auto x = fp.from_mont(gx1_is_qr ? x1 : x2);
+    const auto x = field::from_mont(gx1_is_qr ? x1 : x2);
     const auto v = gx1_is_qr ? gx1 : gx2;
 
     // y = sqrt(v) = v^((p+1)/4) since p == 3 mod 4
-    auto pp1 = Bn256();
-    bn_add(pp1, prime, Bn256::from_u32(1));
-    auto y = fp.from_mont(fp.exp(v, bn_rshift1(bn_rshift1(pp1))));
+    auto y = field::from_mont(exp(v, sqrt_exp));
 
     // flip y so its parity matches u's
     if((y.w[0] & 1) != (u.w[0] & 1)) {

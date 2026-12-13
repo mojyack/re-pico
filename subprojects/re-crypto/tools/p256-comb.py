@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# the comb table of the p-256 generator for crypto::p256 (mul_base, Mul::start_base):
+# the comb table of the p-256 generator for crypto::p256 (Mul::start_base):
 #   tools/p256-comb.py > src/crypto/p256-comb.hpp
 # entry i - 1 (i = 1..15) = the sum of 2^(64 j) G over the set bits j of i, affine, montgomery domain
 p = 2**256 - 2**224 + 2**192 + 2**96 - 1
