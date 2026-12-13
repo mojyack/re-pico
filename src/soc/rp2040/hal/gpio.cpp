@@ -1,6 +1,5 @@
 #include "gpio.hpp"
 #include "../hw/io-bank0.hpp"
-#include "../hw/pads.hpp"
 #include "../hw/resets.hpp"
 #include "../hw/sio.hpp"
 #include "../system.hpp"
@@ -30,14 +29,5 @@ auto configure(const Line& line, const Mode mode) -> void {
     } else {
         SIO_REGS.gpio_out_en_clear = 1 << line.pin;
     }
-}
-
-auto configure(const Line& line, const Pull pull) -> void {
-    constexpr auto mask = hw::pads::Control::PullUpEnable | hw::pads::Control::PullDownEnable;
-
-    const auto bits = pull == Pull::Up ? u32(hw::pads::Control::PullUpEnable) : pull == Pull::Down ? u32(hw::pads::Control::PullDownEnable)
-                                                                                                   : 0u;
-    auto&      reg  = PADS_BANK0_REGS.control[line.pin];
-    reg             = (reg & ~mask) | bits;
 }
 } // namespace gpio

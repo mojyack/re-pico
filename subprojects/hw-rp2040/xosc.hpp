@@ -15,7 +15,7 @@ struct Control {
 
 struct Status {
     constexpr static auto FreqRange = FIELD(0b0000'0000'0000'0000'0000'0000'0000'0011,
-                                            _1p15MHz, 0xaa0, );
+                                            _1p15MHz, 0x0, );
     constexpr static auto Enabled   = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
     constexpr static auto BadWrite  = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
     constexpr static auto Stable    = FIELD(0b1000'0000'0000'0000'0000'0000'0000'0000);

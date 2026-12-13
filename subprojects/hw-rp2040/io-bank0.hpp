@@ -2,12 +2,39 @@
 #include <noxx/macros/field.hpp>
 
 #include "address-map.hpp"
-#include "io-common.hpp"
 
 namespace hw::iobank0 {
-using GPIOStatus = ::hw::iocommon::GPIOStatus;
+struct GPIOStatus {
+    constexpr static auto OutFromPeri   = FIELD(0b0000'0000'0000'0000'0000'0001'0000'0000);
+    constexpr static auto OutToPad      = FIELD(0b0000'0000'0000'0000'0000'0010'0000'0000);
+    constexpr static auto OutEnFromPeri = FIELD(0b0000'0000'0000'0000'0001'0000'0000'0000);
+    constexpr static auto OutEnToPad    = FIELD(0b0000'0000'0000'0000'0010'0000'0000'0000);
+    constexpr static auto InFromPad     = FIELD(0b0000'0000'0000'0010'0000'0000'0000'0000);
+    constexpr static auto InToPeri      = FIELD(0b0000'0000'0000'1000'0000'0000'0000'0000);
+    constexpr static auto IRQFromPad    = FIELD(0b0000'0001'0000'0000'0000'0000'0000'0000);
+    constexpr static auto IRQToProc     = FIELD(0b0000'0100'0000'0000'0000'0000'0000'0000);
+};
 
-// control
+struct GPIOControl {
+    constexpr static auto FuncSelect    = FIELD(0b0000'0000'0000'0000'0000'0000'0001'1111);
+    constexpr static auto OutOverride   = FIELD(0b0000'0000'0000'0000'0000'0011'0000'0000,
+                                                Normal, 0x0,
+                                                Invert, 0x1,
+                                                Low, 0x2,
+                                                High, 0x3, );
+    constexpr static auto OutEnOverride = FIELD(0b0000'0000'0000'0000'0011'0000'0000'0000,
+                                                Normal, 0x0,
+                                                Invert, 0x1,
+                                                Disable, 0x2,
+                                                Enable, 0x3, );
+    constexpr static auto InOverride    = FIELD(0b0000'0000'0000'0011'0000'0000'0000'0000,
+                                                Normal, 0x0,
+                                                Invert, 0x1,
+                                                Low, 0x2,
+                                                High, 0x3, );
+    constexpr static auto IRQOverride   = FIELD(0b0011'0000'0000'0000'0000'0000'0000'0000);
+};
+
 struct GPIOControlFuncSelect {
     enum : u32 {
         SPI     = 1,
@@ -22,9 +49,6 @@ struct GPIOControlFuncSelect {
         Null    = 31,
     };
 };
-
-using GPIOControl = ::hw::iocommon::GPIOControl;
-// ~control
 
 struct IRQControl {
     v32  enable[4];
@@ -42,33 +66,6 @@ struct Regs {
     IRQControl proc1_irq_control;
     IRQControl dormant_wake_irq_control;
 };
-
-// helpers
-struct InterruptFlags {
-    bool edge_high;
-    bool edge_low;
-    bool level_hight;
-    bool level_low;
-};
-
-inline auto read_int_flag(const u8 gpio, const v32 (&arr)[4]) -> InterruptFlags {
-    const auto shift = gpio % 8 * 4;
-    const auto num   = (arr[gpio / 8] & (0b1111 << shift)) >> shift;
-    return InterruptFlags{
-        bool(num & 0b1000),
-        bool(num & 0b0100),
-        bool(num & 0b0010),
-        bool(num & 0b0001),
-    };
-}
-
-inline auto write_int_flag(const u8 gpio, v32 (&arr)[4], const InterruptFlags flags) -> void {
-    const auto shift = gpio % 8 * 4;
-    auto       num   = arr[gpio / 8];
-    num &= ~(0b1111 << shift);
-    num |= (flags.edge_high << 3 | flags.edge_low << 2 | flags.level_hight << 1 | flags.level_low << 0) << shift;
-    arr[gpio / 8] = num;
-}
 } // namespace hw::iobank0
 
 #define IO_BANK0_REGS       (*(hw::iobank0::Regs*)(IO_BANK0_BASE + 0x0000))

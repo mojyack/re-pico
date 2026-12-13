@@ -11,11 +11,10 @@ $(call require-config,CONFIG_SOC_RP2040)
 
 .DEFAULT_GOAL := $(OUT)/firmware.uf2
 
-CFLAGS += -mcpu=cortex-m0 -Wno-atomic-alignment -Wno-c99-designator
+CFLAGS += -mcpu=cortex-m0
 
 # firmware objects, shared by flash and ram link variants (boot2 is flash-only)
 OBJS-1 += $(OUT)/soc/rp2040/startup.o \
-		  $(OUT)/soc/rp2040/atomic.o \
 		  $(OUT)/soc/rp2040/system.o \
 		  $(OUT)/soc/rp2040/hal/gpio.o \
 		  $(OUT)/soc/rp2040/hal/led.o \
@@ -47,7 +46,6 @@ $(OUT)/boot.elf: $(OUT)/soc/rp2040/link-boot.ld \
 				 $(OUT)/soc/rp2040/boot2.o \
 				 $(OUT)/soc/rp2040/boot.o \
 				 $(OUT)/soc/rp2040/system.o \
-				 $(OUT)/soc/rp2040/atomic.o \
 				 $(OUT)/soc/rp2040/hal/gpio.o \
 				 $(OUT)/soc/rp2040/hal/led.o \
 				 $(OUT)/soc/rp2040/hal/time.o \

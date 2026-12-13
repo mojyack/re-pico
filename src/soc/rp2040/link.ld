@@ -19,19 +19,21 @@ SECTIONS {
         . = ALIGN(4);
     } > flash
 
-    .bss : {
+    .bss (NOLOAD) : {
         *(.bss*)
+        . = ALIGN(4);
     } > sram
 
     .data : {
         *(.data*)
+        . = ALIGN(4);
     } > sram AT > flash
 
     heap_start = .;
 
     .stack (NOLOAD) : {
         . = ORIGIN(sram) + LENGTH(sram);
-        stack_top = .; 
+        stack_top = .;
     } > sram
 
     bss_start = ADDR(.bss);

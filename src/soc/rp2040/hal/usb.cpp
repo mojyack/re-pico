@@ -1,4 +1,5 @@
 // usb device controller, under the core of src/usb/device.cpp
+#include <hal/time.hpp>
 #include <hal/usb.hpp>
 #include <intrinsics.hpp>
 #include <noxx/array.hpp>
@@ -13,12 +14,12 @@
 #include "../hw/usbctrl-dpram.hpp"
 #include "../hw/usbctrl.hpp"
 #include "../system.hpp"
-#include "usb.hpp"
 
 namespace usb::port {
 namespace {
 constexpr auto usbctrl_irq = u32(hw::nvic::IRQ::UsbCtrl);
 constexpr auto max_packet  = usize(64);
+constexpr auto max_ep      = 4; // port.hpp
 
 enum class Ep0State {
     Idle,
@@ -37,8 +38,8 @@ auto ep0_out_buf  = noxx::Span<u8>();
 auto ep0_out_len  = usize(0);
 
 // per endpoint number, data toggle of the next packet
-auto in_data1  = noxx::Array<bool, 16>();
-auto out_data1 = noxx::Array<bool, 16>();
+auto in_data1  = noxx::Array<bool, max_ep + 1>();
+auto out_data1 = noxx::Array<bool, max_ep + 1>();
 
 // DPRAM::epx_data offset per ep:dir
 constexpr auto ep_offset(const u32 ep, const bool in) -> u32 {
@@ -127,8 +128,6 @@ auto ep0_receive(const noxx::Span<u8> buf) -> void {
 
 auto ep0_ack() -> void {
     ep0_state    = Ep0State::TxStatus;
-    ep0_in_buf   = {};
-    ep0_in_zlp   = false;
     ep0_in_data1 = true;
     ep0_in_send({});
 }
@@ -178,11 +177,13 @@ auto ep_read(const u8 address, const noxx::Span<u8> buf) -> usize {
 }
 } // namespace usb::port
 
+// the pull-up off, then 100 ms for the host to notice the detach
 auto usb::disconnect() -> void {
     USBCTRL_REGS_CLEAR.sie_ctrl = hw::usbctrl::SieCtrl::PullupEn;
+    time::delay(100'000);
 }
 
-auto usb_control_irq_handler() -> void {
+extern "C" auto usb_control_irq_handler() -> void {
     using namespace usb::port;
     const auto status = USBCTRL_REGS.ints;
     if(status & hw::usbctrl::Interrupts::BusReset) {
@@ -231,7 +232,7 @@ auto usb_control_irq_handler() -> void {
                 }
             }
         }
-        for(auto n = 1u; n < 16; n += 1) {
+        for(auto n = 1u; n <= max_ep; n += 1) {
             if(buf_status & (1u << (n * 2))) {
                 usb::core::tx_done(u8(0x80 | n));
             }

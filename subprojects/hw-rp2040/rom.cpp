@@ -1,32 +1,16 @@
 #include "rom.hpp"
 
 namespace hw::rom {
-namespace {
-#define GROUP(...) __VA_ARGS__
+// each pointer starts at a stub, which looks the function up in the rom and replaces the pointer
+#define ROM_FUNC(name, Arg2)                                    \
+    static auto lookup_##name(u8* a1, Arg2 a2, u32 a3) -> u8* { \
+        name = (decltype(name))lookup_func(code::name);         \
+        return name(a1, a2, a3);                                \
+    }                                                           \
+    auto name = &lookup_##name
 
-#define LOOKUP(name, params, names)                     \
-    auto lookup_##name(params) -> auto {                \
-        name = (decltype(name))lookup_func(code::name); \
-        return name(names);                             \
-    }
-
-LOOKUP(popcount32, u32 a1, a1);
-LOOKUP(reverse32, u32 a1, a1);
-LOOKUP(clz32, u32 a1, a1);
-LOOKUP(ctz32, u32 a1, a1);
-LOOKUP(memset, GROUP(u8* a1, u8 a2, u32 a3), GROUP(a1, a2, a3));
-LOOKUP(memset4, GROUP(u8* a1, u8 a2, u32 a3), GROUP(a1, a2, a3));
-LOOKUP(memcpy, GROUP(u8* a1, u8* a2, u32 a3), GROUP(a1, a2, a3));
-LOOKUP(memcpy44, GROUP(u8* a1, u8* a2, u32 a3), GROUP(a1, a2, a3));
-} // namespace
-
-#define CACHE(name) auto name = &lookup_##name
-CACHE(popcount32);
-CACHE(reverse32);
-CACHE(clz32);
-CACHE(ctz32);
-CACHE(memset);
-CACHE(memset4);
-CACHE(memcpy);
-CACHE(memcpy44);
+ROM_FUNC(memset, u8);
+ROM_FUNC(memset4, u8);
+ROM_FUNC(memcpy, const u8*);
+ROM_FUNC(memcpy44, const u8*);
 } // namespace hw::rom

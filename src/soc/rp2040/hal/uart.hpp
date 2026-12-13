@@ -1,9 +1,8 @@
 #pragma once
-#include <noxx/int.hpp>
 
 namespace uart {
-auto init(uint baud_rate) -> void;
+// uart0 on CONFIG_UART_TX/RX at CONFIG_UART_BAUD
+auto init() -> void;
+// waits for the transmitter to drain
 auto deinit() -> void;
 } // namespace uart
-
-extern "C" auto uart_0_irq_handler() -> void; // rx/tx interrupt

@@ -39,7 +39,7 @@ __attribute__((section(".boot2"))) auto boot_stage2() -> void {
         SSI_REGS.data_register[0] = hw::flash::Instructions::WriteStatusRegister;
         SSI_REGS.data_register[0] = st1;
         SSI_REGS.data_register[0] = st2 | hw::flash::StatusRegister2::QE;
-        SSI_REGS.data_register[0] = hw::flash::Instructions::WriteDisable;
+        wait_and_read(3);
         while((read_flash_sreg(hw::flash::Instructions::ReadStatusRegister1) & hw::flash::StatusRegister1::BUSY) != 0) {
         }
     }
