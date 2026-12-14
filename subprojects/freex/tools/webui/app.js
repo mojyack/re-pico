@@ -517,7 +517,7 @@ function connectHtml() {
         ${S.connectError.kind === 'talk' ? `<p>${esc(t('Is it the freex firmware? Unplug the cable, plug it in again and retry.'))}</p>` : ''}
         ${S.connectError.kind === 'api' ? `<p>${esc(t('Use Google Chrome or Microsoft Edge, or edit a settings file below.'))}</p>` : ''}</div>`;
     }
-    body = `<p>${esc(t('Plug the keyboard into this computer with a USB cable, then choose it in the list.'))}</p>
+    body = `<p>${esc(t('Plug the Free2 / Free3 into this computer with a USB cable, then choose it in the list.'))}</p>
       ${err}<button class="primary big" data-cmd="connect" ${S.connecting ? 'disabled' : ''}>${esc(t(S.connecting ? 'Connecting…' : 'Connect'))}</button>`;
   }
   const file = `<div class="offline"><h2>${esc(t('Edit a settings file'))}</h2>
@@ -526,7 +526,7 @@ function connectHtml() {
     <button data-cmd="import">${esc(t('Open a file…'))}</button>
     <button data-cmd="new-file">${esc(t('Start from the default settings'))}</button></div></div>`;
   return `<main class="connect"><div class="card">${devicePicture(true)}
-    <h1>${esc(t('Settings for Free2 / Free3'))}</h1>${body}${file}</div></main>`;
+    <h1>${esc(t('Set up the device'))}</h1>${body}${file}</div></main>`;
 }
 
 function tabsHtml() {

@@ -5,9 +5,9 @@ const I18N_JA = {
   // top bar, connection
   'Automatic': '自動', 'Light': 'ライト', 'Dark': 'ダーク',
   'Disconnect': '切断', 'Battery': '電池',
-  'Settings for Free2 / Free3': 'Free2 / Free3 の設定',
-  'Plug the keyboard into this computer with a USB cable, then choose it in the list.':
-    'USB ケーブルでキーボードをつなぎ、一覧から選んでください。',
+  'Set up the device': 'デバイスを設定',
+  'Plug the Free2 / Free3 into this computer with a USB cable, then choose it in the list.':
+    'USB ケーブルで Free2 / Free3 をつなぎ、一覧から選んでください。',
   'Connect': '接続', 'Connecting…': '接続中…',
   'Could not open the port.': 'ポートを開けませんでした。',
   'The device did not answer.': '機器が応答しませんでした。',
