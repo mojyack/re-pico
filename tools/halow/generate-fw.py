@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Extract the chip-loadable segments from the Morse Micro firmware and BCF ELF
-# images (ref/morse-firmware/*) into a self-describing store image (header +
+# images (MorseMicro/morse-firmware, var/morse-firmware) into a self-describing store image (header +
 # segment table + blob; layout in src/halow/fw-store.hpp) that is flashed at a
 # fixed rom address alongside the bootloader and read in place by the EKH05
 # firmware downloader (halow::load_firmware).

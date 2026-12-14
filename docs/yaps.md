@@ -6,7 +6,7 @@ page system"), a pair of memory-mapped byte streams backed by 256-byte pages
 inside the chip. There are no ring indices or doorbell registers visible to the
 host; the two stream addresses plus a status block are the whole interface.
 
-Reference: `ref/mm-iot-cmsis/morselib/src/driver/morse_driver/mm8108/{yaps.c,yaps-hw.c,yaps-hw.h}`,
+Reference: MorseMicro/mm-iot-cmsis `morselib/src/driver/morse_driver/mm8108/{yaps.c,yaps-hw.c,yaps-hw.h}`,
 `skbq.c`, `skb_header.h`. Everything below is little-endian.
 
 ## Discovery

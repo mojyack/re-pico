@@ -18,6 +18,7 @@ re-pico is baremetal firmware for RP2040/STM32U5/AC636N written in modern C++
 - put temporary files in /tmp/re-pico/
 - put temporary documents (roadmaps, plans, investigation notes) in var/, not in docs/
 - check c++ changes with `tools/lint-cxx.py` (changed files; `--all` for the whole repository) before committing
+- tracked files (other than AGENTS.md and .gitignore) must not refer to ref/: when they need a file from ref/, move it to var/ and keep a way to recreate it (a tools/<category>/setup.sh that fetches it), and refer to the var/ path
 
 # board configuration
 - each board has configs/<board>/config.h (CONFIG_* macros), src/config-defaults.h gives defaults and checks
@@ -26,6 +27,8 @@ re-pico is baremetal firmware for RP2040/STM32U5/AC636N written in modern C++
 
 # build and deploy (rp2040, configs/pico)
 ```
+# fetch the uf2 tools into var/ (once)
+tools/rp2040/setup.sh
 # build firmware
 make -f make/rp2040.mk CONFIG=configs/pico build/pico/firmware-ram.elf
 # reboot to bootloader (console and bootloader are on uart and usb cdc "re-pico CDC")
@@ -36,6 +39,8 @@ make -f make/rp2040.mk CONFIG=configs/pico SERIAL=/dev/ttyACM1 send
 
 # build and deploy (ekh05, configs/ekh05)
 ```
+# fetch the halow firmware and regulatory database into var/ (once)
+tools/halow/setup.sh
 # build firmware
 make -f make/stm32u5.mk CONFIG=configs/ekh05 build/ekh05/firmware-ram.elf
 # reboot to bootloader

@@ -118,7 +118,8 @@ endif
 
 # halow s1g regulatory channel tables
 
-REGDB_SRC := ref/mm-iot-cmsis/mmregdb/mmregdb.c
+# MorseMicro/mm-iot-cmsis, fetched to var/ by tools/halow/setup.sh
+REGDB_SRC := var/mm-iot-cmsis/mmregdb/mmregdb.c
 
 $(addprefix $(OUT)/halow-regdb, .hpp .cpp): tools/halow/generate-regdb.py $(REGDB_SRC)
 	mkdir -p $(OUT)
