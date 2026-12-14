@@ -94,8 +94,8 @@ What a trigger does:
   time (0..10000 ms).
 - **Lights off** (all profiles): the keycap lights fade out after this long without a key press, to save the
   battery; any key brings them back.
-- **Brightness** is set on the keyboard only: hold the power button and press k1 (see the firmware design
-  document). The page shows the current steps. The picture always shows the colours at full brightness, and a
+- **Brightness** is set on the keyboard only: hold the power button and press k1 (see "Using the keyboard"
+  below). The page shows the current steps. The picture always shows the colours at full brightness, and a
   dim colour as less light.
 
 ### Writing, import, export, reset
@@ -112,10 +112,24 @@ What a trigger does:
   settings, so import / reset keep it).
 - The Free2 has two keys: its third key is not shown, and its stored values are kept as they are.
 
+### Using the keyboard (the power button)
+
+The page **Using the keyboard** (**Keyboard guide** in the top bar, or `index.html#guide`) shows these with
+pictures; it needs no connection. The power button itself cannot be given a key action.
+
+| Gesture | Does |
+| --- | --- |
+| power, short press | next profile (its mode light blinks white 3 times) |
+| power held 3 s, then released | off (a red bar grows; refused on USB power: two red blinks) |
+| power + k1, released within 3 s | brightness mode: k1 darker, k2 brighter, power switches mode lights / keycap lights; ends after 3 s idle, saved |
+| power + k1 held 3 s | Bluetooth pairing for the current slot (blue bar, blue blinks while waiting, two green blinks when paired) |
+| power + k2 | battery level while held (one light per 25 %: green / amber / red) |
+| any key while resting on USB power | battery level; a second press while it shows wakes the keyboard (neither is typed) |
+
 ## Files
 
 - `index.html`, `style.css`, `favicon.svg`: the page.
-- `app.js`: the UI (state, rendering, events; device and file editing modes).
+- `app.js`: the UI (state, rendering, events; device and file editing modes, the guide `#guide`).
 - `config.js`: config blob <-> JSON, the same as `tools/fxconfig.py`.
 - `lights.js`: the keycap light behaviour, the same integer math as `src/freex/lights.cpp`.
 - `proto.js`: the configuration protocol (`src/freex/proto.hpp`) over Web Serial.

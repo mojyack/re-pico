@@ -211,3 +211,76 @@ select.pick option, select.pick optgroup { color: var(--text); background: var(-
 /* the start card's texts: even lines, no word or two alone on the last line; Japanese breaks between phrases */
 main.connect p, main.connect h1, main.connect h2 { text-wrap: balance; }
 :root:lang(ja) main.connect p { word-break: auto-phrase; }
+
+/* the guide to the power button gestures (#guide) */
+main.guide { max-width: 980px; padding-bottom: 80px; }
+main.guide .lead { color: var(--dim); margin: 0 0 26px; max-width: 680px; }
+main.guide h2 { font-size: 13px; color: var(--dim); margin: 34px 4px 10px; text-transform: uppercase; letter-spacing: .02em; font-weight: 500; }
+main.guide .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 18px; }
+main.guide .gcard { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 18px 20px 18px; display: flex; flex-direction: column; gap: 12px; }
+main.guide .gcard h3 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+main.guide .gcard p { margin: 0; color: var(--dim); }
+main.guide .gcard ul { margin: 0; padding-left: 18px; color: var(--dim); }
+main.guide .gcard .result { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+main.guide .gcard .result::before { content: "→"; color: var(--accent); }
+main.guide .gcard .warn { font-size: 12px; color: var(--warn); }
+
+/* the figure: power button + device, the pressed keys marked */
+main.guide .fig { position: relative; display: flex; align-items: center; gap: 14px; background: var(--card2); border-radius: 12px; padding: 10px 14px 8px; }
+main.guide .fig .devwrap { position: relative; flex: 1; min-width: 0; }
+main.guide .fig .devwrap .devsvg { width: 100% !important; display: block; }
+main.guide .mark { position: absolute; transform: translate(-50%, -50%); width: 23%; aspect-ratio: 1; border-radius: 12%;
+                   border: 3px solid var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); pointer-events: none; }
+main.guide .mark b { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 8px); background: var(--accent); color: var(--accent-text);
+                     font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 980px; white-space: nowrap; }
+main.guide .mark:not(.pm) b { top: auto; bottom: 100%; transform: translate(-50%, -8px); }
+main.guide .mark.pm { aspect-ratio: auto; height: 7%; border-radius: 980px; }
+main.guide .picker { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin: -8px 0 8px; }
+main.guide .picker .bodycol .c { width: 22px; height: 22px; }
+main.guide .mark.pm b { background: var(--text); color: var(--card); }
+main.guide .fig .devwrap { margin-bottom: 18px; }
+main.guide .fig .devwrap .devsvg .pwrbtn rect { fill: var(--accent); stroke: none; }
+main.guide .fig .devwrap.pwroff .devsvg .pwrbtn rect { fill: color-mix(in srgb, var(--accent) 45%, #fff); }
+
+/* timeline: how long */
+main.guide .time { margin-bottom: 14px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); }
+main.guide .time .track { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--ctl); }
+main.guide .time .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
+main.guide .time .tick { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); opacity: .5; }
+main.guide .time .tick span { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+
+/* the mode leds m1..m4 on the device body (--dev-body: the body colour of the pictures), animated like the device */
+main.guide .leds { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--dim); }
+main.guide .leds .row { --off: color-mix(in srgb, var(--dev-body) 80%, #000); --ring: 0 0 0 1px #00000030;
+                        flex: none; align-self: center; display: flex; gap: 6px; padding: 5px 8px; border-radius: 8px;
+                        background: var(--dev-body); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dev-body) 85%, #000); }
+main.guide .leds .row i { width: 12px; height: 12px; border-radius: 50%; background: var(--off); }
+@keyframes bar1 { 0%,18% {background:var(--off)} 19%,90% {background:var(--c); box-shadow:var(--ring), 0 0 8px var(--c)} 91%,100% {background:var(--off)} }
+@keyframes bar2 { 0%,37% {background:var(--off)} 38%,90% {background:var(--c); box-shadow:var(--ring), 0 0 8px var(--c)} 91%,100% {background:var(--off)} }
+@keyframes bar3 { 0%,56% {background:var(--off)} 57%,90% {background:var(--c); box-shadow:var(--ring), 0 0 8px var(--c)} 91%,100% {background:var(--off)} }
+@keyframes bar4 { 0%,75% {background:var(--off)} 76%,90% {background:var(--c); box-shadow:var(--ring), 0 0 8px var(--c)} 91%,100% {background:var(--off)} }
+main.guide .lbar i { --c: red; } main.guide .lbar.blue i { --c: #2f6bff; } main.guide .lbar.green i { --c: #34c759; }
+main.guide .lbar i:nth-child(1) { animation: bar1 4s infinite steps(1); } main.guide .lbar i:nth-child(2) { animation: bar2 4s infinite steps(1); }
+main.guide .lbar i:nth-child(3) { animation: bar3 4s infinite steps(1); } main.guide .lbar i:nth-child(4) { animation: bar4 4s infinite steps(1); }
+main.guide .lbar.three i:nth-child(4) { animation: none; }
+@keyframes blink3 { 0%,10% {background:#fff; box-shadow:var(--ring), 0 0 8px #fff} 11%,20% {background:var(--off)} 21%,30% {background:#fff; box-shadow:var(--ring), 0 0 8px #fff} 31%,40% {background:var(--off)}
+                    41%,50% {background:#fff; box-shadow:var(--ring), 0 0 8px #fff} 51%,100% {background:var(--off)} }
+main.guide .blink i.p { animation: blink3 1.6s infinite steps(1); }
+main.guide .leds .row.white i { background: #fff; box-shadow: var(--ring), 0 0 8px #fff; }
+main.guide .legend { color: var(--dim); }
+
+main.guide .note { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 18px; color: var(--dim); }
+main.guide .gcard.wide { grid-column: 1 / -1; }
+main.guide .wide .fig { max-width: 560px; }
+main.guide .wide .fig.k2 { max-width: 440px; } /* the Free2 picture is narrower: the same height */
+main.guide .note b { color: var(--text); }
+main.guide .gcard, main.guide .note { scroll-margin-top: 70px; }
+/* the link to the guide in the bar (left of the theme switch) */
+a.guidelink { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); text-decoration: none; font-size: 13px; white-space: nowrap; }
+a.guidelink:hover, .below-note a:hover { text-decoration: underline; }
+/* round icon buttons in the bar (disconnect, close the file) */
+button.iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0;
+                 border-radius: 50%; background: var(--ctl); color: var(--dim); }
+button.iconbtn:hover { color: var(--text); background: color-mix(in srgb, var(--ctl) 85%, var(--text)); }
+.below-note a { color: var(--accent); text-decoration: none; }
+:root:lang(ja) main.guide .lead { word-break: auto-phrase; }

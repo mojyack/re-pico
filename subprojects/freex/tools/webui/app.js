@@ -17,6 +17,7 @@ const S = {
   custom: new Set(),                  // "p.k": light mode "custom" picked
   busy: null, progress: 0, toast: null, hl: null, modal: null,
   offline: false, fileName: null, offlineModel: 'Free3',   // file editing without a device
+  view: null, guide: null,            // 'guide': the page about the power button (location.hash), its pictures
 };
 const t = (s, v = {}) => ((S.lang === 'ja' && I18N_JA[s]) || s).replace(/\{(\w+)\}/g, (_, k) => v[k]);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -182,7 +183,7 @@ function lightCfg(p) {
 function lightFrame() {
   requestAnimationFrame(lightFrame);
   const svg = document.querySelector('.devsvg');
-  if (!svg || !S.cfg) return;
+  if (!svg || !S.cfg || S.view) return;
   // brightness 255: the picture shows the configured colours, not the device's brightness K (README)
   const {out} = L.keycaps(LS, lightCfg(S.P), idleSetting(), nowMs(), 255);
   const lights = out.slice(0, keyCount()).map(c => c[0] | c[1] | c[2] ? c : null);
@@ -448,7 +449,12 @@ const ICON = {
   light: '<svg width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.2" fill="currentColor"/><g stroke="currentColor" stroke-width="1.4" stroke-linecap="round">' +
     [0, 45, 90, 135, 180, 225, 270, 315].map(a => `<line x1="8" y1="1.2" x2="8" y2="2.6" transform="rotate(${a} 8 8)"/>`).join('') + '</g></svg>',
   dark: '<svg width="14" height="14" viewBox="0 0 16 16"><path d="M10.5 1.8 A6.5 6.5 0 1 0 14.2 10.4 A5.2 5.2 0 0 1 10.5 1.8 Z" fill="currentColor"/></svg>',
+  help: '<svg width="15" height="15" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6.1 6.2 A1.95 1.95 0 1 1 8.6 8.1 C8.15 8.3 8 8.6 8 9.1 V9.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="11.7" r=".9" fill="currentColor"/></svg>',
+  eject: '<svg width="14" height="14" viewBox="0 0 16 16"><path d="M8 2.5 L13.5 9 H2.5 Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><rect x="2.5" y="11" width="11" height="2.2" rx=".8" fill="currentColor"/></svg>',
+  close: '<svg width="14" height="14" viewBox="0 0 16 16"><path d="M3.5 3.5 L12.5 12.5 M12.5 3.5 L3.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
 };
+const iconButton = (cmd, icon, label) =>
+  `<button class="iconbtn" data-cmd="${cmd}" title="${esc(t(label))}" aria-label="${esc(t(label))}">${ICON[icon]}</button>`;
 
 function batteryIcon(pct, charging) {
   const col = pct < 25 ? '#ff3b30' : pct < 50 ? '#ff9500' : '#34c759';
@@ -468,6 +474,13 @@ function applyTheme() {
 }
 
 function barHtml() {
+  const prefs = `<div class="seg icons">${['auto', 'light', 'dark'].map(th =>
+      `<span class="${th === S.theme ? 'on' : ''}" title="${esc(t({auto: 'Automatic', light: 'Light', dark: 'Dark'}[th]))}" data-settheme="${th}">${ICON[th]}</span>`).join('')}</div>
+    <div class="seg">${[['en', 'EN'], ['ja', I18N_JA_NAME]].map(([l, n]) =>
+      `<span class="${l === S.lang ? 'on' : ''}" data-lang="${l}">${n}</span>`).join('')}</div>`;
+  if (S.view === 'guide')
+    return `<div class="brand">freex</div><button class="plain" data-cmd="guide-back">${esc(t('‹ Back to settings'))}</button>
+      <div class="spacer"></div>${prefs}`;
   const d = S.dev;
   let dev = '';
   if (d && S.offline) {
@@ -481,16 +494,13 @@ function barHtml() {
       <span class="fw" title="${esc(d.build)}">FW 0x${d.fw.toString(16).padStart(4, '0')}</span></div>`;
   }
   return `<div class="brand">freex</div>${dev}<div class="spacer"></div>
-    <div class="seg icons">${['auto', 'light', 'dark'].map(th =>
-      `<span class="${th === S.theme ? 'on' : ''}" title="${esc(t({auto: 'Automatic', light: 'Light', dark: 'Dark'}[th]))}" data-settheme="${th}">${ICON[th]}</span>`).join('')}</div>
-    <div class="seg">${[['en', 'EN'], ['ja', I18N_JA_NAME]].map(([l, n]) =>
-      `<span class="${l === S.lang ? 'on' : ''}" data-lang="${l}">${n}</span>`).join('')}</div>
-    ${S.link ? `<button class="plain" data-cmd="disconnect">${esc(t('Disconnect'))}</button>` :
-      S.offline ? `<button class="plain" data-cmd="close-file">${esc(t('Close'))}</button>` : ''}`;
+    <a class="guidelink" href="#guide">${ICON.help}${esc(t('Keyboard guide'))}</a>${prefs}
+    ${S.link ? iconButton('disconnect', 'eject', 'Disconnect') : S.offline ? iconButton('close-file', 'close', 'Close') : ''}`;
 }
 function renderBar() {
   const bar = document.querySelector('header.bar');
   if (bar) bar.innerHTML = barHtml();
+  if (S.view) return;
   const tabs = document.querySelector('.profiles');
   if (tabs) tabs.outerHTML = tabsHtml();
   const sub = document.querySelector('.sub');
@@ -714,7 +724,7 @@ function brightHtml() {
 
 function brightRow() {
   return `<span class="name">${esc(t('Brightness'))}${help('The brightness is set on the device only (not part of these settings). The picture shows the colours at full brightness.')}</span>${row(brightHtml(),
-    `<span class="below-note">${esc(t('Change on the device: hold the power button and press k1.'))}</span>`)}`;
+    `<span class="below-note">${esc(t('Change on the device: hold the power button and press k1.'))} <a href="#guide-bright">${esc(t('More'))}</a></span>`)}`;
 }
 
 function editorHtml() {
@@ -780,7 +790,9 @@ function render() {
   applyTheme();
   const app = document.getElementById('app');
   let main;
-  if (!S.cfg) {
+  if (S.view === 'guide') {
+    main = guideHtml();
+  } else if (!S.cfg) {
     main = connectHtml();
   } else {
     const banner = S.lost ? `<div class="banner">${esc(t('The device was disconnected. Connect it again to write; your changes are kept.'))}
@@ -794,14 +806,132 @@ function render() {
       <div class="actions">${actionsHtml()}</div>`;
   }
   const toastHtml = S.toast ? `<div class="toast ${S.toast.kind}"><span>${esc(S.toast.text)}</span><button class="plain small" data-cmd="toast-close">✕</button></div>` : '';
-  const modal = S.modal === 'reset' ? `<div class="modal"><div class="dialog"><h2>${esc(t(S.offline ? 'Start over from default?' : 'Reset to default?'))}</h2>
+  const modal = S.modal === 'reset' && !S.view ? `<div class="modal"><div class="dialog"><h2>${esc(t(S.offline ? 'Start over from default?' : 'Reset to default?'))}</h2>
       <p>${esc(t(S.offline ? 'All profiles in the editor become the built-in settings: keys a, b, c, no lights. The file is not changed until you save it.' :
         'The device forgets all its settings (all profiles) and uses the built-in ones: keys a, b, c, no lights. Changes not written are lost too. Export first to keep a copy.'))}</p>
       <div class="buttons"><button data-cmd="modal-close">${esc(t('Cancel'))}</button><button class="primary dangerbg" data-cmd="reset-yes">${esc(t('Reset'))}</button></div></div></div>` : '';
   app.innerHTML = `<header class="bar">${barHtml()}</header>${main}${toastHtml}${modal}`;
+  if (S.view === 'guide') {
+    guideFigures();
+    document.title = `${t('Using the keyboard')} – freex`;
+    return;
+  }
   const svg = document.querySelector('.devsvg');
   if (svg) svg.dataset.fresh = '1';
   document.title = S.offline ? `${S.fileName || S.dev.model} – freex` : S.dev ? `${S.dev.model} – freex` : 'freex';
+}
+
+// ---- the guide to the power button gestures (#guide, #guide-<card>) ----
+// per card: the keys pressed and how (key index), p: what the power button does, lit: the keycaps lit
+const GUIDE_FIG = {
+  click: {p: 'Short press'},
+  hold: {p: 'Hold 3 s'},
+  bright: {p: 'Hold down', keys: {0: 'Press k1'}},
+  pair: {p: 'Hold down', keys: {0: 'Hold k1 too'}},
+  battery: {p: 'Hold down', keys: {1: 'Press k2'}},
+  brightmode: {p: 'Switch target', pOff: true, keys: {0: 'Darker', 1: 'Brighter'}, lit: [0, 1]},
+};
+// the pictures start as the keyboard being edited; the picker changes only them
+function guideStart() {
+  const model = S.dev ? S.dev.model : 'Free3';    // file editing: S.dev.model is the model shown
+  S.guide = {model: model === 'Free2' ? 'Free2' : 'Free3', body: S.body || 2};
+}
+function guideHtml() {
+  const e = s => esc(t(s));
+  const time = fill => `<div class="time"><div class="track"><div class="fill" style="width:${fill}%"></div><div class="tick" style="left:75%"><span>${e('3 s')}</span></div></div></div>`;
+  const leds = (cls, legend, p = '') => `<div class="leds"><div class="row ${cls}"><i></i><i class="${p}"></i><i></i><i></i></div><span class="legend">${e(legend)}</span></div>`;
+  const card = (id, inner, cls = '') => `<div class="gcard ${cls}" data-fig="${id}">${inner}</div>`;
+  const fig = '<div class="fig"></div>';
+  const swatch = id => `<span class="c ${id === S.guide.body ? 'on' : ''}" style="background:${BODY[id][1]}" title="${e(BODY[id][0])}" data-gbody="${id}"></span>`;
+  // the strings with <b> are trusted markup (from this file and i18n/ja.js)
+  return `<main class="guide" style="--dev-body:${BODY[S.guide.body][1]}"><h1>${e('Using the keyboard')}</h1>
+  <p class="lead">${e('The power button with k1 / k2 switches the profile, turns the keyboard off, sets the brightness, pairs a Bluetooth host and shows the battery level. No key action can be given to the power button.')}</p>
+  <div class="picker"><div class="seg">${['Free3', 'Free2'].map(m => `<span class="${m === S.guide.model ? 'on' : ''}" data-gmodel="${m}">${m}</span>`).join('')}</div>
+    <div class="bodycol">${e('Body colour')} ${[1, 2, 3, 4, 5, 6, 7].map(swatch).join('')}</div></div>
+
+  <h2>${e('The power button alone')}</h2>
+  <div class="cards">
+    ${card('click', `<h3>${e('Next profile')}</h3>${fig}${time(12)}
+      <div class="result">${e('Profile 1 → 2 → 3 → 4 → 1 …')}</div>${leds('blink', 'The new profile\'s light blinks white 3 times', 'p')}`)}
+    ${card('hold', `<h3>${e('Power off')}</h3>${fig}${time(85)}
+      <div class="result">${e('Held 3 s or longer, then released: the keyboard turns off')}</div>
+      ${leds('lbar', 'A red bar grows (one more every 0.75 s). Release when all four are lit')}
+      <div class="warn">${e('Not while on USB (two red blinks). A key or the power button turns it on again.')}</div>`)}
+  </div>
+
+  <h2>${e('The power button + a key')}</h2>
+  <div class="cards">
+    ${card('bright', `<h3>${e('Brightness mode')}</h3>${fig}
+      <p>${e('Hold the power button, press k1 and release within 3 s.')}</p>${leds('white', 'All four white while in the mode')}`)}
+    ${card('pair', `<h3>${e('Bluetooth pairing')}</h3>${fig}${time(80)}
+      <p>${e('Hold the power button and k1 for 3 s. The keyboard forgets the host of the current slot and waits for a new one.')}</p>
+      ${leds('lbar blue three', 'Blue bar → blinks blue while waiting → two green blinks when connected')}`)}
+    ${card('battery', `<h3>${e('Battery level')}</h3>${fig}
+      <p>${e('Hold the power button and press k2. Shown until released.')}</p>${leds('lbar green three', 'One light per 25 %: green from 50 %, amber from 25 %, red below')}`)}
+  </div>
+
+  <h2>${e('In the brightness mode')}</h2>
+  <div class="cards">
+    ${card('brightmode', `${fig}
+      <ul><li>${t('<b>k1</b> darker, <b>k2</b> brighter. Hold to keep changing; two blinks at either end.')}</li>
+        <li>${t('<b>The power button</b> switches what is adjusted: the mode lights (all four white) ⇄ the key lights (keys white, mode lights off).')}</li>
+        <li>${e('Ends after 3 s without a key; the brightness is saved on the keyboard.')}</li></ul>`, 'wide')}
+  </div>
+
+  <h2>${e('Resting on USB power')}</h2>
+  <div class="note" data-fig="rest">${t('Left unused on USB power, the keyboard rests. <b>Any key</b> shows the battery level, <b>another press</b> while it shows wakes the keyboard. Neither press is typed.')}</div></main>`;
+}
+// the pictures (after the page is in the document): the marks go over the parts, by their boxes in the svg
+function guideFigures() {
+  const keys = S.guide.model === 'Free3' ? 3 : 2, [, body, keycap] = BODY[S.guide.body];
+  const place = (svg, el, mark) => {
+    const vb = svg.viewBox.baseVal, r = el.getBBox();
+    mark.style.left = `${(r.x + r.width / 2) / vb.width * 100}%`;
+    mark.style.top = `${(r.y + r.height / 2) / vb.height * 100}%`;
+    return r.width / vb.width;
+  };
+  document.querySelectorAll('.gcard[data-fig]').forEach(card => {
+    const f = GUIDE_FIG[card.dataset.fig];
+    const marks = Object.entries(f.keys || {}).map(([i, how]) => `<div class="mark" data-k="${i}"><b>${esc(t(how))}</b></div>`).join('') +
+      `<div class="mark pm"><b>${esc(t('Power button: {how}', {how: t(f.p)}))}</b></div>`;
+    const fig = card.querySelector('.fig');
+    fig.classList.toggle('k2', keys === 2);
+    fig.innerHTML = `<div class="devwrap ${f.pOff ? 'pwroff' : ''}">${deviceSvg({keys, body, keycap, slide: keys === 3})}${marks}</div>`;
+    const svg = fig.querySelector('.devsvg');
+    fig.querySelectorAll('.mark[data-k]').forEach(m => {
+      m.style.width = `${place(svg, svg.querySelector(`.hit[data-key="${m.dataset.k}"] rect`), m) * 100 + 2}%`;
+    });
+    const pm = fig.querySelector('.mark.pm');
+    pm.style.width = `${place(svg, svg.querySelector('.pwrbtn rect'), pm) * 100 + 4}%`;
+    if (f.lit) setDeviceLights(svg, [0, 1, 2].slice(0, keys).map(i => f.lit.includes(i) ? [255, 255, 255] : null));
+  });
+}
+// the view follows the hash, so the browser's back button returns to the settings
+let guideFromApp = false, started = false, settingsScroll = 0;
+function onHash() {
+  const m = /^#guide(?:-(\w+))?$/.exec(location.hash);
+  const was = S.view;
+  S.view = m ? 'guide' : null;
+  if (S.view && !was) {
+    guideFromApp = started;
+    settingsScroll = scrollY;
+    guideStart();
+    S.rec = null;
+    S.modal = null;
+  }
+  render();
+  if (S.view) {
+    const card = m[1] && document.querySelector(`main.guide [data-fig="${m[1]}"]`);
+    if (card) card.scrollIntoView({block: 'start'});
+    else if (!was) scrollTo(0, 0);
+  } else if (was) {
+    scrollTo(0, settingsScroll);
+  }
+}
+function guideBack() {
+  if (guideFromApp) return history.back();
+  history.pushState(null, '', location.pathname + location.search);
+  onHash();
 }
 
 // ---- events ----
@@ -813,7 +943,7 @@ function edited() {
 function onClick(e) {
   if (S.rec && !e.target.closest('[data-cmd=rec]')) S.rec = null;
   // (not [data-theme]: <html> has it, so every click would match)
-  const el = e.target.closest('[data-cmd],[data-profile],[data-body],[data-settheme],[data-lang],[data-model]');
+  const el = e.target.closest('[data-cmd],[data-profile],[data-body],[data-settheme],[data-lang],[data-model],[data-gmodel],[data-gbody]');
   if (!el) {
     if (S.rec === null && document.querySelector('.keycap.rec')) render();
     return;
@@ -829,6 +959,11 @@ function onClick(e) {
     localStorage.setItem(LANG_KEY, S.lang);
     return render();
   }
+  if (d.gmodel || d.gbody) {
+    if (d.gmodel) S.guide.model = d.gmodel;
+    if (d.gbody) S.guide.body = +d.gbody;
+    return render();
+  }
   if (d.profile) {
     S.P = +d.profile;
     S.hl = null;
@@ -838,6 +973,7 @@ function onClick(e) {
   if (d.model) return setOfflineModel(d.model);
   const b = S.cfg ? binding() : null;
   switch (d.cmd) {
+    case 'guide-back': return guideBack();
     case 'connect': return connect();
     case 'disconnect': return disconnect();
     case 'write': return write();
@@ -1096,7 +1232,7 @@ function onKeyUp(e) {
 let pressedKey = -1;
 function onPointerDown(e) {
   const hit = e.target.closest('.devsvg .hit');
-  if (!hit || !S.cfg) return;
+  if (!hit || !S.cfg || S.view) return;
   const k = +hit.dataset.key;
   pressedKey = k;
   L.key(LS, k, true, nowMs());
@@ -1124,7 +1260,9 @@ function start() {
   document.addEventListener('pointercancel', onPointerUp);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   addEventListener('beforeunload', e => { if (changes()) e.preventDefault(); });
-  render();
+  addEventListener('hashchange', onHash);
+  onHash();
+  started = true;
   requestAnimationFrame(lightFrame);
   if (!('serial' in navigator)) return;
   navigator.serial.addEventListener('disconnect', e => { if (e.target === S.port) lostDevice(); });

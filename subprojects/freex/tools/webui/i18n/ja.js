@@ -139,6 +139,39 @@ const I18N_JA = {
   'Reset failed: {e}': '既定値に戻せませんでした: {e}',
   'Imported "{f}". Not written to the device yet.': '「{f}」を読み込みました。まだ本体には書き込んでいません。',
   'Cannot import "{f}": {e}': '「{f}」を読み込めません: {e}',
+
+  // the guide to the power button gestures (#guide)
+  'Keyboard guide': '操作ガイド',
+  'More': '詳しく',
+  'Using the keyboard': '本体での操作', '‹ Back to settings': '‹ 設定に戻る', '3 s': '3 秒',
+  'The power button with k1 / k2 switches the profile, turns the keyboard off, sets the brightness, pairs a Bluetooth host and shows the battery level. No key action can be given to the power button.':
+    '電源ボタンと k1 / k2 の組み合わせで、プロファイルの切り替え・電源オフ・明るさ・Bluetooth のペアリング・電池残量の確認ができます。電源ボタンにはキーの動作を割り当てられません。',
+  'The power button alone': '電源ボタンだけ', 'The power button + a key': '電源ボタン + キー',
+  'In the brightness mode': '明るさ調整モードの中で', 'Resting on USB power': 'USB 給電で休んでいるとき',
+  'Profile 1 → 2 → 3 → 4 → 1 …': 'プロファイル 1 → 2 → 3 → 4 → 1 …',
+  'The new profile\'s light blinks white 3 times': '新しいプロファイルの位置が白く 3 回点滅',
+  'Power off': '電源オフ', 'Held 3 s or longer, then released: the keyboard turns off': '3 秒以上押してから離すと電源が切れます',
+  'A red bar grows (one more every 0.75 s). Release when all four are lit': '赤いバーが伸びる (0.75 秒ごと)。全部ついたら離す',
+  'Not while on USB (two red blinks). A key or the power button turns it on again.':
+    'USB につないでいる間は電源オフできません (赤く 2 回点滅)。キーか電源ボタンを押すと起動します。',
+  'Brightness mode': '明るさ調整モード', 'Hold the power button, press k1 and release within 3 s.': '電源ボタンを押したまま k1 を押し、3 秒以内に離します。',
+  'All four white while in the mode': 'モード中は 4 つとも白',
+  'Bluetooth pairing': 'Bluetooth のペアリング',
+  'Hold the power button and k1 for 3 s. The keyboard forgets the host of the current slot and waits for a new one.':
+    '電源ボタンと k1 を 3 秒押し続けます。今のスロットのホストを忘れて、新しいホストを待ちます。',
+  'Blue bar → blinks blue while waiting → two green blinks when connected': '青いバー → 待機中は青く点滅 → つながると緑に 2 回点滅',
+  'Battery level': '電池残量', 'Hold the power button and press k2. Shown until released.': '電源ボタンを押したまま k2 を押します。離すまで表示します。',
+  'One light per 25 %: green from 50 %, amber from 25 %, red below': '1 つ 25 %。50 % 以上は緑、25 % 以上は橙、それ未満は赤',
+  '<b>k1</b> darker, <b>k2</b> brighter. Hold to keep changing; two blinks at either end.':
+    '<b>k1</b> で暗く、<b>k2</b> で明るく。押し続けると続けて変わります。いちばん端で 2 回またたきます。',
+  '<b>The power button</b> switches what is adjusted: the mode lights (all four white) ⇄ the key lights (keys white, mode lights off).':
+    '<b>電源ボタン</b>で調整する対象を切り替え: モード LED (4 つが白) ⇄ キーの光 (キーが白、モード LED は消灯)。',
+  'Ends after 3 s without a key; the brightness is saved on the keyboard.': '3 秒なにも押さないと終わり、明るさは本体に保存されます。',
+  'Left unused on USB power, the keyboard rests. <b>Any key</b> shows the battery level, <b>another press</b> while it shows wakes the keyboard. Neither press is typed.':
+    'しばらく使わずに USB につないでいると、キーボードは休止します。<b>どれかのキー</b>を押すと電池残量を表示し、表示中に<b>もう一度押す</b>と復帰します。この 2 回の押下は入力されません。',
+  'Power button: {how}': '電源ボタン: {how}',
+  'Short press': '短く押す', 'Hold 3 s': '3 秒押し続ける', 'Hold down': '押したまま', 'Switch target': '対象の切替',
+  'Press k1': 'k1 を押す', 'Hold k1 too': 'k1 も押し続ける', 'Press k2': 'k2 を押す', 'Darker': '暗く', 'Brighter': '明るく',
 };
 
 // the language's own name (the language button)
