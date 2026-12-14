@@ -478,7 +478,7 @@ function barHtml() {
     const pct = S.battery;
     dev = `<div class="devname"><span class="ok ${S.lost ? 'off' : ''}"></span>${esc(d.model)}
       ${pct != null ? `<span class="batt" title="${esc(t('Battery'))} ${(d.battery_mv / 1000).toFixed(2)} V">${batteryIcon(pct, d.charge === 'charging')}${pct}%</span>` : ''}
-      <span class="fw" title="${esc(d.build)}">FW Ver.${d.fw}</span></div>`;
+      <span class="fw" title="${esc(d.build)}">FW 0x${d.fw.toString(16).padStart(4, '0')}</span></div>`;
   }
   return `<div class="brand">freex</div>${dev}<div class="spacer"></div>
     <div class="seg icons">${['auto', 'light', 'dark'].map(th =>
