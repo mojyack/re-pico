@@ -39,11 +39,21 @@ function deviceSvg({keys, body, keycap, selected = -1, slide = true, labels = nu
   const RROOT = .5 * MM;                                       // root: from the bottom outline
   const loop = stroke => `<path d="M${X + RROOT} ${RY - RC} H${RX} A${RC} ${RC} 0 0 0 ${RX} ${RY + RC} H${X + RROOT}"
     fill="none" stroke="${stroke}" stroke-width="${RB}"/>`;
-  // slide switch knob (Free3): 5.6 mm long, 12.9 mm from the ring end, ridged; on the steep long side wall
-  // (not reaching the slope above it): from 1.0 mm inside the bottom outline to 0.1 mm outside it
-  const SX = X + 12.9 * MM, SW = 5.6 * MM, SY0 = Y + H - 1.0 * MM, SY1 = Y + H + .1 * MM;
-  const nub = (fill, ridge) => slide ? rr(SX, SY0, SW, SY1 - SY0, 1.2, `fill="${fill}"`) +
-    (ridge ? Array.from({length: 8}, (_, i) => rr(SX + SW * (i + .7) / 8.4, SY1 - .6 * MM, 1.1, .6 * MM, .5, `fill="${ridge}"`)).join('') : '') : '';
+  // slide switch knob (Free3): 5.6 mm long, 12.9 mm from the ring end; on the steep long side wall. From the top
+  // (photo, ref/freex-pics): its body covers the outer half of the wall band, from 0.5 mm inside the bottom
+  // outline to just outside it, and its grip ridges stand out of it as 6 rounded teeth, 0.35 mm high
+  const SX = X + 12.9 * MM, SW = 5.6 * MM, SY0 = Y + H - .5 * MM, SB = Y + H + .05 * MM, TH = .35 * MM;
+  const teeth = Array.from({length: 6}, (_, i) => {
+    const p = SW / 6, t0 = SX + p * (i + .2), t1 = SX + p * (i + .8), k = (t1 - t0) * .1;
+    return `H${t0} C${t0 + k} ${SB + TH} ${t1 - k} ${SB + TH} ${t1} ${SB}`;
+  }).join(' ');
+  const nub = (fill, extra = '') => slide ? `<path d="M${SX} ${SY0} V${SB} ${teeth} H${SX + SW} V${SY0} Z" fill="${fill}" ${extra}/>` : '';
+  // power button ("ON/OFF Function"): on the same long side wall as the slide switch, body-coloured, 8 mm long;
+  // from the photos (ref/freex-pics): 10.6 mm from the ring end on the Free2, 50 mm on the Free3 (past the
+  // middle, the slide switch is near the ring). Rounded seen from the side, but from the top a flat bar with
+  // small corners (R 0.3 mm): from 0.5 mm inside the bottom outline to 0.3 mm outside it
+  const PX = X + (keys === 3 ? 50 : 10.6) * MM, PW = 8 * MM, PY0 = Y + H - .5 * MM, PY1 = Y + H + .3 * MM;
+  const pwr = (fill, extra = '') => rr(PX, PY0, PW, PY1 - PY0, .3 * MM, `fill="${fill}" ${extra}`);
   // keycap: a rounded square frustum (base K, top face inset T), as nested steps in the height map
   const T = Math.round(1.5 * MM), STEPS = 24;
   const frustum = (x, y) => Array.from({length: STEPS + 1}, (_, j) => {
@@ -73,7 +83,8 @@ function deviceSvg({keys, body, keycap, selected = -1, slide = true, labels = nu
     <g filter="url(#b1)">${body3d}</g>
     ${loop(g(lerp(WALL0, BASE, RROOT / LX)))}
     ${caps(frustum)}
-    ${nub(g(.46), g(.4))}`;
+    ${nub(g(.46))}
+    ${pwr(g(.5))}`;
   // the light elements of key i: colour var(--l<i>), opacity × var(--a<i>)
   const lit = Array.from({length: keys}, (_, i) => [`var(--l${i}, #000)`, i]);
   const op = (i, o) => `style="opacity:calc(${o} * var(--a${i}, 0))"`;
@@ -96,7 +107,7 @@ function deviceSvg({keys, body, keycap, selected = -1, slide = true, labels = nu
     <filter id="core" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2"/></filter>
     <filter id="spread" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
     <filter id="halo" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="20"/></filter>
-    <mask id="dev" maskUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}">${loop('#fff')}${rr(X, Y, W, H, R, 'fill="#fff"')}${nub('#fff', '#fff')}</mask>
+    <mask id="dev" maskUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}">${loop('#fff')}${rr(X, Y, W, H, R, 'fill="#fff"')}${nub('#fff')}${pwr('#fff')}</mask>
     <clipPath id="well">${well()}</clipPath>
     ${caps((x, y, i) => `<clipPath id="cap${i}">${rr(x, y, K, K, CR)}</clipPath>`)}
   </defs>
@@ -107,7 +118,8 @@ function deviceSvg({keys, body, keycap, selected = -1, slide = true, labels = nu
   ${rr(X, Y, W, H, R, `fill="${mix(body, '#000', .82)}"`)}
   ${rr(X + LX, Y + LY, W - 2 * LX, H - 2 * LY, TOPR, `fill="${body}"`)}
   ${loop(body)}
-  ${nub(body, mix(body, '#000', .8))}
+  ${nub(body, `stroke="${mix(body, '#000', .78)}" stroke-width=".7"`)}
+  <g class="pwrbtn">${pwr(body, `stroke="${mix(body, '#000', .78)}" stroke-width=".7"`)}</g>
   <g clip-path="url(#well)" filter="url(#ao)" opacity=".3">${caps((x, y) => rr(x + 1, y + 4, K - 2, K - 1, CR, 'fill="#000"'))}</g>
   <!-- the light in the recess: a bright core along the keycap edge, the colour spreading over the floor -->
   <g clip-path="url(#well)">${lit.map(([c, i]) => `
