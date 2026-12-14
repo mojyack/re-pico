@@ -16,7 +16,7 @@
 #define CONFIG_AC636N_LED_CHAIN_POWER GPIO_LINE(B, 2)
 #define CONFIG_AC636N_LED_CHAIN_COUNT 7
 
-// usb device: cdc-acm (the freex protocol) and hid, the vid:pid of hanlinyue-freex (fxctl.py finds it)
+// usb device: cdc-acm (the freex protocol) and hid, the vid:pid that fxctl.py looks for
 #define CONFIG_USB              1
 #define CONFIG_USB_CDC          1
 #define CONFIG_USB_HID          1

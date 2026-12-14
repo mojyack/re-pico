@@ -21,7 +21,7 @@ constexpr auto info_version = u8(4);
 constexpr auto scan_ms      = u32(10);
 // idle (nothing held or pending, the leds off for scan_idle_after_ms): the scan every idle_scan_ms,
 // a key edge (port wake-up interrupt) or protocol data makes it fast again at once. the idle scan
-// only catches the slide switch, usb power going and the timeouts (hanlinyue-freex DESIGN.md §11).
+// only catches the slide switch, usb power going and the timeouts.
 constexpr auto idle_scan_ms       = u32(CONFIG_KB_SLIDE ? 500 : 1000);
 constexpr auto scan_idle_after_ms = u32(100);
 // the battery level (LightsShot::Battery) stays this long after usb power came / the key of the rest was released

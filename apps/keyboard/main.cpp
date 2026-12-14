@@ -39,7 +39,7 @@ auto hid_tail  = usize(0);
 auto tx_event  = CondEvent<[] { return tx.used() != 0; }>();
 auto hid_event = CondEvent<[] { return hid_head != hid_tail; }>();
 
-// the hid output (hanlinyue-freex main.c): usb while it is configured, else ble. a change lasts
+// the hid output: usb while it is configured, else ble. a change lasts
 // output_settle_ms first (at once when usb power goes); everything is released on the old output first
 constexpr auto output_settle_ms = u32(2000);
 constexpr auto output_boot_ms   = u32(500); // usb power is known by then

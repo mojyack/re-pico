@@ -2,7 +2,7 @@
 
 `src/soc/ac636n/hal/adc.{hpp,cpp}` and `hal/power.{hpp,cpp}`, used by `apps/keyboard/power.cpp`.
 Sources: the sdk's `cpu/br25/adc_api.c` and `charge.c`, the ir of `cpu.a` (`power_hw.c`, `power_wakeup.c`,
-`p33.c`, `efuse.c`, `power_port.c`, `gpio.c`), and hanlinyue-freex (DESIGN.md §2, §11) for the board.
+`p33.c`, `efuse.c`, `power_port.c`, `gpio.c`).
 Register names are the sdk's `P3_*` (`hal/p33.hpp`). Checked on the Free3 (session 009) from ram.
 
 ## ADC

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""(from hanlinyue-freex tools/flashplan.py) Plan the flash write of an image (tools/ac636n/mkimage.py output)
+"""Plan the flash write of an image (tools/ac636n/mkimage.py output)
 with jl-uboot-tool.
 
   tools/ac636n/flashplan.py [--erase-config] DUMP.bin BANK1.bin END OUTDIR
@@ -10,8 +10,8 @@ END    first byte that must survive: CONFIG_AC636N_VM_START (re-pico: 0x77000 on
 
 Writes OUTDIR/expected.bin (the whole flash as it must read back) and OUTDIR/erase (the erase range,
 "start length", for tools/ac636n/flash.sh) and prints the jl-uboot-tool commands: write bank 1, erase everything after it up to the config store (old app, bank 2), read back.
-Left alone: the header area 0x0-0x1000, the config store of the hanlinyue-freex firmware (two sectors
-right below END, its DESIGN.md §9; kept for going back to it; --erase-config erases it too), everything at
+Left alone: the header area 0x0-0x1000, the freex config store (two sectors
+right below END; kept for going back to it; --erase-config erases it too), everything at
 and above END (VM, BTIF).
 """
 import os

@@ -155,7 +155,7 @@ auto test_charging() -> void {
     assert(lit_count() == 1 && m[0].g == 15);
 }
 
-// USB rest (DESIGN.md §11): dark, but the level one-shot and the download mode show
+// USB rest: dark, but the level one-shot and the download mode show
 auto test_rest() -> void {
     auto l        = Lights();
     l.charge      = LightsCharge::Charging;
@@ -258,7 +258,7 @@ auto test_keycaps() -> void {
     l.download = true;
     assert(!l.keycaps(cfg.data, 0, 1300300, k));
     l.download = false;
-    // rest (USB, DESIGN.md §11): dark at once
+    // rest (USB): dark at once
     l.note_activity(2000000);
     assert(l.keycaps(cfg.data, 0, 2000000 + 29000, k));
     l.rest = true;

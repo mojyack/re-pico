@@ -1,5 +1,5 @@
 // power: usb power (LDO5V) with the usb device and the charger, the battery, the slide switch, the idle
-// time, the usb rest and the soft-off (hanlinyue-freex DESIGN.md §11, platform/jl/power.c).
+// time, the usb rest and the soft-off.
 // - LDO5V as the sdk's ldo5v_detect(): above VBAT for 100 ms = in (charger on, the usb device up),
 //   below the plug-out level for 240 ms = out (both off), in between for 100 ms = "keep" (charger off)
 // - charger: on while usb power is in; "full" (its flag, LDO5V above 4.5 V, VBAT at most 100 mV below the

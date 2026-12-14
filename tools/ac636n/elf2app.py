@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ELF of the flashed ac636n firmware (src/soc/ac636n/link-flash.ld) -> app.bin for tools/ac636n/mkimage.py:
-.text + .data + .data_code back to back (adapted from hanlinyue-freex tools/elf2app.py).
+.text + .data + .data_code back to back.
 
     tools/ac636n/elf2app.py firmware-flash.elf app.bin
 

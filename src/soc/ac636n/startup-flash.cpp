@@ -1,7 +1,7 @@
 // start-up of the flashed firmware. the mask rom loads uboot from the flash, uboot jumps to _start
 // (0x1e00120, the flash through the sfc) with its boot info in r0, the way the jieli sdk's startup.S
 // is entered.
-// order (hanlinyue-freex DESIGN.md §4.1, the sdk's startup.S and maskrom_init()):
+// order (the sdk's startup.S and maskrom_init()):
 // 1. stack, the boot info, ram (bss, data, ram code), interrupts off (icfg bits 8-9), the rom's
 //    interrupt nesting counter (its p33 functions use it)
 // 2. early boot (before anything else touches the hardware): PINR to the power button, the crash

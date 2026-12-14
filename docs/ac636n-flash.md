@@ -1,7 +1,7 @@
 # The flashed firmware on the AC636N
 
 `make -f make/ac636n.mk CONFIG=configs/free3 ...` with `CONFIG_AC636N_FLASH` builds, besides the ram image,
-`build/<board>/firmware-flash.elf` and `app.bin`. Based on hanlinyue-freex (its DESIGN.md §3.5, §4.1).
+`build/<board>/firmware-flash.elf` and `app.bin`.
 
 ## Boot
 The mask rom loads uboot from the flash, uboot jumps to `_start` at 0x1e00120 (the flash through the sfc, the app
@@ -95,7 +95,7 @@ Measured on the Free3 (download mode, `apps/ac636n-sfc-test`): jedec id 0xcd7013
 read takes 8.6 ms, a sector erase 3 ms, 300 bytes of page program 2.6 ms; reads match a dump from the rom.
 Booted from the flash (uboot's setting): SFC CON 0x802802b5 (mode 2, dual output, not continuous).
 
-## Tools (from hanlinyue-freex)
+## Tools
 - `tools/ac636n/lldlink.py`: ld.lld with the calls between the flash, ram and rom that reach through the 32 MiB
   wrap accepted (the 4-byte call reaches ±4 MiB)
 - `tools/ac636n/elf2app.py`: `.text` + `.data` + `.data_code`, checks the entry point and that no other section needs loading

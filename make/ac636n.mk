@@ -14,7 +14,7 @@ $(call require-config,CONFIG_SOC_AC636N)
 # apps too large for a ram image (AC636N_FLASH_ONLY := 1 in their app.mk) build the flashed firmware
 .DEFAULT_GOAL := $(if $(AC636N_FLASH_ONLY),$(OUT)/app.bin,$(OUT)/firmware-ram.elf)
 
-# the fork emits wrong code without a diagnostic in these cases (hanlinyue-freex sessions/024/fork-issues.md),
+# the fork emits wrong code without a diagnostic in these cases,
 # keep all of them:
 # - no -enable-ipra: drops the save of rets in functions that make calls (they return into themselves)
 # - no inlining at link time: the inliner ignores sections (ram code inlined into flash code)

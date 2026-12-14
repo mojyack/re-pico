@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""(from hanlinyue-freex tools/mkimage.py) Build the bank-1 flash image (JLFS app area, CRCs, SFC encryption) for the BR25 (AC636N).
+"""Build the bank-1 flash image (JLFS app area, CRCs, SFC encryption) for the BR25 (AC636N).
 
   tools/ac636n/mkimage.py --dump DUMP --app APP.bin [--cfg CFG.bin] [--end END] -o OUT
 

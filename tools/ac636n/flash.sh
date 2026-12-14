@@ -1,7 +1,7 @@
 #!/bin/sh
-# write the flashed firmware of an ac636n in the mask rom's download mode (adapted from hanlinyue-freex
-# sessions/001/tools/fxflash.sh): 2 backups -> compare -> image from the backup -> plan -> write, erase,
-# read back -> compare. the chip stays in the download mode (reset: jluboottool.py reset).
+# write the flashed firmware of an ac636n in the mask rom's download mode: 2 backups -> compare -> image
+# from the backup -> plan -> write, erase, read back -> compare. the chip stays in the download mode
+# (reset: jluboottool.py reset).
 #   tools/ac636n/flash.sh DEVICE APP.bin VM_START OUTDIR
 # needs root for the device; JLUT, PYTHON as in make/ac636n.mk.
 set -e

@@ -1,5 +1,4 @@
-// the safety net of the flashed firmware (ways back into the mask rom's usb download mode), the
-// hanlinyue-freex design (DESIGN.md §4.1):
+// the safety net of the flashed firmware (ways back into the mask rom's usb download mode):
 // - the rom's long-press reset (PINR, 8 s) moves from PB1 (a key) to the power button,
 // - the boot key (CONFIG_AC636N_BOOT_KEY + the power button held while usb power is present),
 // - the crash counter (boots in a row that did not become healthy) in a record kept across resets,

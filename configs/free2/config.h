@@ -1,5 +1,5 @@
 // hanlinyue free2 keyboard: ac636n (br25), 512 KiB flash. as configs/free3 with two keys, no slide switch
-// (one ble slot) and 6 leds (hanlinyue-freex board/free2/board.h, DESIGN.md §2)
+// (one ble slot) and 6 leds
 #define CONFIG_SOC_AC636N 1
 
 // the flashed firmware (make image / flash) and its safety net (src/soc/ac636n/boot.hpp):
@@ -7,7 +7,7 @@
 #define CONFIG_AC636N_FLASH    1
 #define CONFIG_AC636N_PINR_KEY GPIO_LINE(B, 3)
 #define CONFIG_AC636N_BOOT_KEY GPIO_LINE(A, 6)
-// first byte left alone by make flash (the config store of the hanlinyue-freex firmware right below it is
+// first byte left alone by make flash (the freex config store right below it is
 // kept too). the stock vm is at 0x7d000 on free2, but the stores are laid out as on free3
 // (0x75000-0x7b000) so that the flash keeps them; the stock vm (0x7d000-0x7f000) and the freex config store
 // (0x7b000-0x7d000) stay above and are not used
@@ -18,7 +18,7 @@
 #define CONFIG_AC636N_LED_CHAIN_POWER GPIO_LINE(B, 2)
 #define CONFIG_AC636N_LED_CHAIN_COUNT 6
 
-// usb device: cdc-acm (the freex protocol) and hid, the vid:pid of hanlinyue-freex (fxctl.py finds it)
+// usb device: cdc-acm (the freex protocol) and hid, the vid:pid that fxctl.py looks for
 #define CONFIG_USB              1
 #define CONFIG_USB_CDC          1
 #define CONFIG_USB_HID          1

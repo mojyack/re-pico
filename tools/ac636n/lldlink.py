@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""(from hanlinyue-freex tools/lldlink.py) Run ld.lld for the BR25 and allow the calls that reach their target only through the 32 MiB wrap.
+"""Run ld.lld for the BR25 and allow the calls that reach their target only through the 32 MiB wrap.
 
     tools/ac636n/lldlink.py LD.LLD ARGS...
 

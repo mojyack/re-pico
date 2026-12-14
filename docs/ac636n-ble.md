@@ -131,7 +131,7 @@ controller boundary `src/ble/link.hpp`, which `hal/ble.cpp` implements. Log line
   Its state shows in the pairing's nonces, from which the private key generated just before would follow.
 - Slots (`CONFIG_KB_BLE_SLOTS`): free3 3 by the slide switch, named `Free3-A..C`; free2 1, named `Free2` (no
   suffix with one slot). Address of slot n: the btif address with its top byte xor (n + 1) << 4 (free2:
-  7a:7b:bc:d2:90:97, as hanlinyue-freex).
+  7a:7b:bc:d2:90:97).
 - Bonds: one per slot in the ble store (`apps/keyboard/ble-store.cpp`), a new pairing replaces it.
   The keyboard (`apps/keyboard/bt.cpp`) accepts a pairing only while the slot has no bond or in the pairing
   mode (smp answers pairing not supported, BlueZ then disconnects) and sends the security request after

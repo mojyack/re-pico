@@ -2,7 +2,7 @@
 // IOMAP CON1 bit 4) with dma, one spi byte per led bit (0x7c = 1, 0x60 = 0, msb first, ~5-8 MHz),
 // power switched by CONFIG_AC636N_LED_CHAIN_POWER. bytes in wire order (g, r, b per led), always
 // the whole chain (CONFIG_AC636N_LED_CHAIN_COUNT): leds that got no frame after power-up show garbage.
-// the stock firmware's set-up (hanlinyue-freex DESIGN.md §10.1).
+// the stock firmware's set-up.
 #pragma once
 #include <noxx/int.hpp>
 

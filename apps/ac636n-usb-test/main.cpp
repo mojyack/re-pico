@@ -1,5 +1,5 @@
 // the usb device on the free3 (P4), see app.mk.
-// fxctl.py (hanlinyue-freex tools/) talks to it: info, echo, reboot, download, hid / key.
+// subprojects/freex/tools/fxctl.py talks to it: info, echo, reboot, download, hid / key.
 #include <app.hpp>
 #include <coop/ext-event.hpp>
 #include <coop/promise.hpp>

@@ -1,4 +1,4 @@
-// ble (hanlinyue-freex DESIGN.md §5, §7, §8.1, platform/jl/ble.c): hid over gatt with the usb report map,
+// ble: hid over gatt with the usb report map,
 // battery, device information and the configuration protocol on the vendor service, on src/ble and the
 // ac636n link layer. the radio comes up the first time the output moves to ble.
 // - slots: free3 a / b / c by the slide switch. the address of a slot: the sdk's lib_make_ble_address() of

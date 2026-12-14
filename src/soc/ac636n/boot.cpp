@@ -15,7 +15,7 @@ constexpr auto keep_magic = u32(0x5250'4b31); // "RPK1"
 // the sdk's UPGRADE_USB_SOFT_KEY
 constexpr auto boot_state_usb_soft_key = u32(2);
 
-// at a fixed address (0x31ac0, the linker script's .boot_keep, as hanlinyue-freex), not cleared at start-up.
+// at a fixed address (0x31ac0, the linker script's .boot_keep), not cleared at start-up.
 // volatile: the compiler must not assume the start value (lto shrank the magic into a flag otherwise)
 [[gnu::section(".boot_keep")]] volatile auto keep = Keep();
 
