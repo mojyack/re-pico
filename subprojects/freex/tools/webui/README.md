@@ -114,7 +114,7 @@ What a trigger does:
 
 ## Files
 
-- `index.html`, `style.css`: the page.
+- `index.html`, `style.css`, `favicon.svg`: the page.
 - `app.js`: the UI (state, rendering, events; device and file editing modes).
 - `config.js`: config blob <-> JSON, the same as `tools/fxconfig.py`.
 - `lights.js`: the keycap light behaviour, the same integer math as `src/freex/lights.cpp`.
