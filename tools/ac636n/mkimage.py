@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """(from hanlinyue-freex tools/mkimage.py) Build the bank-1 flash image (JLFS app area, CRCs, SFC encryption) for the BR25 (AC636N).
 
-  ac636n-mkimage.py --dump DUMP --app APP.bin [--cfg CFG.bin] [--end END] -o OUT
+  tools/ac636n/mkimage.py --dump DUMP --app APP.bin [--cfg CFG.bin] [--end END] -o OUT
 
 DUMP     a flash dump of the device (at least the first 0x1000 bytes plus the app area); the header
          area (0x0000-0x1000), the 32 bytes at 0x1000, the reserved entries of the app area (VM, PRCT,
@@ -13,7 +13,7 @@ END      the image must end below this flash offset (default: the bank-2 start i
 Writes OUT/flash.bin (full image from offset 0, padded with 0xFF to the end of the written area)
 and OUT/bank1.bin (= flash.bin[0x1000:], to write at 0x1000 with jl-uboot-tool).
 
-Self-test: `ac636n-mkimage.py --dump DUMP --selftest` rebuilds the stock app area of DUMP from its own parts
+Self-test: `tools/ac636n/mkimage.py --dump DUMP --selftest` rebuilds the stock app area of DUMP from its own parts
 and compares it byte for byte.
 """
 import argparse, os, struct, sys

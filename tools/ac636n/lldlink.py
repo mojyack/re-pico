@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """(from hanlinyue-freex tools/lldlink.py) Run ld.lld for the BR25 and allow the calls that reach their target only through the 32 MiB wrap.
 
-    ac636n-lldlink.py LD.LLD ARGS...
+    tools/ac636n/lldlink.py LD.LLD ARGS...
 
 The SDK's code calls between flash (0x1e00000-), RAM (0x10000-) and the mask ROM (0x117d..) with the 4-byte
 call, whose reach is +-4 MiB (R_PI32V2_LONG_JUMP_23M2: a 22-bit count of halfwords). The CPU's addresses

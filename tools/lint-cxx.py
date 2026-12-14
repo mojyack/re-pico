@@ -37,7 +37,7 @@ prerequisites = {
 def generated_headers() -> str:
     # the generated headers that a build puts in build/<config>/, from the generators' templates
     out = Path(tempfile.mkdtemp(prefix="lint-cxx-"))
-    src = (root / "tools/generate-halow-regdb.py").read_text()
+    src = (root / "tools/halow/generate-regdb.py").read_text()
     m = re.search(r'f\.write\("{3}(// generated.*?)"{3}\)', src, re.S)
     (out / "halow-regdb.hpp").write_text(m[1])
     return str(out)

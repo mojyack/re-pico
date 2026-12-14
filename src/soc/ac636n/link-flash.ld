@@ -1,5 +1,5 @@
 /* the flashed firmware: uboot jumps to _start at 0x1e00120, the app.bin in the flash (mapped by the sfc).
-   app.bin is .text + .data + .data_code back to back (tools/ac636n-elf2app.py, the asserts at the bottom),
+   app.bin is .text + .data + .data_code back to back (tools/ac636n/elf2app.py, the asserts at the bottom),
    the start-up copies .data and .data_code (ram code) to ram.
    ram (the sdk's sdk_ld.c): 0x10000 up to the result block and the kept record, then the rom's area
    (update area 0x31ae0, the rom's os state 0x31b60-, its interrupt nesting counter 0x31c84, the vector

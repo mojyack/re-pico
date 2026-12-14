@@ -1,5 +1,5 @@
 // the bootloader of rp2040 and stm32u5 (src/soc/<soc>/boot.cpp): receives the ram firmware on the console
-// (the uart, the usb cdc while configured; tools/send-firmware.py) and jumps to it
+// (the uart, the usb cdc while configured; tools/uart/send-firmware.py) and jumps to it
 #pragma once
 #include <noxx/span.hpp>
 

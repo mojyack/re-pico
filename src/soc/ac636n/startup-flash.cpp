@@ -41,7 +41,7 @@ extern u32 heap_start[];
 extern u32 heap_end[];
 
 // the log of the last boot, kept across resets (not cleared before the early boot decided to stay):
-// read it from the download mode with tools/ac636n-ram.py log
+// read it from the download mode with tools/ac636n/ram.py log
 [[gnu::section(".ram_result")]] volatile auto ram_result = result::Result();
 
 namespace startup {

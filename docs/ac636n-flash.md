@@ -46,15 +46,15 @@ make -f make/ac636n.mk CONFIG=... DEVICE=/dev/sdX log
 ## Writing
 Only in the download mode, with `doas`. Into it from our firmware with `subprojects/freex/tools/fxctl.py download`
 (or the ways above); from the vendor's stock firmware (4c4a:4155, a SCSI "UDISK" without medium) with
-`tools/ac636n-enter.py`, which prints the download mode's disk:
+`tools/ac636n/enter.py`, which prints the download mode's disk:
 ```
-DEV=$(doas /tmp/re-pico/venv/bin/python3 tools/ac636n-enter.py /dev/sdX)   # stock firmware only
+DEV=$(doas var/venv/bin/python3 tools/ac636n/enter.py /dev/sdX)   # stock firmware only
 make -f make/ac636n.mk CONFIG=... DEVICE=$DEV FLASH_DIR=var/flash/<name> flash
-doas /tmp/re-pico/venv/bin/python3 /tmp/re-pico/jlut/jluboottool.py --device $DEV reset
+doas var/venv/bin/python3 var/jlut/jluboottool.py --device $DEV reset
 ```
-`tools/ac636n-flash.sh`: two full dumps (compared), the image from the dump (`tools/ac636n-mkimage.py`: header
+`tools/ac636n/flash.sh`: two full dumps (compared), the image from the dump (`tools/ac636n/mkimage.py`: header
 0-0x1000, chip key, cfg_tool.bin, reserved entries and resources from the dump; sfc encryption), the plan
-(`tools/ac636n-flashplan.py`), write 0x1000-, erase up to freex's config store (2 sectors below
+(`tools/ac636n/flashplan.py`), write 0x1000-, erase up to freex's config store (2 sectors below
 `CONFIG_AC636N_VM_START`), read back and compare. The header, the config store and the vm are not written.
 The backups stay in `FLASH_DIR` (git ignored under var/). Going back: write the sectors that differ from a full
 dump (`write ADDR FILE` of jl-uboot-tool erases first), or the freex firmware (its `fxctl download` then works
@@ -96,10 +96,10 @@ read takes 8.6 ms, a sector erase 3 ms, 300 bytes of page program 2.6 ms; reads 
 Booted from the flash (uboot's setting): SFC CON 0x802802b5 (mode 2, dual output, not continuous).
 
 ## Tools (from hanlinyue-freex)
-- `tools/ac636n-lldlink.py`: ld.lld with the calls between the flash, ram and rom that reach through the 32 MiB
+- `tools/ac636n/lldlink.py`: ld.lld with the calls between the flash, ram and rom that reach through the 32 MiB
   wrap accepted (the 4-byte call reaches ±4 MiB)
-- `tools/ac636n-elf2app.py`: `.text` + `.data` + `.data_code`, checks the entry point and that no other section needs loading
-- `tools/ac636n-mkimage.py`, `tools/ac636n-flashplan.py`
+- `tools/ac636n/elf2app.py`: `.text` + `.data` + `.data_code`, checks the entry point and that no other section needs loading
+- `tools/ac636n/mkimage.py`, `tools/ac636n/flashplan.py`
 
 ## Measured on the Free3 (session 005, apps/ac636n-flash-test)
 - uboot's r0: 0x31f08 (in the vector table area), words `0x31f20 0x1020 0x1e00000 0x58284c ...`

@@ -104,25 +104,25 @@ BOOT_OBJS := $(OUT)/bootloader.o $(OUT)/inflate.o $(OUT)/freex/crc.o
 .PHONY: send
 send: $(OUT)/firmware-ram.bin
 	@test -n "$(SERIAL)" || { echo "set SERIAL=<port of the bootloader>"; exit 1; }
-	python3 tools/send-firmware.py -p $(SERIAL) -b $(CONFIG_UART_BAUD) $<
+	python3 tools/uart/send-firmware.py -p $(SERIAL) -b $(CONFIG_UART_BAUD) $<
 endif
 
 # halow firmware blob
 
 ifeq ($(CONFIG_HALOW),1)
 # self-describing store image (src/halow/fw-store.hpp), flashed with the bootloader
-$(OUT)/halow-fw-store.bin: tools/generate-halow-fw.py $(CONFIG_HALOW_FW) $(CONFIG_HALOW_BCF)
+$(OUT)/halow-fw-store.bin: tools/halow/generate-fw.py $(CONFIG_HALOW_FW) $(CONFIG_HALOW_BCF)
 	mkdir -p $(OUT)
-	python3 tools/generate-halow-fw.py $(CONFIG_HALOW_FW) $(CONFIG_HALOW_BCF) $(CONFIG_HALOW_BCF_COUNTRY) $@
+	python3 tools/halow/generate-fw.py $(CONFIG_HALOW_FW) $(CONFIG_HALOW_BCF) $(CONFIG_HALOW_BCF_COUNTRY) $@
 endif
 
 # halow s1g regulatory channel tables
 
 REGDB_SRC := ref/mm-iot-cmsis/mmregdb/mmregdb.c
 
-$(addprefix $(OUT)/halow-regdb, .hpp .cpp): tools/generate-halow-regdb.py $(REGDB_SRC)
+$(addprefix $(OUT)/halow-regdb, .hpp .cpp): tools/halow/generate-regdb.py $(REGDB_SRC)
 	mkdir -p $(OUT)
-	python3 tools/generate-halow-regdb.py $(REGDB_SRC) $(addprefix $(OUT)/halow-regdb, .hpp .cpp)
+	python3 tools/halow/generate-regdb.py $(REGDB_SRC) $(addprefix $(OUT)/halow-regdb, .hpp .cpp)
 
 # the objects that include it, for the first build (-MMD records it after that)
 $(OUT)/halow/scan.o $(OUT)/halow/connect.o $(OUT)/cmd/halow.o: $(OUT)/halow-regdb.hpp

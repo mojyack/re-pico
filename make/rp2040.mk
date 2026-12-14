@@ -57,7 +57,7 @@ endif
 
 # flash images carry the boot2 crc and are packed into uf2
 $(OUT)/%-crc.bin: $(OUT)/%.bin
-	python3 tools/rp2040-boot2-crc.py $< $@
+	python3 tools/rp2040/boot2-crc.py $< $@
 
 $(OUT)/%.uf2: $(OUT)/%-crc.bin
 	python3 var/uf2/utils/uf2conv.py -b 0x10000000 -f 0xe48bff56 -c $< -o $@

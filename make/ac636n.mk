@@ -1,7 +1,7 @@
 SOC := ac636n
 
-# toolchain: github.com/jvitkauskas/pi32v2-llvm (23.1.7-2)
-PI32V2  ?= ref/pi32v2-llvm-23.1.7-2
+# toolchain: github.com/jvitkauskas/pi32v2-llvm (23.1.7-2), set up in var/ by tools/ac636n/setup.sh
+PI32V2  ?= var/pi32v2-llvm-23.1.7-2
 CC      := $(PI32V2)/bin/clang --target=pi32v2
 CXX     := $(PI32V2)/bin/clang++ --target=pi32v2
 LD      := $(PI32V2)/bin/ld.lld
@@ -48,25 +48,25 @@ $(OUT)/firmware-ram.elf: $(OUT)/soc/ac636n/link-ram.ld $(OUT)/soc/ac636n/startup
 $(OUT)/soc/ac636n/link-ram.ld $(OUT)/soc/ac636n/link-flash.ld: src/soc/ac636n/rom.ld
 
 # flashed firmware (CONFIG_AC636N_FLASH): calls between the flash (0x1e00000), ram and the rom reach
-# through the 32 MiB wrap, which ld.lld reports as out of range (tools/ac636n-lldlink.py)
-$(OUT)/firmware-flash.elf: $(OUT)/soc/ac636n/link-flash.ld $(OUT)/soc/ac636n/startup-flash.o $(OBJS-1) tools/ac636n-lldlink.py
+# through the 32 MiB wrap, which ld.lld reports as out of range (tools/ac636n/lldlink.py)
+$(OUT)/firmware-flash.elf: $(OUT)/soc/ac636n/link-flash.ld $(OUT)/soc/ac636n/startup-flash.o $(OBJS-1) tools/ac636n/lldlink.py
 	$(call require-config,CONFIG_AC636N_FLASH)
-	python3 tools/ac636n-lldlink.py $(LD) $(LDFLAGS) -T $(filter-out %.py,$^) $(BUILTINS) -o $@
+	python3 tools/ac636n/lldlink.py $(LD) $(LDFLAGS) -T $(filter-out %.py,$^) $(BUILTINS) -o $@
 
-$(OUT)/app.bin: $(OUT)/firmware-flash.elf tools/ac636n-elf2app.py
-	python3 tools/ac636n-elf2app.py $< $@
+$(OUT)/app.bin: $(OUT)/firmware-flash.elf tools/ac636n/elf2app.py
+	python3 tools/ac636n/elf2app.py $< $@
 
 # the bank-1 image from a dump of the device (header, chip key, cfg_tool.bin, resources):
 # make image DUMP=<full flash dump>
 .PHONY: image
 image: $(OUT)/app.bin
 	@test -n "$(DUMP)" || { echo "set DUMP=<flash dump of the device>"; exit 1; }
-	python3 tools/ac636n-mkimage.py --dump $(DUMP) --app $< -o $(OUT)/image
+	python3 tools/ac636n/mkimage.py --dump $(DUMP) --app $< -o $(OUT)/image
 
 # run the ram image: make DEVICE=/dev/sdX send (the rom's usb msd "UBOOT1.00", needs root)
-JLUT ?= /tmp/re-pico/jlut
-PYTHON ?= /tmp/re-pico/venv/bin/python3
-RAM_PY = doas env PYTHONDONTWRITEBYTECODE=1 JLUT=$(JLUT) $(PYTHON) tools/ac636n-ram.py --device $(DEVICE)
+JLUT ?= var/jlut
+PYTHON ?= var/venv/bin/python3
+RAM_PY = doas env PYTHONDONTWRITEBYTECODE=1 JLUT=$(JLUT) $(PYTHON) tools/ac636n/ram.py --device $(DEVICE)
 .PHONY: send
 send: $(if $(AC636N_FLASH_ONLY),,$(OUT)/firmware-ram.elf)
 	@test -z "$(AC636N_FLASH_ONLY)" || { echo "$(CONFIG_APP) runs from the flash only (make flash)"; exit 1; }
@@ -84,4 +84,4 @@ log: $(OUT)/firmware-flash.elf
 flash: $(OUT)/app.bin
 	@test -n "$(DEVICE)" || { echo "set DEVICE=<block device of the mask rom download mode>"; exit 1; }
 	@test -n "$(FLASH_DIR)" || { echo "set FLASH_DIR=<directory for the backups and the plan, kept>"; exit 1; }
-	JLUT=$(JLUT) PYTHON=$(PYTHON) tools/ac636n-flash.sh $(DEVICE) $< $(CONFIG_AC636N_VM_START) $(FLASH_DIR)
+	JLUT=$(JLUT) PYTHON=$(PYTHON) tools/ac636n/flash.sh $(DEVICE) $< $(CONFIG_AC636N_VM_START) $(FLASH_DIR)

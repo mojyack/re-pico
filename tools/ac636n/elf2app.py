@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""ELF of the flashed ac636n firmware (src/soc/ac636n/link-flash.ld) -> app.bin for ac636n-mkimage.py:
+"""ELF of the flashed ac636n firmware (src/soc/ac636n/link-flash.ld) -> app.bin for tools/ac636n/mkimage.py:
 .text + .data + .data_code back to back (adapted from hanlinyue-freex tools/elf2app.py).
 
-    ac636n-elf2app.py firmware-flash.elf app.bin
+    tools/ac636n/elf2app.py firmware-flash.elf app.bin
 
 The link script asserts the layout (_start first, .data and .data_code right after .text, where the
 start-up copies them from); this checks that no other section would need loading.
 """
+import os
 import sys
 
-from elf32 import SHF_ALLOC, SHT_NOBITS, Elf
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from elf32 import SHF_ALLOC, SHT_NOBITS, Elf  # noqa: E402
 
 LOADED = ['.text', '.data', '.data_code']
 

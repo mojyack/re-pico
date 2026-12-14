@@ -1,4 +1,4 @@
-// result block of a ram run: the host (tools/ac636n-ram.py) finds it by the symbol ram_result,
+// result block of a ram run: the host (tools/ac636n/ram.py) finds it by the symbol ram_result,
 // clears it, calls ram_entry and reads it back after the call returns.
 // noxx::console_out appends to the log (there is no console on ac636n yet).
 #pragma once

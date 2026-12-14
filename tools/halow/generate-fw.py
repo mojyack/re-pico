@@ -14,11 +14,13 @@
 # ELF keeps the board config and every regulatory domain in named sections; all
 # regdoms share one load address, so we pick exactly one country.
 
+import os
 import struct
 import sys
 import zlib
 
-from elf32 import Elf
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from elf32 import Elf  # noqa: E402
 
 STORE_MAGIC = 0x53574648  # "HFWS"
 

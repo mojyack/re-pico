@@ -3,7 +3,7 @@ re-pico is baremetal firmware for RP2040/STM32U5/AC636N written in modern C++
 # files
 - build/: object outputs
 - ref/: references
-- tools/: misc scripts for generating blobs
+- tools/: host scripts (generating blobs, flashing, talking to the boards), grouped by soc or interface in tools/<category>/
 - docs/: hardware information and software design (durable documents only)
 - configs/: board configurations
 - make/: makefiles
@@ -29,7 +29,7 @@ re-pico is baremetal firmware for RP2040/STM32U5/AC636N written in modern C++
 # build firmware
 make -f make/rp2040.mk CONFIG=configs/pico build/pico/firmware-ram.elf
 # reboot to bootloader (console and bootloader are on uart and usb cdc "re-pico CDC")
-tools/uart-command.py --port=/dev/ttyACM1 reboot
+tools/uart/command.py --port=/dev/ttyACM1 reboot
 # send firmware
 make -f make/rp2040.mk CONFIG=configs/pico SERIAL=/dev/ttyACM1 send
 ```
@@ -45,7 +45,8 @@ make -f make/stm32u5.mk CONFIG=configs/ekh05 SERIAL=/dev/ttyACM2 send
 ```
 
 # build and run (ac636n, configs/free3, ram only)
-see docs/ac636n-ram-run.md (host setup of jl-uboot-tool in /tmp/re-pico, entering the download mode, send, reset)
+set up the toolchain and the flash tools in var/ once with `tools/ac636n/setup.sh`.
+see docs/ac636n-ram-run.md (entering the download mode, send, reset)
 ```
 make -f make/ac636n.mk CONFIG=configs/free3 DEVICE=/dev/sdX send
 ```

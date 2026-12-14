@@ -15,7 +15,7 @@ def crc32_mpeg2(data: bytes) -> int:
 
 def main() -> int:
     if len(sys.argv) != 3:
-        print("usage: rp2040-boot2-crc.py INPUT_FILE OUTPUT_FILE", file=sys.stderr)
+        print("usage: tools/rp2040/boot2-crc.py INPUT_FILE OUTPUT_FILE", file=sys.stderr)
         return 1
     with open(sys.argv[1], "rb") as f:
         bin = bytearray(f.read())

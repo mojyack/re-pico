@@ -4,9 +4,9 @@
 The ROM (USB MSD "UBOOT1.00") has SCSI vendor commands to write memory (FB 06), read memory (FD 07) and call
 an address (FB 08). Transfers are scrambled with the ROM's CrcDecode cipher. Nothing here writes the flash.
 
-    ac636n-ram.py --device /dev/sdX run build/free3/firmware-ram.elf
-    ac636n-ram.py --device /dev/sdX read ADDR LENGTH       # hex dump of ram (never peripheral registers)
-    ac636n-ram.py --device /dev/sdX log build/free3/firmware-flash.elf   # the log of the flashed firmware
+    tools/ac636n/ram.py --device /dev/sdX run build/free3/firmware-ram.elf
+    tools/ac636n/ram.py --device /dev/sdX read ADDR LENGTH       # hex dump of ram (never peripheral registers)
+    tools/ac636n/ram.py --device /dev/sdX log build/free3/firmware-flash.elf   # the log of the flashed firmware
 
 run: writes the loadable segments, clears the result block (symbol ram_result, src/soc/ac636n/result.hpp),
 calls the entry point and prints the log of the result block. The call must return within 5 s, unless the
@@ -14,13 +14,14 @@ firmware takes the usb over from the rom (startup::take_over, the call fails the
 download mode later with the log kept, read it with log and the ram elf.
 log: prints the result block of the last boot of the flashed firmware (kept in ram across the reset into
 the download mode).
-Needs kagaimiq/jl-uboot-tool (env JLUT, default /tmp/re-pico/jlut) and its python dependencies.
+Needs kagaimiq/jl-uboot-tool (env JLUT, default var/jlut, tools/ac636n/setup.sh) and its python dependencies.
 """
 import argparse, fcntl, os, struct, sys
 
-from elf32 import Elf
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from elf32 import Elf  # noqa: E402
 
-JLUT = os.environ.get('JLUT', '/tmp/re-pico/jlut')
+JLUT = os.environ.get('JLUT', os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../var/jlut'))
 sys.path.insert(0, JLUT)
 from jltech.uboot import JL_UBOOT  # noqa: E402
 from scsiio import SCSIDev  # noqa: E402
@@ -101,7 +102,7 @@ def cmd_run(rom, a):
         if not any('take_over' in name for name in elf.symbols):
             raise
         print(f'no answer ({e}): the firmware took the usb over.')
-        print('back in the download mode, the log: ac636n-ram.py --device DEV log ELF')
+        print('back in the download mode, the log: tools/ac636n/ram.py --device DEV log ELF')
         return
     state, heap_used = print_result(rom, res)
     print(f'[{STATES.get(state, hex(state))}, heap chunks in use {heap_used}]')

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Switch an AC636N running the vendor's stock firmware into the mask ROM's USB download mode.
 
-    doas ac636n-enter.py /dev/sdX     # the stock firmware's disk (SCSI "BR25 UDISK", no medium)
+    doas tools/ac636n/enter.py /dev/sdX     # the stock firmware's disk (SCSI "BR25 UDISK", no medium)
 
 The stock firmware (JieLi sdk) jumps to the mask ROM on any SCSI vendor command 0xFB / 0xFC / 0xFD to its
 UDISK (msd_upgrade.c, private_scsi_cmd); the command itself fails. The device comes back as "UBOOT1.00",
 whose disk is printed for `make ... DEVICE=/dev/sdY flash` (docs/ac636n-flash.md).
 Our firmware has no UDISK: `subprojects/freex/tools/fxctl.py download` instead.
-Needs kagaimiq/jl-uboot-tool (env JLUT, default /tmp/re-pico/jlut) for its SCSI access.
+Needs kagaimiq/jl-uboot-tool (env JLUT, default var/jlut, tools/ac636n/setup.sh) for its SCSI access.
 """
 import glob, os, sys, time
 
-JLUT = os.environ.get('JLUT', '/tmp/re-pico/jlut')
+JLUT = os.environ.get('JLUT', os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../var/jlut'))
 sys.path.insert(0, JLUT)
 from scsiio import SCSIDev  # noqa: E402
 from scsiio.common import SCSIException  # noqa: E402
