@@ -20,6 +20,13 @@ re-pico is baremetal firmware for RP2040/STM32U5/AC636N written in modern C++
 - check c++ changes with `tools/lint-cxx.py` (changed files; `--all` for the whole repository) before committing
 - tracked files (other than AGENTS.md and .gitignore) must not refer to ref/: when they need a file from ref/, move it to var/ and keep a way to recreate it (a tools/<category>/setup.sh that fetches it), and refer to the var/ path
 
+# documents for humans (README.md etc.)
+- mostly copy-pasteable commands, minimal prose: one short line of context per block at most
+- commands must run as written: use real values (/dev/serial/by-id/... paths with globs, `$(lsblk ...)` to find a disk, `$(date ...)` for unique dirs) instead of placeholders like /dev/ttyACMx; keep a placeholder only where it cannot be derived
+- one section per board, in run order: requirements → one-time setup → build → flash; similar boards share a section with a note on what to replace
+- link to docs/ for details instead of repeating them
+- warn only about what can lose data (e.g. keep the flash backups)
+
 # board configuration
 - each board has configs/<board>/config.h (CONFIG_* macros), src/config-defaults.h gives defaults and checks
 - build with `make -f make/<soc>.mk CONFIG=configs/<board> ...`, outputs go to build/<board>/
