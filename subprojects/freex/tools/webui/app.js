@@ -973,7 +973,9 @@ function onChange(e) {
   if (d.f !== undefined) {
     let v = el.value;
     if (d.kind !== 'str') {
-      const min = el.min === '' ? -Infinity : +el.min, max = el.max === '' ? Infinity : +el.max;
+      // <select> has no min / max (undefined): read the attributes, missing = unbounded
+      const bound = (a, dflt) => { const x = el.getAttribute(a); return x === null || x === '' || isNaN(+x) ? dflt : +x; };
+      const min = bound('min', -Infinity), max = bound('max', Infinity);
       v = v === '' || isNaN(+v) ? (d.zero !== undefined ? 0 : (min > 0 ? min : 0)) : clamp(+v, min, max);
     }
     if (d.f.endsWith('.repeat') && v === 1) v = undefined;   // 1 pass = 0 (fxconfig leaves repeat out)
