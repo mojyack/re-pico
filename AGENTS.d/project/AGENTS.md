@@ -4,7 +4,6 @@ re-pico is baremetal firmware for RP2040/STM32U5/AC636N written in modern C++
 - build/: object outputs
 - ref/: references
 - tools/: host scripts (generating blobs, flashing, talking to the boards), grouped by soc or interface in tools/<category>/
-- docs/: hardware information and software design (durable documents only)
 - configs/: board configurations
 - make/: makefiles
 - apps/: apps (selected with CONFIG_APP), the soc startup code calls app_main()
@@ -16,7 +15,6 @@ re-pico is baremetal firmware for RP2040/STM32U5/AC636N written in modern C++
 
 # per-project rules
 - put temporary files in /tmp/re-pico/
-- put temporary documents (roadmaps, plans, investigation notes) in var/, not in docs/
 - check c++ changes with `tools/lint-cxx.py` (changed files; `--all` for the whole repository) before committing
 - tracked files (other than AGENTS.md and .gitignore) must not refer to ref/: when they need a file from ref/, move it to var/ and keep a way to recreate it (a tools/<category>/setup.sh that fetches it), and refer to the var/ path
 
